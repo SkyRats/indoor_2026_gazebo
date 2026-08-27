@@ -55,13 +55,72 @@ origem `(0,0,0)` = plataforma de decolagem (ArUco id 0), percurso em **+X**.
 
 ---
 
-## 2. Instalação do agente DDS (uma vez só)
+## 2. Instalação do stack DDS (uma vez só)
 
-O `AP_DDS` do ArduPilot precisa de um agente Micro XRCE-DDS rodando pra fazer
-a ponte com o ROS 2. **Não use o pacote do snap** (`micro-xrce-dds-agent`) —
-está numa versão desalinhada com o cliente embarcado no ArduPilot e causa um
-loop de criar/destruir sessão sem nunca conectar de verdade. Compile do
-zero, tag `v2.4.3`:
+São **duas ferramentas diferentes**, fáceis de confundir — e ambas precisaram
+ser compiladas do zero porque as versões prontas (apt/snap) estão
+desalinhadas com o ArduPilot:
+
+| ferramenta | quando é usada | de onde vem |
+|---|---|---|
+| `microxrceddsgen` | **build**: gera o código DDS ao compilar o ArduPilot | fork da **ArduPilot** |
+| `MicroXRCEAgent` | **runtime**: ponte entre o SITL e o ROS 2 | eProsima, tag **v2.4.3** |
+
+### 2.1 `microxrceddsgen` — gerador (build-time)
+
+Sem ele, `./waf configure --enable-DDS` falha com
+`Checking for program 'microxrceddsgen' : not found`.
+
+**Use o fork da ArduPilot, não o da eProsima.** O upstream não tem a flag
+`-default-container-prealloc-size` que o build do ArduPilot passa, e o build
+quebra com `Unknown argument`.
+
+```bash
+sudo apt-get install -y openjdk-11-jdk    # o gerador é Java
+
+cd ~
+git clone --recurse-submodules https://github.com/ArduPilot/Micro-XRCE-DDS-Gen.git
+cd Micro-XRCE-DDS-Gen
+./gradlew assemble
+chmod +x scripts/microxrceddsgen
+```
+
+Coloque no PATH (já está no `.bashrc` desta máquina):
+
+```bash
+echo 'export PATH="$HOME/Micro-XRCE-DDS-Gen/scripts:$PATH"' >> ~/.bashrc
+source ~/.bashrc
+which microxrceddsgen        # deve achar
+```
+
+### 2.2 Recompilar o ArduPilot com DDS
+
+Só depois que o gerador está no PATH:
+
+```bash
+cd ~/ardupilot
+./waf configure --board sitl --enable-DDS
+./waf copter
+```
+
+Confirme na saída do `configure`:
+```
+Enabled DDS                              : yes
+Checking for program 'microxrceddsgen'   : /home/<user>/Micro-XRCE-DDS-Gen/scripts/microxrceddsgen
+```
+
+> **Atenção:** o `sim_vehicle.py` **reconfigura e recompila sozinho** a cada
+> execução. Se você rodar ele uma única vez **sem** `--enable-DDS`, o DDS é
+> desligado pela metade e o build quebra no link
+> (`undefined reference to AP_DDS_Client::start()`). Use a flag em **todo**
+> comando `sim_vehicle.py`/`waf`. Se acontecer, veja o troubleshooting.
+
+### 2.3 `MicroXRCEAgent` — agente (runtime)
+
+**Não use o pacote do snap** (`micro-xrce-dds-agent`) — está numa versão
+desalinhada com o cliente embarcado no ArduPilot e entra num loop de
+criar/destruir sessão sem nunca conectar (`AP: DDS: Creation Requests
+failed, retrying`). Compile do zero, tag `v2.4.3`:
 
 ```bash
 cd ~
@@ -75,7 +134,9 @@ sudo make install
 sudo ldconfig
 ```
 
-Isso instala o binário `MicroXRCEAgent` (sem hífen) em `/usr/local/bin`.
+Isso instala o binário `MicroXRCEAgent` (**sem hífen**, diferente do snap)
+em `/usr/local/bin`. O build baixa e compila o Fast-DDS junto — leva alguns
+minutos.
 
 ---
 
@@ -363,12 +424,12 @@ funcionou: apagar `build/sitl` inteiro e reconfigurar/recompilar do zero
 `create_client` → `establish_session` → `delete_client` se repetindo**
 Incompatibilidade de versão entre o cliente DDS embarcado no ArduPilot e o
 agente. O agente do **snap** fica desalinhado — use o binário compilado do
-zero na tag `v2.4.3` (seção 2 acima).
+zero na tag `v2.4.3` — ver **seção 2.3**.
 
 **`microxrceddsgen`: `Unknown argument -default-container-prealloc-size`**
 Você clonou o `Micro-XRCE-DDS-Gen` da eProsima (oficial) em vez do fork da
 **ArduPilot**, que tem essa flag customizada. Use
-`https://github.com/ArduPilot/Micro-XRCE-DDS-Gen` (branch `master`).
+`https://github.com/ArduPilot/Micro-XRCE-DDS-Gen` (branch `master`) — ver **seção 2.1**.
 
 **`Unknown package 'ardupilot_msgs'` ao usar `ros2 interface show` / no `gate_mission.py`**
 Esse pacote ROS 2 (tipos `Status`, `ArmMotors`, `ModeSwitch`...) não vem

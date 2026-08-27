@@ -19,6 +19,21 @@ para voo autônomo **sem GPS**.
 | `src/indoor_mission/` | pacote ROS 2 da missão (comunicação 100 % DDS) |
 | `src/ardupilot_msgs/` | tipos ROS 2 do `AP_DDS` (cópia do ArduPilot) |
 
+## Antes de rodar
+
+Este repo tem só a simulação — ele **depende de duas ferramentas DDS que
+precisam ser compiladas do zero** (as versões de apt/snap estão desalinhadas
+com o ArduPilot e não funcionam):
+
+| ferramenta | papel | origem |
+|---|---|---|
+| `microxrceddsgen` | build: gera o código DDS ao compilar o ArduPilot | fork da **ArduPilot** (não o da eProsima) |
+| `MicroXRCEAgent` | runtime: ponte SITL ↔ ROS 2 | eProsima, tag **v2.4.3** (não o snap) |
+
+O passo a passo das duas está na **seção 2** do tutorial. Depois disso, o
+ArduPilot precisa ser recompilado com `./waf configure --board sitl
+--enable-DDS && ./waf copter`.
+
 **[TUTORIAL_LAUNCH.md](TUTORIAL_LAUNCH.md)** tem o passo a passo completo de
 como subir tudo, mais uma seção de troubleshooting com os problemas reais que
 já apareceram (versão do agente DDS, QoS, lifecycle node do ArUco, parâmetros
