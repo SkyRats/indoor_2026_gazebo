@@ -1,0 +1,24 @@
+running egg_info
+writing ../../build/indoor_mission/indoor_mission.egg-info/PKG-INFO
+writing dependency_links to ../../build/indoor_mission/indoor_mission.egg-info/dependency_links.txt
+writing entry points to ../../build/indoor_mission/indoor_mission.egg-info/entry_points.txt
+writing requirements to ../../build/indoor_mission/indoor_mission.egg-info/requires.txt
+writing top-level names to ../../build/indoor_mission/indoor_mission.egg-info/top_level.txt
+reading manifest file '../../build/indoor_mission/indoor_mission.egg-info/SOURCES.txt'
+adding license file 'LICENSE'
+writing manifest file '../../build/indoor_mission/indoor_mission.egg-info/SOURCES.txt'
+running build
+running build_py
+copying indoor_mission/vision_pose_bridge.py -> /home/pc-03/indoor_2026_gazebo/build/indoor_mission/build/lib/indoor_mission
+running install
+running install_lib
+copying /home/pc-03/indoor_2026_gazebo/build/indoor_mission/build/lib/indoor_mission/vision_pose_bridge.py -> /home/pc-03/indoor_2026_gazebo/install/indoor_mission/lib/python3.10/site-packages/indoor_mission
+byte-compiling /home/pc-03/indoor_2026_gazebo/install/indoor_mission/lib/python3.10/site-packages/indoor_mission/vision_pose_bridge.py to vision_pose_bridge.cpython-310.pyc
+running install_data
+running install_egg_info
+removing '/home/pc-03/indoor_2026_gazebo/install/indoor_mission/lib/python3.10/site-packages/indoor_mission-0.0.0-py3.10.egg-info' (and everything under it)
+Copying ../../build/indoor_mission/indoor_mission.egg-info to /home/pc-03/indoor_2026_gazebo/install/indoor_mission/lib/python3.10/site-packages/indoor_mission-0.0.0-py3.10.egg-info
+running install_scripts
+Installing gate_mission script to /home/pc-03/indoor_2026_gazebo/install/indoor_mission/lib/indoor_mission
+Installing vision_pose_bridge script to /home/pc-03/indoor_2026_gazebo/install/indoor_mission/lib/indoor_mission
+writing list of installed files to '/home/pc-03/indoor_2026_gazebo/build/indoor_mission/install.log'

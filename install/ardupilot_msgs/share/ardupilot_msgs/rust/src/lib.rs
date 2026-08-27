@@ -1,0 +1,1 @@
+/home/pc-03/indoor_2026_gazebo/build/ardupilot_msgs/rosidl_generator_rs/ardupilot_msgs/rust/src/lib.rs

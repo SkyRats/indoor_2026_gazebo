@@ -1,0 +1,1 @@
+/home/pc-03/indoor_2026_gazebo/build/ardupilot_msgs/rosidl_typesupport_fastrtps_cpp/ardupilot_msgs/msg/detail/global_position__rosidl_typesupport_fastrtps_cpp.hpp

@@ -1,0 +1,39 @@
+# Config EK3 -- ATUALMENTE em modo de TESTE COM GPS (isolando problemas de
+# arm/takeoff sem depender do pipeline de visão). Pra voltar ao modo de
+# navegação por visão (missão real, sem GPS), troque o bloco "fonte de
+# posição" abaixo pelos valores comentados como "visão (ExternalNav)".
+#
+# Carregar no sim_vehicle.py com: --add-param-file=config/ek3_external_nav.parm
+
+AHRS_EKF_TYPE     3
+EK3_ENABLE        1
+
+# ---- fonte de posição: GPS (teste atual) ----
+VISO_TYPE         0
+EK3_SRC1_POSXY    3    # 3 = GPS
+EK3_SRC1_VELXY    3
+EK3_SRC1_POSZ     3    # ou 1 (baro)
+EK3_SRC1_VELZ     3
+EK3_SRC1_YAW      1    # compass
+
+# ---- fonte de posição: visão / ExternalNav (missão real, sem GPS) ----
+# VISO_TYPE         1
+# EK3_SRC1_POSXY    6
+# EK3_SRC1_VELXY    6
+# EK3_SRC1_POSZ     6
+# EK3_SRC1_VELZ     6
+# EK3_SRC1_YAW      6
+
+EK2_ENABLE        0
+
+# GPS_TYPE foi renomeado pra GPS1_TYPE nas versões recentes do ArduPilot
+# (dev 4.8.0+, suporte a múltiplos GPS). 1 = habilitado (simulado).
+GPS1_TYPE         1
+GPS2_TYPE         0
+
+# tolerância maior a timeout de vision antes de declarar falha de navegação
+EK3_ALT_M_NSE     0.5
+
+# desliga o rangefinder simulado (não usado -- localização é via SLAM), evita
+# o erro de log "DS: no mapping for sensor id" no MAVROS
+RNGFND1_TYPE      0

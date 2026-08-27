@@ -1,0 +1,385 @@
+[0.012s] Invoking command in '/home/pc-03/indoor_2026_gazebo/build/ardupilot_msgs': CMAKE_PREFIX_PATH=/home/pc-03/indoor_2026_gazebo/install/indoor_mission:/opt/ros/humble /usr/bin/cmake /home/pc-03/indoor_2026_gazebo/src/ardupilot_msgs -DAMENT_CMAKE_SYMLINK_INSTALL=1 -DCMAKE_INSTALL_PREFIX=/home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs
+[0.105s] -- The C compiler identification is GNU 11.4.0
+[0.180s] -- The CXX compiler identification is GNU 11.4.0
+[0.194s] -- Detecting C compiler ABI info
+[0.295s] -- Detecting C compiler ABI info - done
+[0.301s] -- Check for working C compiler: /usr/lib/ccache/cc - skipped
+[0.302s] -- Detecting C compile features
+[0.303s] -- Detecting C compile features - done
+[0.308s] -- Detecting CXX compiler ABI info
+[0.419s] -- Detecting CXX compiler ABI info - done
+[0.426s] -- Check for working CXX compiler: /usr/lib/ccache/c++ - skipped
+[0.426s] -- Detecting CXX compile features
+[0.426s] -- Detecting CXX compile features - done
+[0.433s] -- Found ament_cmake: 1.3.14 (/opt/ros/humble/share/ament_cmake/cmake)
+[0.871s] -- Found Python3: /usr/bin/python3 (found version "3.10.12") found components: Interpreter 
+[0.957s] -- Override CMake install command with custom implementation using symlinks instead of copying resources
+[0.998s] -- Found geometry_msgs: 4.9.2 (/opt/ros/humble/share/geometry_msgs/cmake)
+[1.050s] -- Found rosidl_generator_c: 3.1.9 (/opt/ros/humble/share/rosidl_generator_c/cmake)
+[1.056s] -- Found rosidl_adapter: 3.1.9 (/opt/ros/humble/share/rosidl_adapter/cmake)
+[1.069s] -- Found rosidl_generator_cpp: 3.1.9 (/opt/ros/humble/share/rosidl_generator_cpp/cmake)
+[1.085s] -- Using all available rosidl_typesupport_c: rosidl_typesupport_fastrtps_c;rosidl_typesupport_introspection_c
+[1.107s] -- Using all available rosidl_typesupport_cpp: rosidl_typesupport_fastrtps_cpp;rosidl_typesupport_introspection_cpp
+[1.159s] -- Found rosidl_default_generators: 1.2.1 (/opt/ros/humble/share/rosidl_default_generators/cmake)
+[1.535s] -- Found ament_cmake_cppcheck: 0.12.15 (/opt/ros/humble/share/ament_cmake_cppcheck/cmake)
+[1.537s] -- Found ament_cmake_cpplint: 0.12.15 (/opt/ros/humble/share/ament_cmake_cpplint/cmake)
+[1.540s] -- Found ament_cmake_uncrustify: 0.12.15 (/opt/ros/humble/share/ament_cmake_uncrustify/cmake)
+[1.544s] -- Found ament_cmake_ros: 0.10.0 (/opt/ros/humble/share/ament_cmake_ros/cmake)
+[2.005s] -- Using all available rosidl_typesupport_c: rosidl_typesupport_fastrtps_c;rosidl_typesupport_introspection_c
+[2.193s] -- Using all available rosidl_typesupport_cpp: rosidl_typesupport_fastrtps_cpp;rosidl_typesupport_introspection_cpp
+[2.223s] -- Found PythonInterp: /usr/bin/python3 (found suitable version "3.10.12", minimum required is "3.6") 
+[2.225s] -- Found python_cmake_module: 0.10.0 (/opt/ros/humble/share/python_cmake_module/cmake)
+[2.258s] -- Found PythonLibs: /usr/lib/x86_64-linux-gnu/libpython3.10.so (found suitable version "3.10.12", minimum required is "3.5") 
+[2.258s] -- Using PYTHON_EXECUTABLE: /usr/bin/python3
+[2.259s] -- Using PYTHON_INCLUDE_DIRS: /usr/include/python3.10
+[2.259s] -- Using PYTHON_LIBRARIES: /usr/lib/x86_64-linux-gnu/libpython3.10.so
+[2.283s] -- Found PythonExtra: .so  
+[2.346s] -- Found ament_cmake_flake8: 0.12.15 (/opt/ros/humble/share/ament_cmake_flake8/cmake)
+[2.349s] -- Found ament_cmake_pep257: 0.12.15 (/opt/ros/humble/share/ament_cmake_pep257/cmake)
+[2.444s] -- Found ament_lint_auto: 0.12.15 (/opt/ros/humble/share/ament_lint_auto/cmake)
+[2.464s] -- Added test 'copyright' to check source files copyright and LICENSE
+[2.464s] -- Added test 'xmllint' to check XML markup files
+[2.469s] -- Configuring done
+[2.524s] -- Generating done
+[2.538s] -- Build files have been written to: /home/pc-03/indoor_2026_gazebo/build/ardupilot_msgs
+[2.556s] Invoked command in '/home/pc-03/indoor_2026_gazebo/build/ardupilot_msgs' returned '0': CMAKE_PREFIX_PATH=/home/pc-03/indoor_2026_gazebo/install/indoor_mission:/opt/ros/humble /usr/bin/cmake /home/pc-03/indoor_2026_gazebo/src/ardupilot_msgs -DAMENT_CMAKE_SYMLINK_INSTALL=1 -DCMAKE_INSTALL_PREFIX=/home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs
+[2.558s] Invoking command in '/home/pc-03/indoor_2026_gazebo/build/ardupilot_msgs': CMAKE_PREFIX_PATH=/home/pc-03/indoor_2026_gazebo/install/indoor_mission:/opt/ros/humble /usr/bin/cmake --build /home/pc-03/indoor_2026_gazebo/build/ardupilot_msgs -- -j16 -l16
+[2.614s] [  1%] Generating C code for ROS interfaces
+[2.626s] [  3%] Generating C++ code for ROS interfaces
+[2.626s] [  3%] Generating Rust code for ROS interfaces
+[2.639s] [  3%] Built target ament_cmake_python_symlink_ardupilot_msgs
+[2.892s] running egg_info
+[2.908s] creating ardupilot_msgs.egg-info
+[2.908s] writing ardupilot_msgs.egg-info/PKG-INFO
+[2.909s] writing dependency_links to ardupilot_msgs.egg-info/dependency_links.txt
+[2.909s] writing top-level names to ardupilot_msgs.egg-info/top_level.txt
+[2.909s] writing manifest file 'ardupilot_msgs.egg-info/SOURCES.txt'
+[2.965s] reading manifest file 'ardupilot_msgs.egg-info/SOURCES.txt'
+[2.966s] writing manifest file 'ardupilot_msgs.egg-info/SOURCES.txt'
+[3.025s] [  3%] Built target ament_cmake_python_build_ardupilot_msgs_egg
+[3.338s] [  3%] Built target ardupilot_msgs__rs
+[3.609s] [  3%] Built target ardupilot_msgs__cpp
+[3.626s] [  7%] Generating C++ introspection for ROS interfaces
+[3.626s] [  7%] Generating C++ type support dispatch for ROS interfaces
+[3.626s] [  7%] Generating C++ type support for eProsima Fast-RTPS
+[3.688s] [ 13%] Building C object CMakeFiles/ardupilot_msgs__rosidl_generator_c.dir/rosidl_generator_c/ardupilot_msgs/srv/detail/arm_motors__functions.c.o
+[3.688s] [ 13%] Building C object CMakeFiles/ardupilot_msgs__rosidl_generator_c.dir/rosidl_generator_c/ardupilot_msgs/msg/detail/rc__functions.c.o
+[3.688s] [ 13%] Building C object CMakeFiles/ardupilot_msgs__rosidl_generator_c.dir/rosidl_generator_c/ardupilot_msgs/msg/detail/global_position__functions.c.o
+[3.688s] [ 13%] Building C object CMakeFiles/ardupilot_msgs__rosidl_generator_c.dir/rosidl_generator_c/ardupilot_msgs/msg/detail/airspeed__functions.c.o
+[3.688s] [ 13%] Building C object CMakeFiles/ardupilot_msgs__rosidl_generator_c.dir/rosidl_generator_c/ardupilot_msgs/srv/detail/mode_switch__functions.c.o
+[3.688s] [ 15%] Building C object CMakeFiles/ardupilot_msgs__rosidl_generator_c.dir/rosidl_generator_c/ardupilot_msgs/msg/detail/status__functions.c.o
+[3.692s] [ 16%] Building C object CMakeFiles/ardupilot_msgs__rosidl_generator_c.dir/rosidl_generator_c/ardupilot_msgs/srv/detail/takeoff__functions.c.o
+[3.815s] [ 17%] Linking C shared library libardupilot_msgs__rosidl_generator_c.so
+[3.871s] [ 17%] Built target ardupilot_msgs__rosidl_generator_c
+[3.886s] [ 21%] Generating C introspection for ROS interfaces
+[3.886s] [ 21%] Generating C type support dispatch for ROS interfaces
+[3.886s] [ 21%] Generating C type support for eProsima Fast-RTPS
+[4.520s] [ 25%] Building CXX object CMakeFiles/ardupilot_msgs__rosidl_typesupport_cpp.dir/rosidl_typesupport_cpp/ardupilot_msgs/msg/status__type_support.cpp.o
+[4.520s] [ 25%] Building CXX object CMakeFiles/ardupilot_msgs__rosidl_typesupport_cpp.dir/rosidl_typesupport_cpp/ardupilot_msgs/srv/takeoff__type_support.cpp.o
+[4.520s] [ 26%] Building CXX object CMakeFiles/ardupilot_msgs__rosidl_typesupport_cpp.dir/rosidl_typesupport_cpp/ardupilot_msgs/msg/rc__type_support.cpp.o
+[4.522s] [ 27%] Building CXX object CMakeFiles/ardupilot_msgs__rosidl_typesupport_cpp.dir/rosidl_typesupport_cpp/ardupilot_msgs/srv/arm_motors__type_support.cpp.o
+[4.522s] [ 27%] Building CXX object CMakeFiles/ardupilot_msgs__rosidl_typesupport_cpp.dir/rosidl_typesupport_cpp/ardupilot_msgs/srv/mode_switch__type_support.cpp.o
+[4.525s] [ 28%] Building CXX object CMakeFiles/ardupilot_msgs__rosidl_typesupport_cpp.dir/rosidl_typesupport_cpp/ardupilot_msgs/msg/airspeed__type_support.cpp.o
+[4.525s] [ 30%] Building CXX object CMakeFiles/ardupilot_msgs__rosidl_typesupport_cpp.dir/rosidl_typesupport_cpp/ardupilot_msgs/msg/global_position__type_support.cpp.o
+[4.691s] [ 32%] Building CXX object CMakeFiles/ardupilot_msgs__rosidl_typesupport_introspection_cpp.dir/rosidl_typesupport_introspection_cpp/ardupilot_msgs/msg/detail/airspeed__type_support.cpp.o
+[4.691s] [ 32%] Building CXX object CMakeFiles/ardupilot_msgs__rosidl_typesupport_introspection_cpp.dir/rosidl_typesupport_introspection_cpp/ardupilot_msgs/msg/detail/global_position__type_support.cpp.o
+[4.691s] [ 33%] Building CXX object CMakeFiles/ardupilot_msgs__rosidl_typesupport_introspection_cpp.dir/rosidl_typesupport_introspection_cpp/ardupilot_msgs/msg/detail/status__type_support.cpp.o
+[4.695s] [ 35%] Building CXX object CMakeFiles/ardupilot_msgs__rosidl_typesupport_introspection_cpp.dir/rosidl_typesupport_introspection_cpp/ardupilot_msgs/msg/detail/rc__type_support.cpp.o
+[4.704s] [ 36%] Building CXX object CMakeFiles/ardupilot_msgs__rosidl_typesupport_introspection_cpp.dir/rosidl_typesupport_introspection_cpp/ardupilot_msgs/srv/detail/arm_motors__type_support.cpp.o
+[5.078s] [ 37%] Building CXX object CMakeFiles/ardupilot_msgs__rosidl_typesupport_c.dir/rosidl_typesupport_c/ardupilot_msgs/msg/global_position__type_support.cpp.o
+[5.186s] [ 38%] Building CXX object CMakeFiles/ardupilot_msgs__rosidl_typesupport_fastrtps_cpp.dir/rosidl_typesupport_fastrtps_cpp/ardupilot_msgs/msg/detail/dds_fastrtps/global_position__type_support.cpp.o
+[5.242s] [ 40%] Building CXX object CMakeFiles/ardupilot_msgs__rosidl_typesupport_c.dir/rosidl_typesupport_c/ardupilot_msgs/msg/rc__type_support.cpp.o
+[5.261s] [ 41%] Building CXX object CMakeFiles/ardupilot_msgs__rosidl_typesupport_fastrtps_cpp.dir/rosidl_typesupport_fastrtps_cpp/ardupilot_msgs/msg/detail/dds_fastrtps/rc__type_support.cpp.o
+[5.271s] [ 42%] Building CXX object CMakeFiles/ardupilot_msgs__rosidl_typesupport_c.dir/rosidl_typesupport_c/ardupilot_msgs/msg/status__type_support.cpp.o
+[5.292s] [ 45%] Building CXX object CMakeFiles/ardupilot_msgs__rosidl_typesupport_introspection_cpp.dir/rosidl_typesupport_introspection_cpp/ardupilot_msgs/srv/detail/mode_switch__type_support.cpp.o
+[5.294s] [ 45%] Building CXX object CMakeFiles/ardupilot_msgs__rosidl_typesupport_c.dir/rosidl_typesupport_c/ardupilot_msgs/msg/airspeed__type_support.cpp.o
+[5.345s] [ 46%] Building CXX object CMakeFiles/ardupilot_msgs__rosidl_typesupport_c.dir/rosidl_typesupport_c/ardupilot_msgs/srv/arm_motors__type_support.cpp.o
+[5.373s] [ 47%] Building C object CMakeFiles/ardupilot_msgs__rosidl_typesupport_introspection_c.dir/rosidl_typesupport_introspection_c/ardupilot_msgs/msg/detail/global_position__type_support.c.o
+[5.388s] [ 48%] Building CXX object CMakeFiles/ardupilot_msgs__rosidl_typesupport_c.dir/rosidl_typesupport_c/ardupilot_msgs/srv/mode_switch__type_support.cpp.o
+[5.402s] [ 50%] Linking CXX shared library libardupilot_msgs__rosidl_typesupport_cpp.so
+[5.408s] [ 51%] Building CXX object CMakeFiles/ardupilot_msgs__rosidl_typesupport_fastrtps_cpp.dir/rosidl_typesupport_fastrtps_cpp/ardupilot_msgs/msg/detail/dds_fastrtps/status__type_support.cpp.o
+[5.414s] [ 52%] Building CXX object CMakeFiles/ardupilot_msgs__rosidl_typesupport_fastrtps_cpp.dir/rosidl_typesupport_fastrtps_cpp/ardupilot_msgs/msg/detail/dds_fastrtps/airspeed__type_support.cpp.o
+[5.479s] [ 53%] Building CXX object CMakeFiles/ardupilot_msgs__rosidl_typesupport_fastrtps_cpp.dir/rosidl_typesupport_fastrtps_cpp/ardupilot_msgs/srv/detail/dds_fastrtps/arm_motors__type_support.cpp.o
+[5.494s] [ 55%] Building CXX object CMakeFiles/ardupilot_msgs__rosidl_typesupport_c.dir/rosidl_typesupport_c/ardupilot_msgs/srv/takeoff__type_support.cpp.o
+[5.508s] [ 56%] Building CXX object CMakeFiles/ardupilot_msgs__rosidl_typesupport_fastrtps_c.dir/rosidl_typesupport_fastrtps_c/ardupilot_msgs/msg/detail/global_position__type_support_c.cpp.o
+[5.548s] [ 56%] Built target ardupilot_msgs__rosidl_typesupport_cpp
+[5.550s] [ 57%] Building CXX object CMakeFiles/ardupilot_msgs__rosidl_typesupport_fastrtps_c.dir/rosidl_typesupport_fastrtps_c/ardupilot_msgs/msg/detail/rc__type_support_c.cpp.o
+[5.580s] [ 58%] Building C object CMakeFiles/ardupilot_msgs__rosidl_typesupport_introspection_c.dir/rosidl_typesupport_introspection_c/ardupilot_msgs/msg/detail/rc__type_support.c.o
+[5.580s] [ 60%] Building CXX object CMakeFiles/ardupilot_msgs__rosidl_typesupport_introspection_cpp.dir/rosidl_typesupport_introspection_cpp/ardupilot_msgs/srv/detail/takeoff__type_support.cpp.o
+[5.636s] [ 61%] Linking CXX shared library libardupilot_msgs__rosidl_typesupport_c.so
+[5.732s] [ 62%] Building C object CMakeFiles/ardupilot_msgs__rosidl_typesupport_introspection_c.dir/rosidl_typesupport_introspection_c/ardupilot_msgs/msg/detail/status__type_support.c.o
+[5.793s] [ 62%] Built target ardupilot_msgs__rosidl_typesupport_c
+[5.810s] [ 63%] Building CXX object CMakeFiles/ardupilot_msgs__rosidl_typesupport_fastrtps_cpp.dir/rosidl_typesupport_fastrtps_cpp/ardupilot_msgs/srv/detail/dds_fastrtps/mode_switch__type_support.cpp.o
+[5.814s] [ 65%] Building C object CMakeFiles/ardupilot_msgs__rosidl_typesupport_introspection_c.dir/rosidl_typesupport_introspection_c/ardupilot_msgs/msg/detail/airspeed__type_support.c.o
+[5.833s] [ 67%] Building CXX object CMakeFiles/ardupilot_msgs__rosidl_typesupport_fastrtps_cpp.dir/rosidl_typesupport_fastrtps_cpp/ardupilot_msgs/srv/detail/dds_fastrtps/takeoff__type_support.cpp.o
+[5.833s] [ 67%] Building C object CMakeFiles/ardupilot_msgs__rosidl_typesupport_introspection_c.dir/rosidl_typesupport_introspection_c/ardupilot_msgs/srv/detail/arm_motors__type_support.c.o
+[5.880s] [ 68%] Building CXX object CMakeFiles/ardupilot_msgs__rosidl_typesupport_fastrtps_c.dir/rosidl_typesupport_fastrtps_c/ardupilot_msgs/msg/detail/status__type_support_c.cpp.o
+[5.890s] [ 70%] Building CXX object CMakeFiles/ardupilot_msgs__rosidl_typesupport_fastrtps_c.dir/rosidl_typesupport_fastrtps_c/ardupilot_msgs/msg/detail/airspeed__type_support_c.cpp.o
+[5.978s] [ 71%] Building CXX object CMakeFiles/ardupilot_msgs__rosidl_typesupport_fastrtps_c.dir/rosidl_typesupport_fastrtps_c/ardupilot_msgs/srv/detail/arm_motors__type_support_c.cpp.o
+[5.979s] [ 72%] Building C object CMakeFiles/ardupilot_msgs__rosidl_typesupport_introspection_c.dir/rosidl_typesupport_introspection_c/ardupilot_msgs/srv/detail/mode_switch__type_support.c.o
+[6.057s] [ 73%] Building C object CMakeFiles/ardupilot_msgs__rosidl_typesupport_introspection_c.dir/rosidl_typesupport_introspection_c/ardupilot_msgs/srv/detail/takeoff__type_support.c.o
+[6.139s] [ 75%] Building CXX object CMakeFiles/ardupilot_msgs__rosidl_typesupport_fastrtps_c.dir/rosidl_typesupport_fastrtps_c/ardupilot_msgs/srv/detail/mode_switch__type_support_c.cpp.o
+[6.250s] [ 76%] Linking C shared library libardupilot_msgs__rosidl_typesupport_introspection_c.so
+[6.368s] [ 76%] Built target ardupilot_msgs__rosidl_typesupport_introspection_c
+[6.395s] [ 77%] Building CXX object CMakeFiles/ardupilot_msgs__rosidl_typesupport_fastrtps_c.dir/rosidl_typesupport_fastrtps_c/ardupilot_msgs/srv/detail/takeoff__type_support_c.cpp.o
+[6.692s] [ 78%] Linking CXX shared library libardupilot_msgs__rosidl_typesupport_introspection_cpp.so
+[6.884s] [ 78%] Built target ardupilot_msgs__rosidl_typesupport_introspection_cpp
+[6.921s] [ 80%] Linking CXX shared library libardupilot_msgs__rosidl_typesupport_fastrtps_cpp.so
+[7.050s] [ 80%] Built target ardupilot_msgs__rosidl_typesupport_fastrtps_cpp
+[7.061s] [ 81%] Linking CXX shared library libardupilot_msgs__rosidl_typesupport_fastrtps_c.so
+[7.185s] [ 81%] Built target ardupilot_msgs__rosidl_typesupport_fastrtps_c
+[7.214s] [ 81%] Built target ardupilot_msgs
+[7.239s] [ 82%] Generating Python code for ROS interfaces
+[8.740s] [ 82%] Built target ardupilot_msgs__py
+[8.768s] [ 87%] Building C object CMakeFiles/ardupilot_msgs__rosidl_generator_py.dir/rosidl_generator_py/ardupilot_msgs/msg/_rc_s.c.o
+[8.768s] [ 90%] Building C object CMakeFiles/ardupilot_msgs__rosidl_generator_py.dir/rosidl_generator_py/ardupilot_msgs/srv/_takeoff_s.c.o
+[8.768s] [ 87%] Building C object CMakeFiles/ardupilot_msgs__rosidl_generator_py.dir/rosidl_generator_py/ardupilot_msgs/msg/_status_s.c.o
+[8.768s] [ 87%] Building C object CMakeFiles/ardupilot_msgs__rosidl_generator_py.dir/rosidl_generator_py/ardupilot_msgs/msg/_global_position_s.c.o
+[8.768s] [ 90%] Building C object CMakeFiles/ardupilot_msgs__rosidl_generator_py.dir/rosidl_generator_py/ardupilot_msgs/srv/_mode_switch_s.c.o
+[8.769s] [ 90%] Building C object CMakeFiles/ardupilot_msgs__rosidl_generator_py.dir/rosidl_generator_py/ardupilot_msgs/srv/_arm_motors_s.c.o
+[8.769s] [ 91%] Building C object CMakeFiles/ardupilot_msgs__rosidl_generator_py.dir/rosidl_generator_py/ardupilot_msgs/msg/_airspeed_s.c.o
+[9.020s] [ 92%] Linking C shared library rosidl_generator_py/ardupilot_msgs/libardupilot_msgs__rosidl_generator_py.so
+[9.079s] [ 92%] Built target ardupilot_msgs__rosidl_generator_py
+[9.106s] [ 96%] Building C object CMakeFiles/ardupilot_msgs__rosidl_typesupport_c__pyext.dir/rosidl_generator_py/ardupilot_msgs/_ardupilot_msgs_s.ep.rosidl_typesupport_c.c.o
+[9.106s] [ 96%] Building C object CMakeFiles/ardupilot_msgs__rosidl_typesupport_fastrtps_c__pyext.dir/rosidl_generator_py/ardupilot_msgs/_ardupilot_msgs_s.ep.rosidl_typesupport_fastrtps_c.c.o
+[9.107s] [ 96%] Building C object CMakeFiles/ardupilot_msgs__rosidl_typesupport_introspection_c__pyext.dir/rosidl_generator_py/ardupilot_msgs/_ardupilot_msgs_s.ep.rosidl_typesupport_introspection_c.c.o
+[9.317s] [ 98%] Linking C shared library rosidl_generator_py/ardupilot_msgs/ardupilot_msgs_s__rosidl_typesupport_introspection_c.cpython-310-x86_64-linux-gnu.so
+[9.317s] [ 98%] Linking C shared library rosidl_generator_py/ardupilot_msgs/ardupilot_msgs_s__rosidl_typesupport_c.cpython-310-x86_64-linux-gnu.so
+[9.317s] [100%] Linking C shared library rosidl_generator_py/ardupilot_msgs/ardupilot_msgs_s__rosidl_typesupport_fastrtps_c.cpython-310-x86_64-linux-gnu.so
+[9.378s] [100%] Built target ardupilot_msgs__rosidl_typesupport_fastrtps_c__pyext
+[9.378s] [100%] Built target ardupilot_msgs__rosidl_typesupport_introspection_c__pyext
+[9.378s] [100%] Built target ardupilot_msgs__rosidl_typesupport_c__pyext
+[9.394s] Invoked command in '/home/pc-03/indoor_2026_gazebo/build/ardupilot_msgs' returned '0': CMAKE_PREFIX_PATH=/home/pc-03/indoor_2026_gazebo/install/indoor_mission:/opt/ros/humble /usr/bin/cmake --build /home/pc-03/indoor_2026_gazebo/build/ardupilot_msgs -- -j16 -l16
+[9.408s] Invoking command in '/home/pc-03/indoor_2026_gazebo/build/ardupilot_msgs': CMAKE_PREFIX_PATH=/home/pc-03/indoor_2026_gazebo/install/indoor_mission:/opt/ros/humble /usr/bin/cmake --install /home/pc-03/indoor_2026_gazebo/build/ardupilot_msgs
+[9.417s] -- Install configuration: ""
+[9.417s] -- Execute custom install script
+[9.418s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ament_index/resource_index/rosidl_interfaces/ardupilot_msgs
+[9.432s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/airspeed.h
+[9.445s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/detail/airspeed__functions.h
+[9.457s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/detail/airspeed__struct.h
+[9.468s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/detail/airspeed__type_support.h
+[9.481s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/detail/global_position__functions.h
+[9.492s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/detail/global_position__struct.h
+[9.505s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/detail/global_position__type_support.h
+[9.517s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/detail/rc__functions.h
+[9.529s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/detail/rc__struct.h
+[9.542s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/detail/rc__type_support.h
+[9.554s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/detail/status__functions.h
+[9.566s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/detail/status__struct.h
+[9.579s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/detail/status__type_support.h
+[9.588s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/global_position.h
+[9.602s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/rc.h
+[9.615s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/rosidl_generator_c__visibility_control.h
+[9.625s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/status.h
+[9.636s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/srv/arm_motors.h
+[9.649s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/srv/detail/arm_motors__functions.h
+[9.659s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/srv/detail/arm_motors__struct.h
+[9.670s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/srv/detail/arm_motors__type_support.h
+[9.684s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/srv/detail/mode_switch__functions.h
+[9.697s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/srv/detail/mode_switch__struct.h
+[9.709s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/srv/detail/mode_switch__type_support.h
+[9.720s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/srv/detail/takeoff__functions.h
+[9.732s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/srv/detail/takeoff__struct.h
+[9.745s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/srv/detail/takeoff__type_support.h
+[9.755s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/srv/mode_switch.h
+[9.766s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/srv/takeoff.h
+[9.781s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/environment/library_path.sh
+[9.793s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/environment/library_path.dsv
+[9.808s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/detail/airspeed__rosidl_typesupport_fastrtps_c.h
+[9.819s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/detail/global_position__rosidl_typesupport_fastrtps_c.h
+[9.831s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/detail/rc__rosidl_typesupport_fastrtps_c.h
+[9.844s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/detail/status__rosidl_typesupport_fastrtps_c.h
+[9.855s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/rosidl_typesupport_fastrtps_c__visibility_control.h
+[9.866s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/srv/detail/arm_motors__rosidl_typesupport_fastrtps_c.h
+[9.878s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/srv/detail/mode_switch__rosidl_typesupport_fastrtps_c.h
+[9.890s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/srv/detail/takeoff__rosidl_typesupport_fastrtps_c.h
+[9.902s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/airspeed.hpp
+[9.913s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/detail/airspeed__builder.hpp
+[9.925s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/detail/airspeed__struct.hpp
+[9.939s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/detail/airspeed__traits.hpp
+[9.951s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/detail/airspeed__type_support.hpp
+[9.964s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/detail/global_position__builder.hpp
+[9.977s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/detail/global_position__struct.hpp
+[9.988s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/detail/global_position__traits.hpp
+[10.001s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/detail/global_position__type_support.hpp
+[10.014s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/detail/rc__builder.hpp
+[10.025s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/detail/rc__struct.hpp
+[10.036s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/detail/rc__traits.hpp
+[10.050s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/detail/rc__type_support.hpp
+[10.063s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/detail/status__builder.hpp
+[10.075s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/detail/status__struct.hpp
+[10.086s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/detail/status__traits.hpp
+[10.099s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/detail/status__type_support.hpp
+[10.113s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/global_position.hpp
+[10.123s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/rc.hpp
+[10.134s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/rosidl_generator_cpp__visibility_control.hpp
+[10.147s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/status.hpp
+[10.160s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/srv/arm_motors.hpp
+[10.170s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/srv/detail/arm_motors__builder.hpp
+[10.182s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/srv/detail/arm_motors__struct.hpp
+[10.195s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/srv/detail/arm_motors__traits.hpp
+[10.208s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/srv/detail/arm_motors__type_support.hpp
+[10.219s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/srv/detail/mode_switch__builder.hpp
+[10.230s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/srv/detail/mode_switch__struct.hpp
+[10.243s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/srv/detail/mode_switch__traits.hpp
+[10.254s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/srv/detail/mode_switch__type_support.hpp
+[10.265s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/srv/detail/takeoff__builder.hpp
+[10.278s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/srv/detail/takeoff__struct.hpp
+[10.289s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/srv/detail/takeoff__traits.hpp
+[10.303s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/srv/detail/takeoff__type_support.hpp
+[10.316s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/srv/mode_switch.hpp
+[10.327s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/srv/takeoff.hpp
+[10.340s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/detail/airspeed__rosidl_typesupport_fastrtps_cpp.hpp
+[10.351s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/detail/global_position__rosidl_typesupport_fastrtps_cpp.hpp
+[10.364s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/detail/rc__rosidl_typesupport_fastrtps_cpp.hpp
+[10.377s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/detail/status__rosidl_typesupport_fastrtps_cpp.hpp
+[10.386s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/rosidl_typesupport_fastrtps_cpp__visibility_control.h
+[10.400s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/srv/detail/arm_motors__rosidl_typesupport_fastrtps_cpp.hpp
+[10.415s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/srv/detail/mode_switch__rosidl_typesupport_fastrtps_cpp.hpp
+[10.425s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/srv/detail/takeoff__rosidl_typesupport_fastrtps_cpp.hpp
+[10.437s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/detail/airspeed__rosidl_typesupport_introspection_c.h
+[10.450s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/detail/global_position__rosidl_typesupport_introspection_c.h
+[10.463s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/detail/rc__rosidl_typesupport_introspection_c.h
+[10.477s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/detail/status__rosidl_typesupport_introspection_c.h
+[10.487s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/rosidl_typesupport_introspection_c__visibility_control.h
+[10.499s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/srv/detail/arm_motors__rosidl_typesupport_introspection_c.h
+[10.514s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/srv/detail/mode_switch__rosidl_typesupport_introspection_c.h
+[10.527s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/srv/detail/takeoff__rosidl_typesupport_introspection_c.h
+[10.541s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/detail/airspeed__rosidl_typesupport_introspection_cpp.hpp
+[10.552s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/detail/global_position__rosidl_typesupport_introspection_cpp.hpp
+[10.565s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/detail/rc__rosidl_typesupport_introspection_cpp.hpp
+[10.581s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/msg/detail/status__rosidl_typesupport_introspection_cpp.hpp
+[10.594s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/srv/detail/arm_motors__rosidl_typesupport_introspection_cpp.hpp
+[10.608s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/srv/detail/mode_switch__rosidl_typesupport_introspection_cpp.hpp
+[10.618s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/include/ardupilot_msgs/ardupilot_msgs/srv/detail/takeoff__rosidl_typesupport_introspection_cpp.hpp
+[10.631s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/environment/pythonpath.sh
+[10.644s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/environment/pythonpath.dsv
+[10.655s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/local/lib/python3.10/dist-packages/ardupilot_msgs-0.0.0-py3.10.egg-info/PKG-INFO
+[10.666s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/local/lib/python3.10/dist-packages/ardupilot_msgs-0.0.0-py3.10.egg-info/SOURCES.txt
+[10.678s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/local/lib/python3.10/dist-packages/ardupilot_msgs-0.0.0-py3.10.egg-info/dependency_links.txt
+[10.689s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/local/lib/python3.10/dist-packages/ardupilot_msgs-0.0.0-py3.10.egg-info/top_level.txt
+[10.703s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/local/lib/python3.10/dist-packages/ardupilot_msgs/__init__.py
+[10.716s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/local/lib/python3.10/dist-packages/ardupilot_msgs/_ardupilot_msgs_s.ep.rosidl_typesupport_c.c
+[10.728s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/local/lib/python3.10/dist-packages/ardupilot_msgs/_ardupilot_msgs_s.ep.rosidl_typesupport_fastrtps_c.c
+[10.740s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/local/lib/python3.10/dist-packages/ardupilot_msgs/_ardupilot_msgs_s.ep.rosidl_typesupport_introspection_c.c
+[10.752s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/local/lib/python3.10/dist-packages/ardupilot_msgs/ardupilot_msgs_s__rosidl_typesupport_c.cpython-310-x86_64-linux-gnu.so
+[10.766s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/local/lib/python3.10/dist-packages/ardupilot_msgs/ardupilot_msgs_s__rosidl_typesupport_fastrtps_c.cpython-310-x86_64-linux-gnu.so
+[10.777s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/local/lib/python3.10/dist-packages/ardupilot_msgs/ardupilot_msgs_s__rosidl_typesupport_introspection_c.cpython-310-x86_64-linux-gnu.so
+[10.788s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/local/lib/python3.10/dist-packages/ardupilot_msgs/libardupilot_msgs__rosidl_generator_py.so
+[10.801s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/local/lib/python3.10/dist-packages/ardupilot_msgs/msg/__init__.py
+[10.814s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/local/lib/python3.10/dist-packages/ardupilot_msgs/msg/_airspeed.py
+[10.823s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/local/lib/python3.10/dist-packages/ardupilot_msgs/msg/_airspeed_s.c
+[10.835s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/local/lib/python3.10/dist-packages/ardupilot_msgs/msg/_global_position.py
+[10.848s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/local/lib/python3.10/dist-packages/ardupilot_msgs/msg/_global_position_s.c
+[10.857s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/local/lib/python3.10/dist-packages/ardupilot_msgs/msg/_rc.py
+[10.869s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/local/lib/python3.10/dist-packages/ardupilot_msgs/msg/_rc_s.c
+[10.883s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/local/lib/python3.10/dist-packages/ardupilot_msgs/msg/_status.py
+[10.895s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/local/lib/python3.10/dist-packages/ardupilot_msgs/msg/_status_s.c
+[10.906s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/local/lib/python3.10/dist-packages/ardupilot_msgs/srv/__init__.py
+[10.919s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/local/lib/python3.10/dist-packages/ardupilot_msgs/srv/_arm_motors.py
+[10.932s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/local/lib/python3.10/dist-packages/ardupilot_msgs/srv/_arm_motors_s.c
+[10.946s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/local/lib/python3.10/dist-packages/ardupilot_msgs/srv/_mode_switch.py
+[10.958s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/local/lib/python3.10/dist-packages/ardupilot_msgs/srv/_mode_switch_s.c
+[10.968s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/local/lib/python3.10/dist-packages/ardupilot_msgs/srv/_takeoff.py
+[10.983s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/local/lib/python3.10/dist-packages/ardupilot_msgs/srv/_takeoff_s.c
+[10.996s] -- Up-to-date symlink: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/local/lib/python3.10/dist-packages/ardupilot_msgs/ardupilot_msgs_s__rosidl_typesupport_fastrtps_c.cpython-310-x86_64-linux-gnu.so
+[10.996s] -- Up-to-date symlink: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/local/lib/python3.10/dist-packages/ardupilot_msgs/ardupilot_msgs_s__rosidl_typesupport_introspection_c.cpython-310-x86_64-linux-gnu.so
+[10.997s] -- Up-to-date symlink: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/local/lib/python3.10/dist-packages/ardupilot_msgs/ardupilot_msgs_s__rosidl_typesupport_c.cpython-310-x86_64-linux-gnu.so
+[10.997s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ament_index/resource_index/rust_packages/ardupilot_msgs
+[11.011s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/rust/Cargo.toml
+[11.024s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/rust/build.rs
+[11.035s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/rust/src/lib.rs
+[11.047s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/rust/src/msg.rs
+[11.058s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/rust/src/msg/rmw.rs
+[11.070s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/rust/src/srv.rs
+[11.082s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/rust/src/srv/rmw.rs
+[11.094s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/msg/GlobalPosition.idl
+[11.108s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/msg/Rc.idl
+[11.119s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/msg/Status.idl
+[11.132s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/msg/Airspeed.idl
+[11.144s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/srv/ArmMotors.idl
+[11.155s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/srv/ModeSwitch.idl
+[11.169s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/srv/Takeoff.idl
+[11.181s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/msg/GlobalPosition.msg
+[11.190s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/msg/Rc.msg
+[11.203s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/msg/Status.msg
+[11.216s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/msg/Airspeed.msg
+[11.229s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/srv/ArmMotors.srv
+[11.239s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/srv/ArmMotors_Request.msg
+[11.251s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/srv/ArmMotors_Response.msg
+[11.262s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/srv/ModeSwitch.srv
+[11.274s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/srv/ModeSwitch_Request.msg
+[11.286s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/srv/ModeSwitch_Response.msg
+[11.299s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/srv/Takeoff.srv
+[11.312s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/srv/Takeoff_Request.msg
+[11.324s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/srv/Takeoff_Response.msg
+[11.335s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ament_index/resource_index/package_run_dependencies/ardupilot_msgs
+[11.348s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ament_index/resource_index/parent_prefix_path/ardupilot_msgs
+[11.360s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/environment/ament_prefix_path.sh
+[11.371s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/environment/ament_prefix_path.dsv
+[11.382s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/environment/path.sh
+[11.393s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/environment/path.dsv
+[11.407s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/local_setup.bash
+[11.419s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/local_setup.sh
+[11.430s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/local_setup.zsh
+[11.443s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/local_setup.dsv
+[11.455s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/package.dsv
+[11.469s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ament_index/resource_index/packages/ardupilot_msgs
+[11.480s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/cmake/rosidl_cmake-extras.cmake
+[11.490s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/cmake/ament_cmake_export_dependencies-extras.cmake
+[11.502s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/cmake/ament_cmake_export_include_directories-extras.cmake
+[11.515s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/cmake/ament_cmake_export_libraries-extras.cmake
+[11.525s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/cmake/ament_cmake_export_targets-extras.cmake
+[11.538s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/cmake/rosidl_cmake_export_typesupport_targets-extras.cmake
+[11.552s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/cmake/rosidl_cmake_export_typesupport_libraries-extras.cmake
+[11.566s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/cmake/rosidl_cmake_aggregate_target-extras.cmake
+[11.579s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/cmake/ardupilot_msgsConfig.cmake
+[11.588s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/cmake/ardupilot_msgsConfig-version.cmake
+[11.601s] -- Symlinking: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/package.xml
+[11.615s] -- Installing: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/lib/libardupilot_msgs__rosidl_generator_c.so
+[11.616s] -- Set runtime path of "/home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/lib/libardupilot_msgs__rosidl_generator_c.so" to ""
+[11.616s] -- Installing: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/lib/libardupilot_msgs__rosidl_typesupport_fastrtps_c.so
+[11.616s] -- Set runtime path of "/home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/lib/libardupilot_msgs__rosidl_typesupport_fastrtps_c.so" to ""
+[11.616s] -- Installing: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/lib/libardupilot_msgs__rosidl_typesupport_fastrtps_cpp.so
+[11.617s] -- Set runtime path of "/home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/lib/libardupilot_msgs__rosidl_typesupport_fastrtps_cpp.so" to ""
+[11.617s] -- Installing: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/lib/libardupilot_msgs__rosidl_typesupport_introspection_c.so
+[11.617s] -- Set runtime path of "/home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/lib/libardupilot_msgs__rosidl_typesupport_introspection_c.so" to ""
+[11.617s] -- Installing: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/lib/libardupilot_msgs__rosidl_typesupport_c.so
+[11.617s] -- Set runtime path of "/home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/lib/libardupilot_msgs__rosidl_typesupport_c.so" to ""
+[11.618s] -- Installing: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/lib/libardupilot_msgs__rosidl_typesupport_introspection_cpp.so
+[11.618s] -- Set runtime path of "/home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/lib/libardupilot_msgs__rosidl_typesupport_introspection_cpp.so" to ""
+[11.618s] -- Installing: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/lib/libardupilot_msgs__rosidl_typesupport_cpp.so
+[11.618s] -- Set runtime path of "/home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/lib/libardupilot_msgs__rosidl_typesupport_cpp.so" to ""
+[11.664s] Listing '/home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/local/lib/python3.10/dist-packages/ardupilot_msgs'...
+[11.665s] Compiling '/home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/local/lib/python3.10/dist-packages/ardupilot_msgs/__init__.py'...
+[11.665s] Listing '/home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/local/lib/python3.10/dist-packages/ardupilot_msgs/msg'...
+[11.665s] Compiling '/home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/local/lib/python3.10/dist-packages/ardupilot_msgs/msg/__init__.py'...
+[11.665s] Compiling '/home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/local/lib/python3.10/dist-packages/ardupilot_msgs/msg/_airspeed.py'...
+[11.665s] Compiling '/home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/local/lib/python3.10/dist-packages/ardupilot_msgs/msg/_global_position.py'...
+[11.665s] Compiling '/home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/local/lib/python3.10/dist-packages/ardupilot_msgs/msg/_rc.py'...
+[11.665s] Compiling '/home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/local/lib/python3.10/dist-packages/ardupilot_msgs/msg/_status.py'...
+[11.665s] Listing '/home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/local/lib/python3.10/dist-packages/ardupilot_msgs/srv'...
+[11.665s] Compiling '/home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/local/lib/python3.10/dist-packages/ardupilot_msgs/srv/__init__.py'...
+[11.665s] Compiling '/home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/local/lib/python3.10/dist-packages/ardupilot_msgs/srv/_arm_motors.py'...
+[11.665s] Compiling '/home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/local/lib/python3.10/dist-packages/ardupilot_msgs/srv/_mode_switch.py'...
+[11.665s] Compiling '/home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/local/lib/python3.10/dist-packages/ardupilot_msgs/srv/_takeoff.py'...
+[11.670s] -- Installing: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/lib/libardupilot_msgs__rosidl_generator_py.so
+[11.671s] -- Set runtime path of "/home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/lib/libardupilot_msgs__rosidl_generator_py.so" to ""
+[11.671s] -- Installing: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/cmake/export_ardupilot_msgs__rosidl_generator_cExport.cmake
+[11.671s] -- Installing: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/cmake/export_ardupilot_msgs__rosidl_generator_cExport-noconfig.cmake
+[11.672s] -- Installing: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/cmake/export_ardupilot_msgs__rosidl_typesupport_fastrtps_cExport.cmake
+[11.672s] -- Installing: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/cmake/export_ardupilot_msgs__rosidl_typesupport_fastrtps_cExport-noconfig.cmake
+[11.672s] -- Installing: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/cmake/export_ardupilot_msgs__rosidl_generator_cppExport.cmake
+[11.672s] -- Installing: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/cmake/export_ardupilot_msgs__rosidl_typesupport_fastrtps_cppExport.cmake
+[11.672s] -- Installing: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/cmake/export_ardupilot_msgs__rosidl_typesupport_fastrtps_cppExport-noconfig.cmake
+[11.673s] -- Installing: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/cmake/ardupilot_msgs__rosidl_typesupport_introspection_cExport.cmake
+[11.673s] -- Installing: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/cmake/ardupilot_msgs__rosidl_typesupport_introspection_cExport-noconfig.cmake
+[11.673s] -- Installing: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/cmake/ardupilot_msgs__rosidl_typesupport_cExport.cmake
+[11.673s] -- Installing: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/cmake/ardupilot_msgs__rosidl_typesupport_cExport-noconfig.cmake
+[11.674s] -- Installing: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/cmake/ardupilot_msgs__rosidl_typesupport_introspection_cppExport.cmake
+[11.674s] -- Installing: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/cmake/ardupilot_msgs__rosidl_typesupport_introspection_cppExport-noconfig.cmake
+[11.674s] -- Installing: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/cmake/ardupilot_msgs__rosidl_typesupport_cppExport.cmake
+[11.674s] -- Installing: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/cmake/ardupilot_msgs__rosidl_typesupport_cppExport-noconfig.cmake
+[11.675s] -- Installing: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/cmake/export_ardupilot_msgs__rosidl_generator_pyExport.cmake
+[11.675s] -- Installing: /home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/share/ardupilot_msgs/cmake/export_ardupilot_msgs__rosidl_generator_pyExport-noconfig.cmake
+[11.680s] Invoked command in '/home/pc-03/indoor_2026_gazebo/build/ardupilot_msgs' returned '0': CMAKE_PREFIX_PATH=/home/pc-03/indoor_2026_gazebo/install/indoor_mission:/opt/ros/humble /usr/bin/cmake --install /home/pc-03/indoor_2026_gazebo/build/ardupilot_msgs

@@ -1,0 +1,26 @@
+[1.087s] Invoking command in '/home/pc-03/indoor_2026_gazebo/src/indoor_mission': LD_LIBRARY_PATH=/home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/lib:/usr/lib/x86_64-linux-gnu/gazebo-11/plugins:/opt/ros/humble/opt/rviz_ogre_vendor/lib:/opt/ros/humble/lib/x86_64-linux-gnu:/opt/ros/humble/lib:/usr/lib/x86_64-linux-gnu/gazebo-11/plugins PYTHONPATH=/home/pc-03/indoor_2026_gazebo/build/indoor_mission/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/pc-03/indoor_2026_gazebo/install/indoor_mission/lib/python3.10/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py egg_info --egg-base ../../build/indoor_mission build --build-base /home/pc-03/indoor_2026_gazebo/build/indoor_mission/build install --record /home/pc-03/indoor_2026_gazebo/build/indoor_mission/install.log --install-scripts $base/lib/indoor_mission --single-version-externally-managed install_data
+[1.340s] running egg_info
+[1.354s] writing ../../build/indoor_mission/indoor_mission.egg-info/PKG-INFO
+[1.355s] writing dependency_links to ../../build/indoor_mission/indoor_mission.egg-info/dependency_links.txt
+[1.355s] writing entry points to ../../build/indoor_mission/indoor_mission.egg-info/entry_points.txt
+[1.355s] writing requirements to ../../build/indoor_mission/indoor_mission.egg-info/requires.txt
+[1.356s] writing top-level names to ../../build/indoor_mission/indoor_mission.egg-info/top_level.txt
+[1.384s] reading manifest file '../../build/indoor_mission/indoor_mission.egg-info/SOURCES.txt'
+[1.384s] adding license file 'LICENSE'
+[1.387s] writing manifest file '../../build/indoor_mission/indoor_mission.egg-info/SOURCES.txt'
+[1.387s] running build
+[1.387s] running build_py
+[1.387s] copying indoor_mission/gate_mission.py -> /home/pc-03/indoor_2026_gazebo/build/indoor_mission/build/lib/indoor_mission
+[1.388s] running install
+[1.391s] running install_lib
+[1.405s] copying /home/pc-03/indoor_2026_gazebo/build/indoor_mission/build/lib/indoor_mission/gate_mission.py -> /home/pc-03/indoor_2026_gazebo/install/indoor_mission/lib/python3.10/site-packages/indoor_mission
+[1.405s] byte-compiling /home/pc-03/indoor_2026_gazebo/install/indoor_mission/lib/python3.10/site-packages/indoor_mission/gate_mission.py to gate_mission.cpython-310.pyc
+[1.407s] running install_data
+[1.407s] running install_egg_info
+[1.422s] removing '/home/pc-03/indoor_2026_gazebo/install/indoor_mission/lib/python3.10/site-packages/indoor_mission-0.0.0-py3.10.egg-info' (and everything under it)
+[1.423s] Copying ../../build/indoor_mission/indoor_mission.egg-info to /home/pc-03/indoor_2026_gazebo/install/indoor_mission/lib/python3.10/site-packages/indoor_mission-0.0.0-py3.10.egg-info
+[1.424s] running install_scripts
+[1.456s] Installing gate_mission script to /home/pc-03/indoor_2026_gazebo/install/indoor_mission/lib/indoor_mission
+[1.456s] Installing vision_pose_bridge script to /home/pc-03/indoor_2026_gazebo/install/indoor_mission/lib/indoor_mission
+[1.456s] writing list of installed files to '/home/pc-03/indoor_2026_gazebo/build/indoor_mission/install.log'
+[1.499s] Invoked command in '/home/pc-03/indoor_2026_gazebo/src/indoor_mission' returned '0': LD_LIBRARY_PATH=/home/pc-03/indoor_2026_gazebo/install/ardupilot_msgs/lib:/usr/lib/x86_64-linux-gnu/gazebo-11/plugins:/opt/ros/humble/opt/rviz_ogre_vendor/lib:/opt/ros/humble/lib/x86_64-linux-gnu:/opt/ros/humble/lib:/usr/lib/x86_64-linux-gnu/gazebo-11/plugins PYTHONPATH=/home/pc-03/indoor_2026_gazebo/build/indoor_mission/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/pc-03/indoor_2026_gazebo/install/indoor_mission/lib/python3.10/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py egg_info --egg-base ../../build/indoor_mission build --build-base /home/pc-03/indoor_2026_gazebo/build/indoor_mission/build install --record /home/pc-03/indoor_2026_gazebo/build/indoor_mission/install.log --install-scripts $base/lib/indoor_mission --single-version-externally-managed install_data

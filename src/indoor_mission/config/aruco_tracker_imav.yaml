@@ -1,0 +1,21 @@
+# Detector ArUco para a arena OFICIAL IMAV 2026.
+#
+# O rulebook (secao 4.2.1) usa marcadores 5x5 gerados em chev.me/arucogen:
+#   id 0 -> plataforma de decolagem   (80 x 80 cm)
+#   id 1 -> plataforma de pouso       (80 x 80 cm)
+#   id 4/5/6 -> suporte do anel da turbina (10 x 10 cm cada)
+#
+# ATENCAO: 'marker_size' e' um valor UNICO e global (o aruco_opencv nao
+# suporta tamanho por marcador). Aqui esta ajustado para as PLATAFORMAS
+# (0.8 m), que sao o alvo de navegacao principal. A pose estimada dos
+# marcadores do anel (0.1 m) sai errada nessa config -- para usa-los,
+# suba uma segunda instancia do aruco_tracker com marker_size: 0.1 num
+# namespace proprio.
+/**:
+  ros__parameters:
+    cam_base_topic: /zed_mini/zed_mini/image_raw
+    output_frame: odom
+    marker_dict: '5X5_50'
+    marker_size: 0.8
+    publish_tf: true
+    image_is_rectified: false

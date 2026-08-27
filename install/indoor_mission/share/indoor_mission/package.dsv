@@ -1,0 +1,6 @@
+source;share/indoor_mission/hook/pythonpath.ps1
+source;share/indoor_mission/hook/pythonpath.dsv
+source;share/indoor_mission/hook/pythonpath.sh
+source;share/indoor_mission/hook/ament_prefix_path.ps1
+source;share/indoor_mission/hook/ament_prefix_path.dsv
+source;share/indoor_mission/hook/ament_prefix_path.sh

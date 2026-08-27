@@ -1,0 +1,143 @@
+<?xml version="1.0"?>
+<sdf version="1.6">
+  <model name="aruco_gate">
+    <static>true</static>
+
+    <link name="gate_link">
+
+      <!-- ===================== MOLDURA VERMELHA (maior) ===================== -->
+      <!-- centro em y=-1.0, abertura livre 1.5m x 1.5m, barra 0.06m -->
+      <visual name="red_bottom_visual">
+        <pose>0 -1.0 0.03 0 0 0</pose>
+        <geometry><box><size>0.06 1.56 0.06</size></box></geometry>
+        <material><script>
+          <uri>model://aruco_gate/materials/scripts</uri>
+          <name>ArucoGate/Red</name>
+        </script></material>
+      </visual>
+      <collision name="red_bottom_collision">
+        <pose>0 -1.0 0.03 0 0 0</pose>
+        <geometry><box><size>0.06 1.56 0.06</size></box></geometry>
+      </collision>
+
+      <visual name="red_top_visual">
+        <pose>0 -1.0 1.47 0 0 0</pose>
+        <geometry><box><size>0.06 1.56 0.06</size></box></geometry>
+        <material><script>
+          <uri>model://aruco_gate/materials/scripts</uri>
+          <name>ArucoGate/Red</name>
+        </script></material>
+      </visual>
+      <collision name="red_top_collision">
+        <pose>0 -1.0 1.47 0 0 0</pose>
+        <geometry><box><size>0.06 1.56 0.06</size></box></geometry>
+      </collision>
+
+      <visual name="red_left_visual">
+        <pose>0 -1.75 0.75 0 0 0</pose>
+        <geometry><box><size>0.06 0.06 1.56</size></box></geometry>
+        <material><script>
+          <uri>model://aruco_gate/materials/scripts</uri>
+          <name>ArucoGate/Red</name>
+        </script></material>
+      </visual>
+      <collision name="red_left_collision">
+        <pose>0 -1.75 0.75 0 0 0</pose>
+        <geometry><box><size>0.06 0.06 1.56</size></box></geometry>
+      </collision>
+
+      <visual name="red_right_visual">
+        <pose>0 -0.25 0.75 0 0 0</pose>
+        <geometry><box><size>0.06 0.06 1.56</size></box></geometry>
+        <material><script>
+          <uri>model://aruco_gate/materials/scripts</uri>
+          <name>ArucoGate/Red</name>
+        </script></material>
+      </visual>
+      <collision name="red_right_collision">
+        <pose>0 -0.25 0.75 0 0 0</pose>
+        <geometry><box><size>0.06 0.06 1.56</size></box></geometry>
+      </collision>
+
+      <!-- ===================== MOLDURA AZUL (menor, objetivo da missão) ===================== -->
+      <!-- centro em y=+1.0, abertura livre 0.7m x 0.7m, barra 0.05m -->
+      <visual name="blue_bottom_visual">
+        <pose>0 1.0 0.025 0 0 0</pose>
+        <geometry><box><size>0.05 0.75 0.05</size></box></geometry>
+        <material><script>
+          <uri>model://aruco_gate/materials/scripts</uri>
+          <name>ArucoGate/Blue</name>
+        </script></material>
+      </visual>
+      <collision name="blue_bottom_collision">
+        <pose>0 1.0 0.025 0 0 0</pose>
+        <geometry><box><size>0.05 0.75 0.05</size></box></geometry>
+      </collision>
+
+      <visual name="blue_top_visual">
+        <pose>0 1.0 0.675 0 0 0</pose>
+        <geometry><box><size>0.05 0.75 0.05</size></box></geometry>
+        <material><script>
+          <uri>model://aruco_gate/materials/scripts</uri>
+          <name>ArucoGate/Blue</name>
+        </script></material>
+      </visual>
+      <collision name="blue_top_collision">
+        <pose>0 1.0 0.675 0 0 0</pose>
+        <geometry><box><size>0.05 0.75 0.05</size></box></geometry>
+      </collision>
+
+      <visual name="blue_left_visual">
+        <pose>0 0.65 0.35 0 0 0</pose>
+        <geometry><box><size>0.05 0.05 0.75</size></box></geometry>
+        <material><script>
+          <uri>model://aruco_gate/materials/scripts</uri>
+          <name>ArucoGate/Blue</name>
+        </script></material>
+      </visual>
+      <collision name="blue_left_collision">
+        <pose>0 0.65 0.35 0 0 0</pose>
+        <geometry><box><size>0.05 0.05 0.75</size></box></geometry>
+      </collision>
+
+      <visual name="blue_right_visual">
+        <pose>0 1.35 0.35 0 0 0</pose>
+        <geometry><box><size>0.05 0.05 0.75</size></box></geometry>
+        <material><script>
+          <uri>model://aruco_gate/materials/scripts</uri>
+          <name>ArucoGate/Blue</name>
+        </script></material>
+      </visual>
+      <collision name="blue_right_collision">
+        <pose>0 1.35 0.35 0 0 0</pose>
+        <geometry><box><size>0.05 0.05 0.75</size></box></geometry>
+      </collision>
+
+      <!-- ===================== MASTRO + MARCADOR ARUCO ===================== -->
+      <!-- centrado entre as duas molduras (y=0), acima da moldura vermelha -->
+      <visual name="mast_visual">
+        <pose>0 0 1.7 0 0 0</pose>
+        <geometry><box><size>0.05 0.05 0.4</size></box></geometry>
+        <material><script>
+          <uri>model://aruco_gate/materials/scripts</uri>
+          <name>ArucoGate/PostGray</name>
+        </script></material>
+      </visual>
+      <collision name="mast_collision">
+        <pose>0 0 1.7 0 0 0</pose>
+        <geometry><box><size>0.05 0.05 0.4</size></box></geometry>
+      </collision>
+
+      <!-- placa com o marcador ArUco (DICT_4X4_50, id 0), voltada para -X -->
+      <visual name="aruco_marker_visual">
+        <pose>0 0 2.15 0 -1.5708 0</pose>
+        <geometry><plane><normal>0 0 1</normal><size>0.5 0.5</size></plane></geometry>
+        <material><script>
+          <uri>model://aruco_gate/materials/scripts</uri>
+          <name>ArucoGate/Marker</name>
+        </script></material>
+      </visual>
+
+    </link>
+  </model>
+</sdf>

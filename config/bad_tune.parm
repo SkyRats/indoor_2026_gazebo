@@ -1,0 +1,31 @@
+# Perfil de drone mal calibrado / mal tunado.
+# Carregar no sim_vehicle.py com: --add-param-file=config/bad_tune.parm
+#
+# Objetivo: reproduzir o comportamento de "responde mal aos comandos" que
+# você está vendo no drone real, sem precisar mexer no world/model do Gazebo.
+
+# ---- Controlador de taxa (rate controller) detunado: resposta lenta e oscilante ----
+ATC_RAT_RLL_P   0.09
+ATC_RAT_RLL_I   0.09
+ATC_RAT_RLL_D   0.001
+ATC_RAT_PIT_P   0.09
+ATC_RAT_PIT_I   0.09
+ATC_RAT_PIT_D   0.001
+ATC_RAT_YAW_P   0.15
+ATC_RAT_YAW_I   0.015
+
+# ---- Controlador de posição/velocidade horizontal também detunado ----
+PSC_POSXY_P     0.7
+PSC_VELXY_P     1.0
+PSC_VELXY_I     0.3
+
+# ---- Desbalanceamento de motor (simula ESC/motor mal calibrado) ----
+# motor 1 ~8% mais fraco que os demais
+SIM_ENGINE_MUL  0.92
+SIM_ENGINE_FAIL 0
+
+# ---- Ruído de IMU (simula acelerômetro/giroscópio mal calibrados) ----
+SIM_GYR1_RND    0.08
+SIM_ACC1_RND    0.35
+SIM_ACC_TRIM_X  0.02
+SIM_ACC_TRIM_Y  -0.015

@@ -1,0 +1,169 @@
+// Materiais da arena IMAV 2026 indoor (INSA Strasbourg)
+
+material IMAV/RedCarpet
+{
+  technique { pass {
+    ambient  0.45 0.03 0.03 1
+    diffuse  0.72 0.06 0.06 1
+    specular 0.02 0.02 0.02 1 2
+  } }
+}
+
+material IMAV/FlowerFloor
+{
+  technique { pass {
+    ambient 0.7 0.7 0.7 1
+    diffuse 1.0 1.0 1.0 1
+    texture_unit {
+      texture flower_wallpaper.png
+      // faixa de 0.6 m de largura: repete a textura ao longo do comprimento
+      scale 0.25 0.25
+    }
+  } }
+}
+
+// ---- estruturas / obstáculos ----
+
+material IMAV/ObstacleRed        // postes e barra vermelha do percurso
+{
+  technique { pass {
+    ambient  0.35 0.05 0.05 1
+    diffuse  0.62 0.09 0.09 1
+    specular 0.15 0.05 0.05 1 12
+  } }
+}
+
+material IMAV/ObstacleBlue       // barras azuis do percurso
+{
+  technique { pass {
+    ambient  0.05 0.08 0.35 1
+    diffuse  0.09 0.14 0.68 1
+    specular 0.15 0.15 0.25 1 12
+  } }
+}
+
+material IMAV/WindowFrameBlue    // moldura da janela azul (600x500)
+{
+  technique { pass {
+    ambient  0.03 0.06 0.40 1
+    diffuse  0.06 0.12 0.85 1
+  } }
+}
+
+material IMAV/WindowFrameRed     // moldura da janela vermelha (400x400)
+{
+  technique { pass {
+    ambient  0.45 0.03 0.03 1
+    diffuse  0.88 0.06 0.06 1
+  } }
+}
+
+material IMAV/OSB                // painéis / sala escura (madeira OSB)
+{
+  technique { pass {
+    ambient  0.42 0.33 0.20 1
+    diffuse  0.72 0.57 0.35 1
+    specular 0.05 0.05 0.05 1 4
+  } }
+}
+
+material IMAV/DarkInterior       // interior da sala escura
+{
+  technique { pass {
+    ambient  0.02 0.02 0.02 1
+    diffuse  0.05 0.05 0.05 1
+  } }
+}
+
+material IMAV/TurbineBlue        // painel de fundo da turbina eólica
+{
+  technique { pass {
+    ambient  0.06 0.06 0.42 1
+    diffuse  0.11 0.11 0.78 1
+  } }
+}
+
+material IMAV/BladeWhite         // pá da turbina
+{
+  technique { pass {
+    ambient  0.65 0.65 0.65 1
+    diffuse  0.93 0.93 0.93 1
+    specular 0.2 0.2 0.2 1 20
+  } }
+}
+
+material IMAV/Copper             // discos de cobre / anel
+{
+  technique { pass {
+    ambient  0.35 0.16 0.06 1
+    diffuse  0.78 0.36 0.14 1
+    specular 0.6 0.35 0.2 1 40
+  } }
+}
+
+material IMAV/PVCWhite           // tubos PVC (diam. 10 cm)
+{
+  technique { pass {
+    ambient  0.55 0.55 0.55 1
+    diffuse  0.88 0.88 0.88 1
+    specular 0.25 0.25 0.25 1 25
+  } }
+}
+
+material IMAV/Cardboard          // caixas do hot spot (396x278x132)
+{
+  technique { pass {
+    ambient  0.40 0.31 0.20 1
+    diffuse  0.70 0.55 0.36 1
+  } }
+}
+
+material IMAV/NetPost            // postes da gaiola de proteção
+{
+  technique { pass {
+    ambient  0.35 0.35 0.35 1
+    diffuse  0.55 0.55 0.55 1
+  } }
+}
+
+// ---- marcadores ArUco 5x5 (rulebook secao 4.2.1) ----
+
+material IMAV/Aruco0   // plataforma de decolagem
+{
+  technique { pass {
+    lighting on
+    texture_unit { texture aruco_5x5_id0.png filtering none }
+  } }
+}
+
+material IMAV/Aruco1   // plataforma de pouso (80x80 cm)
+{
+  technique { pass {
+    lighting on
+    texture_unit { texture aruco_5x5_id1.png filtering none }
+  } }
+}
+
+material IMAV/Aruco4   // suporte do anel (turbina)
+{
+  technique { pass {
+    lighting on
+    texture_unit { texture aruco_5x5_id4.png filtering none }
+  } }
+}
+
+material IMAV/Aruco5
+{
+  technique { pass {
+    lighting on
+    texture_unit { texture aruco_5x5_id5.png filtering none }
+  } }
+}
+
+material IMAV/Aruco6
+{
+  technique { pass {
+    lighting on
+    texture_unit { texture aruco_5x5_id6.png filtering none }
+  } }
+}
