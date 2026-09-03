@@ -1,0 +1,22 @@
+# Detector ArUco da CAMERA DE POUSO (olhando pra baixo).
+#
+# Instancia separada do detector frontal de proposito: sao cameras
+# diferentes, com topicos e frames diferentes, e aqui so interessa o
+# marcador da plataforma de pouso (id 1, 80 x 80 cm — Rulebook p.14).
+#
+# Suba num namespace proprio pra nao colidir com o detector frontal:
+#   ros2 run aruco_opencv aruco_tracker_autostart --ros-args \
+#     -r __ns:=/landing \
+#     --params-file <caminho>/aruco_tracker_landing.yaml
+#
+# O 'output_frame' fica em down_cam_link (e nao odom) porque o que o
+# controlador de pouso precisa e o erro LATERAL do drone em relacao ao
+# centro do marcador, que ja sai direto no frame da propria camera.
+/**:
+  ros__parameters:
+    cam_base_topic: /down_cam/image_raw
+    output_frame: down_cam_link
+    marker_dict: '5X5_50'
+    marker_size: 0.8
+    publish_tf: true
+    image_is_rectified: true

@@ -1,0 +1,64 @@
+// Hall que envolve a arena IMAV 2026.
+//
+// Cada parede tem UMA imagem, esticada de ponta a ponta (scale 1 1, sem
+// tiling). Isso e proposital: uma textura repetida faria todo trecho da
+// parede parecer igual e o RTAB-Map fecharia loop no lugar errado. As
+// imagens saem de scripts/make_hall_textures.py.
+
+material IMAVHall/WallNorth
+{
+  technique { pass {
+    ambient 0.65 0.65 0.65 1
+    diffuse 1.0 1.0 1.0 1
+    specular 0.02 0.02 0.02 1 1
+    texture_unit { texture wall_north.jpg }
+  } }
+}
+
+material IMAVHall/WallSouth
+{
+  technique { pass {
+    ambient 0.65 0.65 0.65 1
+    diffuse 1.0 1.0 1.0 1
+    specular 0.02 0.02 0.02 1 1
+    texture_unit { texture wall_south.jpg }
+  } }
+}
+
+material IMAVHall/WallEast
+{
+  technique { pass {
+    ambient 0.65 0.65 0.65 1
+    diffuse 1.0 1.0 1.0 1
+    specular 0.02 0.02 0.02 1 1
+    texture_unit { texture wall_east.jpg }
+  } }
+}
+
+material IMAVHall/WallWest
+{
+  technique { pass {
+    ambient 0.65 0.65 0.65 1
+    diffuse 1.0 1.0 1.0 1
+    specular 0.02 0.02 0.02 1 1
+    texture_unit { texture wall_west.jpg }
+  } }
+}
+
+material IMAVHall/Ceiling
+{
+  technique { pass {
+    ambient 0.75 0.75 0.75 1
+    diffuse 1.0 1.0 1.0 1
+    texture_unit { texture hall_ceiling.jpg }
+  } }
+}
+
+material IMAVHall/Floor
+{
+  technique { pass {
+    ambient 0.6 0.6 0.6 1
+    diffuse 1.0 1.0 1.0 1
+    texture_unit { texture hall_floor.jpg }
+  } }
+}

@@ -1,0 +1,143 @@
+<?xml version="1.0"?>
+<!--
+  Plataforma de pouso movel — IMAV 2026 (Rulebook V3, Fig.7 e Fig.11).
+
+  GEOMETRIA (frame do modelo; o mundo o posiciona em 0 1.8 0)
+    base      trilho fixo ao mundo, ao longo de +Y, sobre dois postes
+    carriage  carro que desliza no trilho          junta "slide"  (prismatica, Y)
+    plate     prato 80x80 cm com o ArUco 5x5 id 1  junta "pitch"  (revoluta, X)
+
+  EIXOS
+    O curso linear e ao longo de Y porque na vista de topo da Fig.7 o trilho
+    aparece na horizontal, e nessa figura a horizontal e a largura de 7 m da
+    arena (= Y aqui); a vertical e o comprimento de 14 m (= X). O pitch e em
+    torno de X, perpendicular ao curso, de modo que o prato tomba na direcao
+    do movimento.
+
+  MODOS (Rulebook p.14) — selecionados pelo <mode> do plugin
+    0  horizontal, parada
+    1  horizontal, transladando a 0.1 m/s
+    2  transladando a 0.1 m/s com pitch
+
+  NOTA  A Fig.7 anota "Pitch +-15" e o texto da p.14 diz "10 pitch". O padrao
+        aqui segue a Fig.7; troque <pitch_amplitude> para 0.1745 se quiser 10.
+-->
+<sdf version="1.6">
+  <model name="landing_platform">
+
+    <!-- ============================================================
+         BASE — trilho ancorado no mundo
+         ============================================================ -->
+    <link name="base">
+      <inertial>
+        <mass>25</mass>
+        <inertia><ixx>5.5</ixx><ixy>0</ixy><ixz>0</ixz><iyy>1.0</iyy><iyz>0</iyz><izz>5.5</izz></inertia>
+      </inertial>
+
+      <visual name="post_neg"><pose>0 -0.75 0.28 0 0 0</pose>
+        <geometry><cylinder><radius>0.04</radius><length>0.56</length></cylinder></geometry>
+        <material><script><uri>model://imav2026_arena/materials/scripts</uri><name>IMAV/NetPost</name></script></material></visual>
+      <collision name="post_neg_col"><pose>0 -0.75 0.28 0 0 0</pose>
+        <geometry><cylinder><radius>0.04</radius><length>0.56</length></cylinder></geometry></collision>
+
+      <visual name="post_pos"><pose>0 0.75 0.28 0 0 0</pose>
+        <geometry><cylinder><radius>0.04</radius><length>0.56</length></cylinder></geometry>
+        <material><script><uri>model://imav2026_arena/materials/scripts</uri><name>IMAV/NetPost</name></script></material></visual>
+      <collision name="post_pos_col"><pose>0 0.75 0.28 0 0 0</pose>
+        <geometry><cylinder><radius>0.04</radius><length>0.56</length></cylinder></geometry></collision>
+
+      <visual name="rail"><pose>0 0 0.575 0 0 0</pose>
+        <geometry><box><size>0.08 1.66 0.03</size></box></geometry>
+        <material><script><uri>model://imav2026_arena/materials/scripts</uri><name>IMAV/NetPost</name></script></material></visual>
+      <collision name="rail_col"><pose>0 0 0.575 0 0 0</pose>
+        <geometry><box><size>0.08 1.66 0.03</size></box></geometry></collision>
+    </link>
+
+    <joint name="anchor" type="fixed">
+      <parent>world</parent>
+      <child>base</child>
+    </joint>
+
+    <!-- ============================================================
+         CARRO — desliza 1 m ao longo de Y
+         ============================================================ -->
+    <link name="carriage">
+      <pose>0 0 0.605 0 0 0</pose>
+      <inertial>
+        <mass>2.0</mass>
+        <inertia><ixx>0.0035</ixx><ixy>0</ixy><ixz>0</ixz><iyy>0.0035</iyy><iyz>0</iyz><izz>0.0048</izz></inertia>
+      </inertial>
+      <visual name="carriage_visual">
+        <geometry><box><size>0.14 0.14 0.04</size></box></geometry>
+        <material><script><uri>model://imav2026_arena/materials/scripts</uri><name>IMAV/NetPost</name></script></material>
+      </visual>
+    </link>
+
+    <joint name="slide" type="prismatic">
+      <parent>base</parent>
+      <child>carriage</child>
+      <axis>
+        <xyz>0 1 0</xyz>
+        <limit><lower>-0.5</lower><upper>0.5</upper><effort>800</effort><velocity>1.0</velocity></limit>
+        <dynamics><damping>8.0</damping><friction>0.5</friction></dynamics>
+        <use_parent_model_frame>true</use_parent_model_frame>
+      </axis>
+    </joint>
+
+    <!-- ============================================================
+         PRATO 80x80 cm — ArUco 5x5 id 1, pitch em torno de X
+         ============================================================ -->
+    <link name="plate">
+      <pose>0 0 0.64 0 0 0</pose>
+      <inertial>
+        <mass>5.0</mass>
+        <inertia><ixx>0.267</ixx><ixy>0</ixy><ixz>0</ixz><iyy>0.267</iyy><iyz>0</iyz><izz>0.533</izz></inertia>
+      </inertial>
+
+      <visual name="plate_visual">
+        <geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+        <material><script><uri>model://imav2026_arena/materials/scripts</uri><name>IMAV/OSB</name></script></material>
+      </visual>
+      <collision name="plate_col">
+        <geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+        <surface>
+          <friction><ode><mu>1.0</mu><mu2>1.0</mu2></ode></friction>
+          <contact><ode><kp>1e6</kp><kd>100</kd></ode></contact>
+        </surface>
+      </collision>
+
+      <!-- o ArUco tem exatamente 80x80 cm (Rulebook p.14) -->
+      <visual name="landing_marker">
+        <pose>0 0 0.017 0 0 0</pose>
+        <geometry><box><size>0.8 0.8 0.004</size></box></geometry>
+        <material><script>
+          <uri>model://imav2026_arena/materials/scripts</uri>
+          <uri>model://imav2026_arena/materials/textures</uri>
+          <name>IMAV/Aruco1</name>
+        </script></material>
+      </visual>
+    </link>
+
+    <joint name="pitch" type="revolute">
+      <parent>carriage</parent>
+      <child>plate</child>
+      <axis>
+        <xyz>1 0 0</xyz>
+        <limit><lower>-0.2618</lower><upper>0.2618</upper><effort>300</effort><velocity>2.0</velocity></limit>
+        <dynamics><damping>2.0</damping></dynamics>
+        <use_parent_model_frame>true</use_parent_model_frame>
+      </axis>
+    </joint>
+
+    <plugin name="moving_platform" filename="libMovingPlatformPlugin.so">
+      <mode>2</mode>
+      <slide_joint>slide</slide_joint>
+      <pitch_joint>pitch</pitch_joint>
+      <stroke>1.0</stroke>             <!-- curso pico-a-pico, m  (Fig.7)   -->
+      <speed>0.1</speed>               <!-- m/s                   (p.14)    -->
+      <pitch_amplitude>0.2618</pitch_amplitude>  <!-- rad = 15   (Fig.7)   -->
+      <pitch_period>8.0</pitch_period> <!-- s por ciclo de pitch             -->
+    </plugin>
+
+  </model>
+</sdf>

@@ -65,7 +65,7 @@
       </attenuation>
     </light>
 
-    <!-- piso do hall (o tapete vermelho da arena fica por cima) -->
+    <!-- colisao do chao (o visual e do indoor_hall, o tapete fica por cima) -->
     <model name="hall_floor">
       <static>true</static>
       <link name="link">
@@ -75,21 +75,66 @@
             <friction><ode><mu>100</mu><mu2>50</mu2></ode></friction>
           </surface>
         </collision>
-        <visual name="visual">
-          <geometry><plane><normal>0 0 1</normal><size>40 40</size></plane></geometry>
-          <material><script>
-            <uri>file://media/materials/scripts/gazebo.material</uri>
-            <name>Gazebo/Grey</name>
-          </script></material>
-        </visual>
+        <!-- sem visual: quem desenha o piso e o modelo indoor_hall -->
       </link>
     </model>
+
+
+    <!-- ===== LUMINARIAS DO HALL =====
+         O teto do indoor_hall bloqueia a direcional (sombras ligadas), entao
+         a iluminacao util passa a vir daqui. Quatro pontuais ao longo do
+         comprimento cobrem a arena inteira sem custar caro no forward render. -->
+    <light name="hall_lamp_0" type="point">
+      <cast_shadows>false</cast_shadows>
+      <pose>-1.0 0 5.0 0 0 0</pose>
+      <diffuse>0.62 0.61 0.58 1</diffuse>
+      <specular>0.06 0.06 0.06 1</specular>
+      <attenuation><range>26</range><constant>0.35</constant><linear>0.02</linear><quadratic>0.004</quadratic></attenuation>
+    </light>
+    <light name="hall_lamp_1" type="point">
+      <cast_shadows>false</cast_shadows>
+      <pose>4.0 0 5.0 0 0 0</pose>
+      <diffuse>0.62 0.61 0.58 1</diffuse>
+      <specular>0.06 0.06 0.06 1</specular>
+      <attenuation><range>26</range><constant>0.35</constant><linear>0.02</linear><quadratic>0.004</quadratic></attenuation>
+    </light>
+    <light name="hall_lamp_2" type="point">
+      <cast_shadows>false</cast_shadows>
+      <pose>9.0 0 5.0 0 0 0</pose>
+      <diffuse>0.62 0.61 0.58 1</diffuse>
+      <specular>0.06 0.06 0.06 1</specular>
+      <attenuation><range>26</range><constant>0.35</constant><linear>0.02</linear><quadratic>0.004</quadratic></attenuation>
+    </light>
+    <light name="hall_lamp_3" type="point">
+      <cast_shadows>false</cast_shadows>
+      <pose>14.0 0 5.0 0 0 0</pose>
+      <diffuse>0.62 0.61 0.58 1</diffuse>
+      <specular>0.06 0.06 0.06 1</specular>
+      <attenuation><range>26</range><constant>0.35</constant><linear>0.02</linear><quadratic>0.004</quadratic></attenuation>
+    </light>
+
+    <!-- ===================== HALL (entorno pro SLAM) ===================== -->
+    <include>
+      <uri>model://indoor_hall</uri>
+      <name>indoor_hall</name>
+    </include>
 
     <!-- ===================== ARENA IMAV 2026 ===================== -->
     <include>
       <uri>model://imav2026_arena</uri>
       <name>arena</name>
       <pose>0 0 0 0 0 0</pose>
+    </include>
+
+    <!-- ============ PLATAFORMA DE POUSO MOVEL (M4 / precision landing) ====
+         Modelo proprio porque a arena e <static> e esta se mexe. Curso de
+         1 m em Y a 0.1 m/s + pitch de +-15 graus; o modo esta no <mode> do
+         plugin, dentro de models/landing_platform/model.sdf.
+         ==================================================================== -->
+    <include>
+      <uri>model://landing_platform</uri>
+      <name>landing_platform</name>
+      <pose>0 1.8 0 0 0 0</pose>
     </include>
 
     <!-- ===================== DRONE ===================== -->

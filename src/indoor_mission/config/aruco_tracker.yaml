@@ -1,6 +1,6 @@
 /**:
   ros__parameters:
-    cam_base_topic: /zed_mini/zed_mini/image_raw
+    cam_base_topic: /zed_mini/left/image_raw
     output_frame: odom
     marker_dict: '4X4_50'
     marker_size: 0.5

@@ -1,0 +1,114 @@
+<?xml version="1.0"?>
+<!--
+  Hall fechado que envolve a arena IMAV 2026.
+
+  PARA QUE SERVE
+    Sem GPS, a pose vem do SLAM visual (RTAB-Map com a ZED Mini). Voando so
+    dentro da gaiola, boa parte do campo de visao aponta para o vazio, e o
+    EKF3 recebe uma pose fraca. O hall da referencias fixas em todas as
+    direcoes — e, por isso, cada parede tem uma imagem unica, sem repeticao
+    (ver o cabecalho de scripts/make_hall_textures.py).
+
+  GEOMETRIA (frame do mundo; a arena vai de x -1.5..12.5, y -3.5..3.5)
+    interior   x -6.5 .. 17.5   (24 m)
+               y -7.5 .. 7.5    (15 m)
+               z  0   .. 5.5
+    ou seja, ~5 m de folga da gaiola em todos os lados — perto o bastante
+    para a ZED Mini extrair features com paralaxe util.
+
+  CONVENCAO DOS NOMES   norte = +Y, sul = -Y, leste = +X, oeste = -X
+
+  O piso e so visual: a colisao do chao ja vem do plano infinito do modelo
+  hall_floor, no proprio mundo.
+-->
+<sdf version="1.6">
+  <model name="indoor_hall">
+    <static>true</static>
+    <link name="hall">
+
+      <!-- ================= PISO (visual; topo em z = 0) ================= -->
+      <visual name="floor">
+        <pose>5.5 0 -0.01 0 0 0</pose>
+        <geometry><box><size>24 15 0.02</size></box></geometry>
+        <material><script>
+          <uri>model://indoor_hall/materials/scripts</uri>
+          <uri>model://indoor_hall/materials/textures</uri>
+          <name>IMAVHall/Floor</name>
+        </script></material>
+      </visual>
+
+      <!-- ================= PAREDES ================= -->
+      <visual name="wall_north">
+        <pose>5.5 7.575 2.75 0 0 0</pose>
+        <geometry><box><size>24 0.15 5.5</size></box></geometry>
+        <material><script>
+          <uri>model://indoor_hall/materials/scripts</uri>
+          <uri>model://indoor_hall/materials/textures</uri>
+          <name>IMAVHall/WallNorth</name>
+        </script></material>
+      </visual>
+      <collision name="wall_north_col">
+        <pose>5.5 7.575 2.75 0 0 0</pose>
+        <geometry><box><size>24 0.15 5.5</size></box></geometry>
+      </collision>
+
+      <visual name="wall_south">
+        <pose>5.5 -7.575 2.75 0 0 0</pose>
+        <geometry><box><size>24 0.15 5.5</size></box></geometry>
+        <material><script>
+          <uri>model://indoor_hall/materials/scripts</uri>
+          <uri>model://indoor_hall/materials/textures</uri>
+          <name>IMAVHall/WallSouth</name>
+        </script></material>
+      </visual>
+      <collision name="wall_south_col">
+        <pose>5.5 -7.575 2.75 0 0 0</pose>
+        <geometry><box><size>24 0.15 5.5</size></box></geometry>
+      </collision>
+
+      <visual name="wall_east">
+        <pose>17.575 0 2.75 0 0 0</pose>
+        <geometry><box><size>0.15 15 5.5</size></box></geometry>
+        <material><script>
+          <uri>model://indoor_hall/materials/scripts</uri>
+          <uri>model://indoor_hall/materials/textures</uri>
+          <name>IMAVHall/WallEast</name>
+        </script></material>
+      </visual>
+      <collision name="wall_east_col">
+        <pose>17.575 0 2.75 0 0 0</pose>
+        <geometry><box><size>0.15 15 5.5</size></box></geometry>
+      </collision>
+
+      <visual name="wall_west">
+        <pose>-6.575 0 2.75 0 0 0</pose>
+        <geometry><box><size>0.15 15 5.5</size></box></geometry>
+        <material><script>
+          <uri>model://indoor_hall/materials/scripts</uri>
+          <uri>model://indoor_hall/materials/textures</uri>
+          <name>IMAVHall/WallWest</name>
+        </script></material>
+      </visual>
+      <collision name="wall_west_col">
+        <pose>-6.575 0 2.75 0 0 0</pose>
+        <geometry><box><size>0.15 15 5.5</size></box></geometry>
+      </collision>
+
+      <!-- ================= TETO ================= -->
+      <visual name="ceiling">
+        <pose>5.5 0 5.575 0 0 0</pose>
+        <geometry><box><size>24 15 0.15</size></box></geometry>
+        <material><script>
+          <uri>model://indoor_hall/materials/scripts</uri>
+          <uri>model://indoor_hall/materials/textures</uri>
+          <name>IMAVHall/Ceiling</name>
+        </script></material>
+      </visual>
+      <collision name="ceiling_col">
+        <pose>5.5 0 5.575 0 0 0</pose>
+        <geometry><box><size>24 15 0.15</size></box></geometry>
+      </collision>
+
+    </link>
+  </model>
+</sdf>

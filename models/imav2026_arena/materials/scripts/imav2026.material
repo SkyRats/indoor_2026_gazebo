@@ -16,8 +16,12 @@ material IMAV/FlowerFloor
     diffuse 1.0 1.0 1.0 1
     texture_unit {
       texture flower_wallpaper.png
-      // faixa de 0.6 m de largura: repete a textura ao longo do comprimento
-      scale 0.25 0.25
+      // rolo de papel de parede de 60 cm. A faixa e um box de 9.5 x 0.6 m e o
+      // box do Gazebo mapeia a textura inteira (0..1) em cada face, entao o
+      // scale do Ogre divide a coord: scale = 1 / repeticoes.
+      //   U = largura  0.6 m -> 1 repeticao
+      //   V = comprim. 9.5 m -> 16 repeticoes (1/16 = 0.0625)
+      scale 1.0 0.0625
     }
   } }
 }

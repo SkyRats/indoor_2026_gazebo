@@ -13,7 +13,8 @@ só pra comandos manuais (arm/mode/takeoff) e leitura de log durante o teste.
 
 Cada bloco abaixo é **um terminal separado**. Todos já carregam o ambiente
 certo automaticamente (`.bashrc` cuida do ROS 2, do workspace e do Gazebo) —
-não precisa dar `source` manual em nada.
+não precisa dar `source` manual em nada. Numa máquina nova, esse bloco do
+`.bashrc` está em **2.8**; as versões exatas de tudo, em **2.1**.
 
 ---
 
@@ -26,17 +27,28 @@ indoor_2026_gazebo/
 │   ├── ek3_external_nav.parm   # config do EKF3 (GPS de teste OU visão real)
 │   └── bad_tune.parm           # perfil de drone mal calibrado (opcional)
 ├── models/
-│   ├── imav2026_arena/         # ARENA OFICIAL: obstáculos M1-M4 + plataformas
+│   ├── imav2026_arena/         # ARENA OFICIAL: obstáculos M1-M4 + plat. de decolagem
+│   ├── landing_platform/       # plataforma de pouso MÓVEL (modelo à parte, ver 6.1)
+│   ├── indoor_hall/            # hall 24x15x5,5 m em volta da arena (textura pro SLAM)
 │   ├── aruco_gate/             # portal de treino (vermelho maior / azul menor)
-│   └── iris_with_depth_cam/    # drone iris + câmera de profundidade (ZED Mini simulada)
+│   └── iris_with_depth_cam/    # iris + ZED Mini ESTÉREO + câmera de pouso (ver 6.3)
 ├── worlds/
 │   ├── imav2026_indoor.world   # ARENA OFICIAL IMAV 2026 (14x7x4 m, rulebook V3)
 │   └── indoor_arena.world      # arena de treino simples (portal vermelho/azul)
 ├── maps/                       # bancos de dados do RTAB-Map (gerados na vistoria)
+├── scripts/
+│   └── make_hall_textures.py   # gera as texturas não-repetitivas do hall (ver 6.2)
 └── src/
     ├── indoor_mission/         # pacote ROS 2 com o nó de missão (DDS puro)
+    │   ├── launch/             # mission / rtabmap_mapping / rtabmap_localization
+    │   └── config/             # aruco_tracker{,_imav,_landing}.yaml
+    ├── imav_gazebo_plugins/    # MovingPlatformPlugin (aciona a plataforma móvel)
     └── ardupilot_msgs/         # tipos ROS 2 do AP_DDS (Status, ArmMotors, ModeSwitch...)
 ```
+
+> O nome `iris_with_depth_cam` ficou histórico: o modelo **não** usa mais um
+> sensor `depth` do Gazebo, e sim um par estéreo + uma câmera de pouso.
+> O porquê está em **6.3**.
 
 **Layout da arena oficial** (detalhe em `arena_layout.png`):
 origem `(0,0,0)` = plataforma de decolagem (ArUco id 0), percurso em **+X**.
@@ -55,18 +67,87 @@ origem `(0,0,0)` = plataforma de decolagem (ArUco id 0), percurso em **+X**.
 
 ---
 
-## 2. Instalação do stack DDS (uma vez só)
+## 2. Instalação do zero, numa máquina nova
 
-São **duas ferramentas diferentes**, fáceis de confundir — e ambas precisaram
-ser compiladas do zero porque as versões prontas (apt/snap) estão
-desalinhadas com o ArduPilot:
+Esta seção é o que o colega precisa pra reproduzir a montagem **exatamente**
+como está aqui. Todas as versões abaixo são as que estão rodando nesta
+máquina — não são "a mais nova disponível", são as que foram testadas juntas.
 
-| ferramenta | quando é usada | de onde vem |
+### 2.1 Ambiente de referência (versões exatas)
+
+| componente | versão usada aqui | como conferir na sua máquina |
 |---|---|---|
-| `microxrceddsgen` | **build**: gera o código DDS ao compilar o ArduPilot | fork da **ArduPilot** |
-| `MicroXRCEAgent` | **runtime**: ponte entre o SITL e o ROS 2 | eProsima, tag **v2.4.3** |
+| Ubuntu | **22.04.5 LTS** (jammy) | `lsb_release -d` |
+| ROS 2 | **Humble Hawksbill** | `echo $ROS_DISTRO` |
+| Gazebo **Classic** | **11.10.2** (`libgazebo11` 11.10.2+dfsg-1) | `gazebo --version` |
+| Python | 3.10.12 | `python3 --version` |
+| OpenJDK | 11.0.32 | `java -version` |
+| **ArduPilot (SITL)** | branch `master`, commit **`cbe0c39d5`** (24/08/2026) — `ArduCopter V4.8.0-dev` | ver 2.3 |
+| `ardupilot_gazebo` | `khancyr/ardupilot_gazebo`, `master` @ **`a28cab40`** | ver 2.7 |
+| **`microxrceddsgen`** | fork **ArduPilot**, tag **`v4.7.2`** @ `4bc7ec2c` | ver 2.4 |
+| **`MicroXRCEAgent`** | **eProsima `v2.4.3`** @ `73622810` | ver 2.6 |
+| `Micro-XRCE-DDS-Client` | submódulo do ArduPilot @ `97175304` | não se instala à parte |
+| `ros-humble-rtabmap-launch` | 0.23.7-1jammy | `apt policy ros-humble-rtabmap-launch` |
+| `ros-humble-aruco-opencv` | 2.4.2-1jammy | `apt policy ros-humble-aruco-opencv` |
+| `ros-humble-gazebo-ros-pkgs` | 3.9.0-1jammy | `apt policy ros-humble-gazebo-ros-pkgs` |
 
-### 2.1 `microxrceddsgen` — gerador (build-time)
+Dois pontos que costumam confundir:
+
+- **Gazebo Classic 11, não Ignition/`gz-sim`.** O mundo, os modelos e o
+  `libArduPilotPlugin.so` são todos do Classic. Se você instalar `gz garden`
+  ou `gz harmonic`, nada aqui carrega.
+- **Não existe "release" do SITL.** O SITL é o próprio ArduPilot compilado
+  com `--board sitl`; a "versão" é o commit do repositório. Por isso o commit
+  está fixado na tabela: `git describe` no commit acima dá
+  `ArduPilot-4.6.0-beta1-8161-gcbe0c39d5d` (o nome da tag base engana — o
+  firmware é o `4.8.0-dev`, como diz o `ArduCopter/version.h`).
+
+### 2.2 Pacotes de sistema
+
+```bash
+sudo apt-get update
+sudo apt-get install -y \
+    gazebo libgazebo-dev \
+    ros-humble-gazebo-ros-pkgs \
+    ros-humble-rtabmap-launch ros-humble-rtabmap-slam \
+    ros-humble-rtabmap-odom ros-humble-rtabmap-sync \
+    ros-humble-rtabmap-util ros-humble-rtabmap-viz \
+    ros-humble-aruco-opencv \
+    ros-humble-rqt-image-view \
+    openjdk-11-jdk cmake build-essential git
+```
+
+(assumindo o ROS 2 Humble já instalado pelo procedimento padrão do
+`docs.ros.org`.) Todos os `rtabmap-*` aqui estão em **0.23.7-1jammy** — o
+metapacote `ros-humble-rtabmap-ros` puxa o mesmo conjunto, se preferir.
+
+### 2.3 ArduPilot — o SITL
+
+```bash
+cd ~
+git clone --recurse-submodules https://github.com/ArduPilot/ardupilot.git
+cd ardupilot
+git checkout cbe0c39d5d955d5507b40dce432d52fffe7180b8   # commit testado aqui
+git submodule update --init --recursive
+Tools/environment_install/install-prereqs-ubuntu.sh -y
+. ~/.profile
+```
+
+Confira que bateu:
+
+```bash
+git log -1 --format=%h              # cbe0c39d5
+grep THISFIRMWARE ArduCopter/version.h   # ArduCopter V4.8.0-dev
+```
+
+> Se quiser usar o `master` do dia em vez do commit fixado, tudo bem — mas
+> aí *não* é a mesma montagem, e o `AP_DDS` é justamente a parte que mais
+> muda. Quando algo não bater com este tutorial, volte pro commit acima
+> antes de investigar.
+
+**Ainda não compile.** O DDS precisa do gerador do passo seguinte.
+
+### 2.4 `microxrceddsgen` — o gerador (build-time)
 
 Sem ele, `./waf configure --enable-DDS` falha com
 `Checking for program 'microxrceddsgen' : not found`.
@@ -76,24 +157,27 @@ Sem ele, `./waf configure --enable-DDS` falha com
 quebra com `Unknown argument`.
 
 ```bash
-sudo apt-get install -y openjdk-11-jdk    # o gerador é Java
-
 cd ~
 git clone --recurse-submodules https://github.com/ArduPilot/Micro-XRCE-DDS-Gen.git
 cd Micro-XRCE-DDS-Gen
+git checkout v4.7.2          # tag testada aqui (commit 4bc7ec2c)
+git submodule update --init --recursive
 ./gradlew assemble
 chmod +x scripts/microxrceddsgen
 ```
 
-Coloque no PATH (já está no `.bashrc` desta máquina):
+Coloque no PATH (o bloco completo do `.bashrc` está em **2.8**):
 
 ```bash
-echo 'export PATH="$HOME/Micro-XRCE-DDS-Gen/scripts:$PATH"' >> ~/.bashrc
-source ~/.bashrc
+export PATH="$HOME/Micro-XRCE-DDS-Gen/scripts:$PATH"
 which microxrceddsgen        # deve achar
 ```
 
-### 2.2 Recompilar o ArduPilot com DDS
+> `microxrceddsgen -version` imprime `null` — o fork não preenche esse campo.
+> Pra saber que versão você tem, use `git describe --tags` dentro de
+> `~/Micro-XRCE-DDS-Gen` (deve dar `v4.7.2`).
+
+### 2.5 Compilar o ArduPilot com DDS
 
 Só depois que o gerador está no PATH:
 
@@ -115,7 +199,19 @@ Checking for program 'microxrceddsgen'   : /home/<user>/Micro-XRCE-DDS-Gen/scrip
 > (`undefined reference to AP_DDS_Client::start()`). Use a flag em **todo**
 > comando `sim_vehicle.py`/`waf`. Se acontecer, veja o troubleshooting.
 
-### 2.3 `MicroXRCEAgent` — agente (runtime)
+O cliente XRCE-DDS que vai embarcado no SITL é o submódulo
+`modules/Micro-XRCE-DDS-Client` (aqui: `97175304`) — ele vem junto com o
+`--recurse-submodules`, não se clona nem se instala à parte. É a versão
+**dele** que precisa casar com a do agente do passo 2.6.
+
+### 2.6 `MicroXRCEAgent` — o agente (runtime)
+
+São **duas ferramentas diferentes**, fáceis de confundir:
+
+| ferramenta | quando é usada | de onde vem |
+|---|---|---|
+| `microxrceddsgen` | **build**: gera o código DDS ao compilar o ArduPilot | fork da **ArduPilot**, tag `v4.7.2` |
+| `MicroXRCEAgent` | **runtime**: ponte entre o SITL e o ROS 2 | **eProsima**, tag `v2.4.3` |
 
 **Não use o pacote do snap** (`micro-xrce-dds-agent`) — está numa versão
 desalinhada com o cliente embarcado no ArduPilot e entra num loop de
@@ -126,7 +222,8 @@ failed, retrying`). Compile do zero, tag `v2.4.3`:
 cd ~
 git clone --recursive https://github.com/eProsima/Micro-XRCE-DDS-Agent.git
 cd Micro-XRCE-DDS-Agent
-git checkout v2.4.3
+git checkout v2.4.3          # commit 73622810
+git submodule update --init --recursive
 mkdir build && cd build
 cmake .. -DCMAKE_BUILD_TYPE=Release
 make -j$(nproc)
@@ -137,6 +234,88 @@ sudo ldconfig
 Isso instala o binário `MicroXRCEAgent` (**sem hífen**, diferente do snap)
 em `/usr/local/bin`. O build baixa e compila o Fast-DDS junto — leva alguns
 minutos.
+
+### 2.7 `ardupilot_gazebo` — os modelos do Iris
+
+O modelo `iris_with_depth_cam` deste repo **inclui** o
+`model://iris_with_standoffs`, que vem deste repositório:
+
+```bash
+cd ~
+git clone https://github.com/khancyr/ardupilot_gazebo.git
+cd ardupilot_gazebo
+git checkout a28cab40f939a42d4845390ed5ace6d36618385c   # master testado aqui
+```
+
+Duas ressalvas que valem mais que o clone em si:
+
+1. **O README dele diz "Deprecated"** e aponta pro
+   `ArduPilot/ardupilot_gazebo`. Aqui ele é usado **só pelos modelos**
+   (`models/iris_with_standoffs`) — por isso a versão exata dele importa
+   pouco, e por isso não é preciso compilá-lo.
+2. **O `libArduPilotPlugin.so` que roda de verdade é o do pacote do Ubuntu**,
+   em `/usr/lib/x86_64-linux-gnu/gazebo-11/plugins/`, que já entra no
+   `GAZEBO_PLUGIN_PATH` pelo `/usr/share/gazebo/setup.sh`. O `build/` desse
+   clone **não** está no path e não é usado. Se você compilá-lo e colocá-lo
+   no path, passa a rodar outro plugin — não faça isso sem motivo.
+
+O plugin conversa com o SITL por UDP em `127.0.0.1:9002/9003` (declarado no
+`models/iris_with_depth_cam/model.sdf`); o DDS é outro canal, UDP `2019`.
+
+### 2.8 Variáveis de ambiente (o bloco do `.bashrc`)
+
+Este é o bloco que faz "tudo funcionar sozinho em qualquer terminal" — sem
+ele o Gazebo não acha os modelos e o `ros2 launch` não acha o pacote.
+Cole no fim do `~/.bashrc` (o `~` já resolve pro seu usuário; só ajuste os
+caminhos se você clonou os repos fora do `$HOME`):
+
+```bash
+source /opt/ros/humble/setup.bash
+source ~/indoor_2026_gazebo/install/setup.bash
+source ~/ardupilot/Tools/completion/completion.bash
+source /usr/share/gazebo/setup.sh
+
+export GAZEBO_MODEL_PATH=/usr/share/gazebo-11/models:~/ardupilot_gazebo/models:~/indoor_2026_gazebo/models:${GAZEBO_MODEL_PATH}
+export GAZEBO_RESOURCE_PATH=~/ardupilot_gazebo/worlds:~/indoor_2026_gazebo/worlds:${GAZEBO_RESOURCE_PATH}
+export GAZEBO_PLUGIN_PATH=/opt/ros/humble/lib:${GAZEBO_PLUGIN_PATH}
+
+export PATH="$HOME/Micro-XRCE-DDS-Gen/scripts:$PATH"
+
+# Todo terminal no mesmo domínio DDS (senão nós de terminais diferentes
+# não se enxergam) e no mesmo RMW (o default do Humble, Fast-DDS).
+export ROS_DOMAIN_ID=0
+unset RMW_IMPLEMENTATION
+```
+
+- `GAZEBO_MODEL_PATH` precisa dos **dois** caminhos: `ardupilot_gazebo/models`
+  (Iris) e `indoor_2026_gazebo/models` (arena, hall, plataforma).
+- `GAZEBO_PLUGIN_PATH` com `/opt/ros/humble/lib` é o que faz o
+  `libgazebo_ros_camera.so` das câmeras carregar. O
+  `MovingPlatformPlugin` entra pelo env-hook do próprio pacote quando você
+  sourceia o `install/setup.bash` — por isso a ordem importa: **primeiro** o
+  `source`, depois os `export`.
+
+### 2.9 Build do workspace
+
+```bash
+cd ~
+git clone <url-deste-repo> indoor_2026_gazebo
+cd indoor_2026_gazebo
+
+# tipos ROS 2 do AP_DDS: não vêm no apt, saem de dentro do ArduPilot
+cp -r ~/ardupilot/Tools/ros2/ardupilot_msgs src/
+
+colcon build --symlink-install
+source install/setup.bash
+```
+
+Confira o mínimo antes de seguir pro launch:
+
+```bash
+ros2 pkg list | grep -E 'indoor_mission|ardupilot_msgs|imav_gazebo_plugins'
+ros2 interface show ardupilot_msgs/srv/ModeSwitch
+gazebo --verbose ~/indoor_2026_gazebo/worlds/imav2026_indoor.world  # tem que abrir sem "Unable to find uri"
+```
 
 ---
 
@@ -191,10 +370,15 @@ estável (sem repetir criar/destruir sessão). Confira também:
 ros2 topic list | grep /ap/
 ```
 
-### Terminal 4 — RTAB-Map (SLAM)
+### Terminal 4 — RTAB-Map (SLAM estéreo)
 
 Só necessário se estiver usando o bloco de **visão** no `ek3_external_nav.parm`
 (pode pular se estiver testando só com GPS).
+
+Os dois launches já vão configurados pro **par estéreo** da ZED Mini
+(`/zed_mini/left|right/...`, `stereo:=true`, `approx_sync:=false`) e com
+`use_sim_time:=true` — não chame o `rtabmap.launch.py` direto sem isso, veja
+o troubleshooting.
 
 ```bash
 # na vistoria da arena (constrói o mapa do zero):
@@ -330,7 +514,129 @@ missões oficiais. O que cada missão vai exigir:
 | M1 percurso | sequência de waypoints pelas 4 janelas/barras/tubos | — (arena pronta) |
 | M2 sala escura | entrar pela janela, contar bebês, exibir número | **sim**: modelos dos bebês |
 | M3 hot spot | detectar caixa quente, soltar o cone, piscar LED | **sim**: marcar a caixa quente + mecanismo de solta |
-| M4 turbina | pegar o anel, encostar nos discos de cobre | **sim**: plataforma de pouso móvel (transla 1 m a 0.1 m/s, inclina ±15°) |
+| M4 turbina | pegar o anel, encostar nos discos de cobre | — (plataforma móvel pronta, ver 6.1) |
+
+
+### 6.1 Plataforma de pouso móvel
+
+Vive em `models/landing_platform/` como modelo próprio — ela **não** pode
+morar dentro de `imav2026_arena`, que é `<static>` e por isso não admite
+junta que se mexe.
+
+Duas juntas, acionadas pelo `MovingPlatformPlugin`
+(`src/imav_gazebo_plugins/`) via PID do `JointController`:
+
+| junta | tipo | movimento |
+|---|---|---|
+| `slide` | prismática, eixo Y | curso de 1 m a 0,1 m/s (onda triangular) |
+| `pitch` | revoluta, eixo X | ±15°, período de 8 s |
+
+O acionamento é por **torque de junta**, não por teleporte de pose — o prato
+empurra o drone pelo contato, que é o que torna o pouso de precisão um teste
+honesto. Um `<actor>` com waypoints, a alternativa tentadora, não serviria:
+atores não têm colisão e o drone atravessaria a plataforma.
+
+Os três modos do rulebook (p.14) saem do `<mode>` do plugin, dentro de
+`models/landing_platform/model.sdf`:
+
+```xml
+<plugin name="moving_platform" filename="libMovingPlatformPlugin.so">
+  <mode>2</mode>   <!-- 0 parada | 1 só transladando | 2 transladando + pitch -->
+  <stroke>1.0</stroke>
+  <speed>0.1</speed>
+  <pitch_amplitude>0.2618</pitch_amplitude>  <!-- rad; 0.1745 = 10° -->
+  <pitch_period>8.0</pitch_period>
+</plugin>
+```
+
+> O rulebook se contradiz na inclinação: a Fig.7 anota `Pitch ±15°` e o texto
+> da p.14 lista o modo 3 como `10° pitch`. O padrão aqui segue a Fig.7.
+
+Para conferir que está se mexendo, sem precisar olhar:
+
+```bash
+gz model -m landing_platform -i | grep -A2 'landing_platform::slide'
+```
+
+
+
+### 6.2 Hall em volta da arena e a sala escura
+
+`models/indoor_hall/` fecha a arena num volume de 24 × 15 × 5,5 m. Não é
+enfeite: sem GPS a pose vem do SLAM visual, e voando só dentro da gaiola boa
+parte do campo de visão da ZED Mini aponta pro vazio.
+
+As texturas saem de `scripts/make_hall_textures.py` e são **uma imagem única
+por parede, sem tiling**. Isso é deliberado — as texturas prontas do Gazebo
+(`bricks.png`, `paintedWall.jpg`) são todas tileáveis, e parede repetida é o
+pior caso pro RTAB-Map: todo trecho parece igual e o loop closure fecha no
+lugar errado. Cada parede tem paleta própria pela mesma razão, pra também
+desambiguar a orientação. Pra regerar:
+
+```bash
+python3 scripts/make_hall_textures.py
+```
+
+**Por que a sala escura precisou de forro.** O `<ambient>` da cena em Ogre é
+global e não é ocluído por geometria: mesmo fechada, a sala recebia os
+`0.55` do mundo pelas faces internas de OSB e ficava clara. Como o termo
+ambiente é `ambiente_da_cena × ambiente_do_material`, as faces internas
+ganharam um forro `IMAV/DarkInterior` (`ambient 0.02`), o que dá ~`0.011` —
+medido em 8/255 dentro da sala — sem precisar escurecer o resto da arena. As
+faces externas continuam OSB. A faixa das janelas ficou sem forro, que é por
+onde a luz deve entrar.
+
+Com o teto fechado a luz direcional não entra mais, então a iluminação útil
+vem de quatro pontuais no teto, declaradas no próprio world.
+
+
+
+### 6.3 Câmeras do drone
+
+Três streams, de dois sensores distintos:
+
+| feed | tópico | uso |
+|---|---|---|
+| ZED Mini esquerda | `/zed_mini/left/image_raw` | SLAM estéreo + ArUco frontal |
+| ZED Mini direita | `/zed_mini/right/image_raw` | SLAM estéreo |
+| câmera de pouso | `/down_cam/image_raw` | precision landing (olha pra baixo) |
+
+Para ver qualquer uma:
+
+```bash
+ros2 run rqt_image_view rqt_image_view /down_cam/image_raw
+```
+
+**Por que estéreo e não `type="depth"`.** Um sensor `depth` do Gazebo tira a
+profundidade do z-buffer: exata até o plano de corte e indiferente à textura
+da cena. Isso é otimista demais frente à ZED Mini real. Com um par estéreo
+quem calcula a profundidade é o RTAB-Map, por disparidade, e os defeitos
+reais aparecem — erro que cresce com a distância, buraco em superfície sem
+textura, oclusão vista por só uma das lentes.
+
+**Duas armadilhas que custaram caro aqui**, para quem for mexer:
+
+1. *Dois `<sensor>` separados, não um `type="multicamera"`.* O multicamera é
+   mais elegante, mas só aceita um plugin, e este `gazebo_ros` aplica o
+   `<hack_baseline>` às **duas** câmeras. O `P` da esquerda saía com
+   `Tx = -fx·b` em vez de 0, e como o RTAB-Map tira a baseline da *diferença*
+   entre os lados, dava `(-20.16) - (-20.16) = 0` e o `stereo_odometry`
+   morria em `The stereo baseline (0.000000) should be positive`.
+
+2. *O `<pose>` de um link é relativo ao frame do MODELO, não ao `base_link`.*
+   O `iris_with_standoffs` incluído já vem com `<pose>0 0 0.194923</pose>`,
+   então um link de câmera escrito com `z = 0.02` acaba a 2 cm do **chão**.
+   Era onde a ZED Mini estava. Todo z das câmeras soma esse offset.
+
+O detector ArUco do pouso sobe em namespace próprio, apontando pra câmera de
+baixo:
+
+```bash
+ros2 run aruco_opencv aruco_tracker_autostart --ros-args \
+  -r __ns:=/landing \
+  --params-file $(ros2 pkg prefix indoor_mission)/share/indoor_mission/config/aruco_tracker_landing.yaml
+```
+
 
 ---
 
@@ -353,12 +659,33 @@ auto-ativa). Confirme com `ros2 node info /aruco_tracker` que ele tem
 `get_state`/`change_state` (é lifecycle) e cheque se `/aruco_detections` tem
 publisher: `ros2 topic info /aruco_detections`.
 
-**`rtabmap: Did not receive data`**
-Confira se os tópicos da câmera realmente batem com o que o Gazebo publica
-(`ros2 topic list | grep zed_mini`). Os remaps `<argument>` do plugin da
-câmera no `model.sdf` **não funcionam** nessa versão do `gazebo_ros` — os
-tópicos reais são `/zed_mini/zed_mini/image_raw` (sem `rgb/`) e
-`/zed_mini/zed_mini/camera_info` (sem `rgb/`), não os nomes "bonitos".
+**`rtabmap: Did not receive data since 5 seconds`**
+Quase sempre é **relógio**, não tópico: os stamps das imagens vêm do relógio
+da *simulação* e, sem `use_sim_time`, os nós do RTAB-Map rodam no relógio de
+parede e descartam todo frame como velho demais. Os dois launches já sobem
+com `'use_sim_time': 'true'` — se você chamar o `rtabmap.launch.py` na mão,
+passe também.
+
+Se não for isso, confira os tópicos (`ros2 topic list | grep -E 'zed_mini|down_cam'`).
+Os nomes atuais, com o par estéreo, são:
+
+| feed | tópico |
+|---|---|
+| esquerda | `/zed_mini/left/image_raw` + `/zed_mini/left/camera_info` |
+| direita | `/zed_mini/right/image_raw` + `/zed_mini/right/camera_info` |
+| câmera de pouso | `/down_cam/image_raw` + `/down_cam/camera_info` |
+
+(saem do `<ros><namespace>` + `<camera_name>` de cada `<sensor>` no
+`model.sdf` — a forma com `<argument>remap</argument>`, que aparece em
+tutorial antigo, **não funciona** nesta versão do `gazebo_ros`.)
+
+**`stereo_odometry`: `The stereo baseline (0.000000) should be positive`**
+O `P` da câmera esquerda saiu com `Tx = -fx·b` em vez de `0`. É o sintoma de
+ter juntado os dois olhos num único `<sensor type="multicamera">`: esse
+`gazebo_ros` aplica o `<hack_baseline>` às **duas** câmeras, e o RTAB-Map,
+que tira a baseline da diferença entre os lados, acha `0`. A solução é a que
+está no `model.sdf`: **dois `<sensor>` separados**, com `<hack_baseline>` só
+no direito — detalhe em **6.3**.
 
 **`rtabmap_viz` crasha (`InvalidParameterTypeException` / `wait_for_transform`)**
 Bug conhecido do `rtabmap_launch` nessa combinação de versões. Os launches
@@ -424,12 +751,12 @@ funcionou: apagar `build/sitl` inteiro e reconfigurar/recompilar do zero
 `create_client` → `establish_session` → `delete_client` se repetindo**
 Incompatibilidade de versão entre o cliente DDS embarcado no ArduPilot e o
 agente. O agente do **snap** fica desalinhado — use o binário compilado do
-zero na tag `v2.4.3` — ver **seção 2.3**.
+zero na tag `v2.4.3` — ver **seção 2.6**.
 
 **`microxrceddsgen`: `Unknown argument -default-container-prealloc-size`**
 Você clonou o `Micro-XRCE-DDS-Gen` da eProsima (oficial) em vez do fork da
 **ArduPilot**, que tem essa flag customizada. Use
-`https://github.com/ArduPilot/Micro-XRCE-DDS-Gen` (branch `master`) — ver **seção 2.1**.
+`https://github.com/ArduPilot/Micro-XRCE-DDS-Gen` (tag `v4.7.2`) — ver **seção 2.4**.
 
 **`Unknown package 'ardupilot_msgs'` ao usar `ros2 interface show` / no `gate_mission.py`**
 Esse pacote ROS 2 (tipos `Status`, `ArmMotors`, `ModeSwitch`...) não vem
@@ -437,6 +764,8 @@ pronto — precisa copiar de dentro do ArduPilot e buildar:
 ```bash
 cp -r ~/ardupilot/Tools/ros2/ardupilot_msgs ~/indoor_2026_gazebo/src/
 cd ~/indoor_2026_gazebo && colcon build --symlink-install --packages-select ardupilot_msgs
+# o plugin da plataforma móvel também precisa estar compilado:
+colcon build --packages-select imav_gazebo_plugins
 ```
 (já foi feito nessa máquina, só precisa refazer numa instalação nova.)
 

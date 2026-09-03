@@ -7,8 +7,14 @@
 
     <!-- ===================== CÂMERA DE PROFUNDIDADE (ZED Mini) ===================== -->
     <!-- montada na frente do drone, facing +X (forward) -->
+      <!-- ATENCAO A ALTURA: o <pose> de um link e relativo ao frame do MODELO,
+           que fica no chao — nao ao base_link. E o iris_with_standoffs incluido
+           acima ja vem com <pose>0 0 0.194923</pose>, entao o base_link do drone
+           esta em z = 0.194923 aqui. Um link de camera escrito com z = 0.02
+           acaba a 2 cm do solo, e nao no drone. Todo z abaixo ja soma 0.194923.
+      -->
     <link name="depth_cam_link">
-      <pose>0.15 0 0.02 0 0 0</pose>
+      <pose>0.15 0 0.214923 0 0 0</pose>
       <inertial>
         <mass>0.02</mass>
         <inertia>
@@ -21,7 +27,124 @@
         <geometry><box><size>0.03 0.1 0.03</size></box></geometry>
         <material><script><uri>file://media/materials/scripts/gazebo.material</uri><name>Gazebo/Black</name></script></material>
       </visual>
-      <sensor name="zed_mini_depth" type="depth">
+      <!-- ZED Mini: PAR ESTEREO de verdade, nao um sensor 'depth'.
+           Um <sensor type="depth"> entrega profundidade tirada do z-buffer,
+           exata ate o clip e indiferente a textura da cena — otimista demais
+           frente ao drone real. Aqui sao duas cameras e quem calcula a
+           profundidade e o RTAB-Map, por disparidade, com os defeitos reais:
+           erro que cresce com a distancia, buraco em superficie sem textura
+           e em regiao que so uma das lentes enxerga.
+
+           POR QUE DOIS <sensor> SEPARADOS, E NAO UM type="multicamera":
+           o multicamera e mais elegante e sincroniza sozinho, mas so aceita
+           UM plugin, e este gazebo_ros aplica o <hack_baseline> as DUAS
+           cameras. O P da esquerda saia com Tx = -fx*b em vez de 0, e o
+           RTAB-Map tira a baseline da DIFERENCA entre os lados: dava
+           (-20.16) - (-20.16) = 0 e o stereo_odometry morria em
+           "The stereo baseline (0.000000) should be positive". Com dois
+           sensores cada um tem seu plugin, e so a direita leva hack_baseline.
+
+           Baseline 63 mm, a da ZED Mini: esquerda em +Y, direita em -Y (no
+           corpo do drone +Y e a esquerda). Como as duas so transladam em Y,
+           sem rotacao, o par ja sai retificado — linha epipolar e a propria
+           linha da imagem.
+
+           O clip distante subiu de 10 para 50 m: com o hall em volta, cortar
+           em 10 m escondia as paredes, que sao a referencia do SLAM. Em
+           estereo o alcance util quem limita e a disparidade, nao o corte.
+      -->
+      <sensor name="zed_mini_left" type="camera">
+        <update_rate>30</update_rate>
+        <pose>0 0.0315 0 0 0 0</pose>
+        <camera>
+          <horizontal_fov>1.5708</horizontal_fov>
+          <image>
+            <width>640</width>
+            <height>480</height>
+            <format>R8G8B8</format>
+          </image>
+          <clip>
+            <near>0.1</near>
+            <far>50</far>
+          </clip>
+        </camera>
+        <plugin name="zed_mini_left_plugin" filename="libgazebo_ros_camera.so">
+          <ros>
+            <namespace>zed_mini</namespace>
+          </ros>
+          <camera_name>left</camera_name>
+          <frame_name>zed_mini_link</frame_name>
+          <!-- camera de referencia: Tx = 0, sem hack_baseline -->
+        </plugin>
+      </sensor>
+
+      <sensor name="zed_mini_right" type="camera">
+        <update_rate>30</update_rate>
+        <pose>0 -0.0315 0 0 0 0</pose>
+        <camera>
+          <horizontal_fov>1.5708</horizontal_fov>
+          <image>
+            <width>640</width>
+            <height>480</height>
+            <format>R8G8B8</format>
+          </image>
+          <clip>
+            <near>0.1</near>
+            <far>50</far>
+          </clip>
+        </camera>
+        <plugin name="zed_mini_right_plugin" filename="libgazebo_ros_camera.so">
+          <ros>
+            <namespace>zed_mini</namespace>
+          </ros>
+          <camera_name>right</camera_name>
+          <frame_name>zed_mini_link</frame_name>
+          <!-- so a direita carrega a baseline: vira Tx = -fx*0.063
+               no P, que e de onde o RTAB-Map tira os metros -->
+          <hack_baseline>0.063</hack_baseline>
+        </plugin>
+      </sensor>
+    </link>
+
+    <joint name="depth_cam_joint" type="fixed">
+      <parent>iris::base_link</parent>
+      <child>depth_cam_link</child>
+    </joint>
+
+    <!-- ================= CAMERA DE POUSO (olhando pra baixo) =================
+         Mono, na barriga do drone, pro precision landing sobre o ArUco id 1.
+         A ZED Mini aponta pra frente e perde o alvo assim que o drone fica
+         em cima dele — daí uma camera dedicada.
+
+         ORIENTACAO: a camera do Gazebo olha pelo +X do proprio frame. Um
+         pitch de +90 graus (0 1.5708 0) leva o +X para -Z, ou seja, pro
+         chao. E mono de proposito: a altura ja vem do EKF3/SLAM, e o que
+         importa aqui e o erro LATERAL ate o centro do marcador, que uma
+         camera so resolve.
+
+         FOV de 90 graus e um compromisso: a 3 m de altura enxerga 6 m de
+         chao (marcador inteiro com folga), mas abaixo de ~0.8 m o marcador
+         de 80 cm ja nao cabe no quadro. Isso e fiel ao problema real —
+         perto do toque se perde o marcador grande, e por isso a prova usa
+         marcadores menores aninhados.
+    -->
+    <link name="down_cam_link">
+      <!-- 0.194923 - 0.085 = na barriga, logo abaixo da caixa de colisao -->
+      <pose>0.02 0 0.109923 0 1.5708 0</pose>
+      <inertial>
+        <mass>0.015</mass>
+        <inertia>
+          <ixx>0.000008</ixx><ixy>0</ixy><ixz>0</ixz>
+          <iyy>0.000008</iyy><iyz>0</iyz>
+          <izz>0.000008</izz>
+        </inertia>
+      </inertial>
+      <visual name="down_cam_visual">
+        <geometry><box><size>0.03 0.03 0.02</size></box></geometry>
+        <material><script><uri>file://media/materials/scripts/gazebo.material</uri><name>Gazebo/Black</name></script></material>
+      </visual>
+
+      <sensor name="down_cam" type="camera">
         <update_rate>30</update_rate>
         <pose>0 0 0 0 0 0</pose>
         <camera>
@@ -32,34 +155,20 @@
             <format>R8G8B8</format>
           </image>
           <clip>
-            <near>0.1</near>
-            <far>10</far>
+            <near>0.05</near>
+            <far>30</far>
           </clip>
         </camera>
-        <plugin name="zed_mini_depth_plugin" filename="libgazebo_ros_camera.so">
-          <!--
-            Remaps via <argument> (sintaxe antiga) não têm efeito nesta versão
-            do gazebo_ros -- o plugin publica nos nomes padrão dele:
-              RGB:   zed_mini/zed_mini/image_raw, zed_mini/zed_mini/camera_info
-              Depth: zed_mini/zed_mini/depth/image_raw, .../depth/camera_info
-              Nuvem: zed_mini/zed_mini/points
-            Os consumidores (aruco_tracker, rtabmap) apontam pra esses nomes reais.
-          -->
-          <ros>
-            <namespace>zed_mini</namespace>
-          </ros>
-          <camera_name>zed_mini</camera_name>
-          <frame_name>zed_mini_link</frame_name>
-          <hack_baseline>0.063</hack_baseline>
-          <min_depth>0.1</min_depth>
-          <max_depth>10.0</max_depth>
+        <plugin name="down_cam_plugin" filename="libgazebo_ros_camera.so">
+          <camera_name>down_cam</camera_name>
+          <frame_name>down_cam_link</frame_name>
         </plugin>
       </sensor>
     </link>
 
-    <joint name="depth_cam_joint" type="fixed">
+    <joint name="down_cam_joint" type="fixed">
       <parent>iris::base_link</parent>
-      <child>depth_cam_link</child>
+      <child>down_cam_link</child>
     </joint>
 
     <!-- plugins -->

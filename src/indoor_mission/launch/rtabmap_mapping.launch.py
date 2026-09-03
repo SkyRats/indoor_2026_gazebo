@@ -1,5 +1,5 @@
 """
-Sobe o RTAB-Map em modo de MAPEAMENTO (usar na vistoria/dia anterior à missão).
+Sobe o RTAB-Map em modo de MAPEAMENTO ESTEREO (usar na vistoria/dia anterior à missão).
 Constroi o mapa da arena do zero e salva em ~/indoor_2026_gazebo/maps/arena.db.
 
 Uso:
@@ -21,11 +21,20 @@ def generate_launch_description():
             os.path.join(rtabmap_launch_dir, 'launch', 'rtabmap.launch.py')
         ),
         launch_arguments={
-            'rgb_topic': '/zed_mini/zed_mini/image_raw',
-            'depth_topic': '/zed_mini/zed_mini/depth/image_raw',
-            'camera_info_topic': '/zed_mini/zed_mini/camera_info',
+            # os stamps vem do relogio da SIMULACAO; sem isto os nos
+            # rodam no relogio de parede e descartam todo frame como
+            # velho demais ('Did not receive data since 5 seconds')
+            'use_sim_time': 'true',
+            'stereo': 'true',
+            'left_image_topic': '/zed_mini/left/image_raw',
+            'right_image_topic': '/zed_mini/right/image_raw',
+            'left_camera_info_topic': '/zed_mini/left/camera_info',
+            'right_camera_info_topic': '/zed_mini/right/camera_info',
             'frame_id': 'zed_mini_link',
-            'approx_sync': 'true',
+            # o multicamera do Gazebo publica os dois lados com timestamp
+            # IDENTICO (medido: 0 ns de diferenca), entao da pra exigir
+            # sincronismo exato em vez de aproximado
+            'approx_sync': 'false',
             'database_path': db_path,
             'localization': 'false',
             'rtabmap_args': '--delete_db_on_start',
