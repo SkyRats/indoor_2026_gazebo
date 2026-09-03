@@ -1,1 +1,0 @@
-/home/pc-03/indoor_2026_gazebo/build/ardupilot_msgs/rosidl_typesupport_introspection_c/ardupilot_msgs/srv/detail/arm_motors__rosidl_typesupport_introspection_c.h

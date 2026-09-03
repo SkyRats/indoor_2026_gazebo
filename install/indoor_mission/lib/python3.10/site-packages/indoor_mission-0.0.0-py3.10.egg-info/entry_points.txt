@@ -1,3 +1,0 @@
-[console_scripts]
-gate_mission = indoor_mission.gate_mission:main
-vision_pose_bridge = indoor_mission.vision_pose_bridge:main

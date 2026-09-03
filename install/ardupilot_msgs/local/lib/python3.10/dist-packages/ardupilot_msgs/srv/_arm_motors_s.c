@@ -1,1 +1,0 @@
-/home/pc-03/indoor_2026_gazebo/build/ardupilot_msgs/rosidl_generator_py/ardupilot_msgs/srv/_arm_motors_s.c

@@ -1,0 +1,9 @@
+# Artefatos do colcon — reproduzíveis com `colcon build`, não versionar.
+# (estavam versionados até 5a97125; saíram do índice, continuam no disco)
+build/
+install/
+log/
+
+__pycache__/
+*.pyc
+*.egg-info/

@@ -1,1 +1,0 @@
-/home/pc-03/indoor_2026_gazebo/build/ardupilot_msgs/rosidl_generator_c/ardupilot_msgs/srv/detail/mode_switch__type_support.h
