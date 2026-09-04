@@ -388,6 +388,18 @@ ros2 launch indoor_mission rtabmap_mapping.launch.py
 ros2 launch indoor_mission rtabmap_localization.launch.py
 ```
 
+> **`rtabmap_mapping.launch.py` APAGA o mapa existente.** Ele sobe com
+> `--delete_db_on_start`, então `maps/arena.db` volta do zero a cada
+> execução — é o certo pra uma vistoria nova, e é perda de trabalho se você
+> só queria voar em cima do mapa que já tinha. Pra isso use o
+> `rtabmap_localization.launch.py`, que abre o mesmo arquivo em modo
+> somente-localização. Se o mapa for valioso, copie antes
+> (`cp maps/arena.db maps/arena_$(date +%F).db`).
+>
+> O `.db` também só fica completo quando o nó **encerra direito**
+> (`Ctrl-C` no terminal do launch). Matar o processo, ou olhar o tamanho do
+> arquivo com o mapeamento ainda rodando, dá um banco pela metade.
+
 ### Terminal 5 — Missão
 
 ```bash
@@ -441,6 +453,8 @@ ros2 service call /ap/experimental/takeoff ardupilot_msgs/srv/Takeoff "{alt: 1.5
 | Uso | Tópico/Serviço DDS | Tipo |
 |---|---|---|
 | Injetar odometria do SLAM (localização, sem GPS) | `/ap/tf` (`frame_id="odom"`, `child_frame_id="base_link"`) | `tf2_msgs/TFMessage` |
+| ↑ de onde ela vem: saída do RTAB-Map que o `vision_pose_bridge` lê | `/rtabmap/odom` | `nav_msgs/Odometry` |
+| Marcadores vistos pela câmera frontal (não é DDS, é ROS puro) | `/aruco_detections` | `aruco_opencv_msgs/ArucoDetection` |
 | Ler pose atual filtrada (fusão do EKF) | `/ap/pose/filtered` | `geometry_msgs/PoseStamped` |
 | Ler armado / modo de voo | `/ap/status` | `ardupilot_msgs/msg/Status` |
 | Comandar velocidade (frame do mundo ENU) | `/ap/cmd_vel` (`frame_id="map"`) | `geometry_msgs/TwistStamped` |
@@ -458,8 +472,12 @@ a posição alvo direto.
 
 ## 6. Arena oficial IMAV 2026 — o que está fiel e o que falta
 
-`worlds/imav2026_indoor.world` + `models/imav2026_arena/` reproduzem a
-secao 4 do Rulebook V3.
+`worlds/imav2026_indoor.world` reproduz a secao 4 do Rulebook V3. A arena
+esta repartida em tres modelos, por motivos que valem saber: os obstaculos
+ficam em `models/imav2026_arena/` (`<static>`, tudo num link so), a
+plataforma de pouso em `models/landing_platform/` (precisa de junta que se
+mexe, e por isso **nao** pode morar num modelo estatico — ver 6.1), e o
+predio em volta em `models/indoor_hall/` (ver 6.2).
 
 **Fiel ao rulebook** (cotas tiradas direto das figuras):
 - arena 14 x 7 m, gaiola de 4 m de altura
@@ -472,7 +490,8 @@ secao 4 do Rulebook V3.
 - M3: tres caixas 396 x 278 x 132 mm
 - M4: painel da turbina 2.5 m, pa de 900 mm com 3 alvos de cobre de 80 mm,
   suporte do anel com ArUco id 4/5/6 e anel de cobre a 0.5 m
-- plataformas com ArUco **5x5** id 0 (decolagem) e id 1 (pouso, 80 x 80 cm)
+- plataformas com ArUco **5x5** id 0 (decolagem, em `imav2026_arena`) e
+  id 1 (pouso, 80 x 80 cm, no modelo `landing_platform` — ver 6.1)
 
 **Interpretado** (facil de ajustar no `model.sdf`):
 - o espacamento longitudinal entre os obstaculos da M1 saiu da leitura da
@@ -481,27 +500,30 @@ secao 4 do Rulebook V3.
 
 **Ainda NAO modelado:**
 - os bebes dentro da sala escura (M2) — precisam de modelos/texturas
-- a plataforma de pouso movel (transla 1 m a 0.1 m/s e inclina ±15°) —
-  esta fixa; precisaria de um plugin de junta pra animar
 - o hot spot termico dentro de uma das caixas (M3) — nao ha sensor termico
   simulado; daria pra marcar a caixa "quente" visualmente
+
+(A plataforma de pouso movel *ja* esta modelada e animada — era o terceiro
+item desta lista ate a versao anterior deste tutorial. Ver **6.1**.)
 
 ### Marcadores ArUco
 
 O rulebook usa marcadores **5x5** (`DICT_5X5_50`, gerados em
 chev.me/arucogen). Já está tudo configurado:
 
-| arena | dicionário | arquivo de config | como usar |
+| instância | dicionário | arquivo de config | como sobe |
 |---|---|---|---|
-| IMAV 2026 (oficial) | `5X5_50` | `config/aruco_tracker_imav.yaml` | padrão |
-| portal de treino | `4X4_50` | `config/aruco_tracker.yaml` | `arena:=training` |
+| frontal, arena IMAV (oficial) | `5X5_50` | `config/aruco_tracker_imav.yaml` | `mission.launch.py` (padrão) |
+| frontal, portal de treino | `4X4_50` | `config/aruco_tracker.yaml` | `mission.launch.py arena:=training` |
+| câmera de pouso (pra baixo) | `5X5_50` | `config/aruco_tracker_landing.yaml` | **na mão**, em `/landing` — ver 6.3 |
 
 **Limitação conhecida:** `marker_size` do `aruco_opencv` é um valor único e
 global — não dá pra ter tamanhos diferentes na mesma instância. A config da
 IMAV está em `0.8 m` (as plataformas, que são o alvo de navegação
 principal). Os marcadores do anel da turbina (0.1 m) vão ter a pose
 estimada errada nessa config; pra usá-los, suba uma segunda instância do
-`aruco_tracker` com `marker_size: 0.1` num namespace próprio.
+`aruco_tracker` com `marker_size: 0.1` num namespace próprio — o detector da
+câmera de pouso (**6.3**) é exatamente esse padrão, só que com `0.8`.
 
 ### O que ainda falta pra rodar as missões oficiais
 

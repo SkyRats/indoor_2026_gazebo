@@ -32,9 +32,10 @@ def generate_launch_description():
             'left_camera_info_topic': '/zed_mini/left/camera_info',
             'right_camera_info_topic': '/zed_mini/right/camera_info',
             'frame_id': 'zed_mini_link',
-            # o multicamera do Gazebo publica os dois lados com timestamp
-            # IDENTICO (medido: 0 ns de diferenca), entao da pra exigir
-            # sincronismo exato em vez de aproximado
+            # os dois <sensor> do par estereo sao atualizados no mesmo
+            # passo de fisica do Gazebo e saem com timestamp IDENTICO
+            # (medido: 0 ns de diferenca), entao da pra exigir sincronismo
+            # exato em vez de aproximado
             'approx_sync': 'false',
             'database_path': db_path,
             # não recria o mapa: só localiza dentro do que já foi mapeado
