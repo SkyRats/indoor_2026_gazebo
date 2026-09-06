@@ -2,7 +2,10 @@
 <sdf version="1.6">
   <model name="iris_demo">
     <include>
-      <uri>model://iris_with_standoffs</uri>
+      <!-- Iris com a geometria escalada para 30 cm de largura: o original
+         tem 64 cm e nao passa na abertura azul de 60 cm da arena.
+         Massa, inercia, damping e LiftDrag ficam INTACTOS. -->
+      <uri>model://imav_iris_small</uri>
     </include>
 
     <!-- ===================== CÂMERA DE PROFUNDIDADE (ZED Mini) ===================== -->
@@ -14,7 +17,7 @@
            acaba a 2 cm do solo, e nao no drone. Todo z abaixo ja soma 0.194923.
       -->
     <link name="depth_cam_link">
-      <pose>0.15 0 0.214923 0 0 0</pose>
+      <pose>0.0703 0 0.1008 0 0 0</pose>
       <inertial>
         <mass>0.02</mass>
         <inertia>
@@ -130,7 +133,7 @@
     -->
     <link name="down_cam_link">
       <!-- 0.194923 - 0.085 = na barriga, logo abaixo da caixa de colisao -->
-      <pose>0.02 0 0.109923 0 1.5708 0</pose>
+      <pose>0.0094 0 0.0515 0 1.5708 0</pose>
       <inertial>
         <mass>0.015</mass>
         <inertia>
