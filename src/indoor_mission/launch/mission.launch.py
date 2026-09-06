@@ -47,11 +47,18 @@ def _setup(context, *args, **kwargs):
         parameters=[aruco_params],
     )
 
+    # unica fonte de posicao do EKF sem GPS: respawn e use_sim_time nao sao
+    # opcionais. Para roda-la sozinha (o caso normal, ja que ela precisa subir
+    # antes de tudo e ficar de pe o voo todo), use vision_bridge.launch.py.
     vision_bridge_node = Node(
         package='indoor_mission',
         executable='vision_pose_bridge',
         name='vision_pose_bridge',
         output='screen',
+        emulate_tty=True,
+        respawn=True,
+        respawn_delay=1.0,
+        parameters=[{'use_sim_time': True}],
     )
 
     mission_node = Node(

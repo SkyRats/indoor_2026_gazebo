@@ -29,6 +29,9 @@ setup(
     entry_points={
         'console_scripts': [
             'gate_mission = indoor_mission.gate_mission:main',
+            'point_to_point_nav = indoor_mission.point_to_point_nav:main',
+            'blue_gate_detector = indoor_mission.blue_gate_detector:main',
+            'blue_gate_traverse = indoor_mission.blue_gate_traverse:main',
             'vision_pose_bridge = indoor_mission.vision_pose_bridge:main',
         ],
     },
