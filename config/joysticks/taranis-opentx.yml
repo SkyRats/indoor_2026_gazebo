@@ -1,0 +1,45 @@
+description: >
+ FrSky Taranis rodando OpenTX/EdgeTX, ligado por USB em modo joystick.
+
+ POR QUE ESTE ARQUIVO EXISTE: o taranis.yml que vem com o MAVProxy casa com
+ 'FrSky FrSky Taranis*', mas um radio com OpenTX/EdgeTX se identifica como
+ 'OpenTX FrSky Taranis Joystick'. O padrao nao bate, o MAVProxy nao acha
+ mapeamento e responde "No active joystick" — parecendo que o radio nao foi
+ detectado, quando na verdade ele so nao foi reconhecido.
+
+ INSTALAR (o MAVProxy procura em ~/.mavproxy/joysticks ANTES do pacote):
+   mkdir -p ~/.mavproxy/joysticks
+   cp config/joysticks/taranis-opentx.yml ~/.mavproxy/joysticks/
+
+ Depois, no console do MAVProxy:
+   rc all 0            # libera override grudado, senao o joystick nao manda
+   module load joystick
+   joystick status
+
+match:
+  - 'OpenTX*Taranis*'
+  - 'EdgeTX*Taranis*'
+  - 'FrSky Taranis*'
+
+controls:
+  - channel: 1
+    type: axis
+    id: 0
+  - channel: 2
+    type: axis
+    id: 1
+  - channel: 3
+    type: axis
+    id: 2
+  - channel: 4
+    type: axis
+    id: 3
+  - channel: 5
+    type: axis
+    id: 4
+  - channel: 6
+    type: axis
+    id: 5
+  - channel: 7
+    type: axis
+    id: 6
