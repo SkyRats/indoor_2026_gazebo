@@ -1,39 +1,91 @@
-# Config EK3 -- ATUALMENTE em modo de TESTE COM GPS (isolando problemas de
-# arm/takeoff sem depender do pipeline de visão). Pra voltar ao modo de
-# navegação por visão (missão real, sem GPS), troque o bloco "fonte de
-# posição" abaixo pelos valores comentados como "visão (ExternalNav)".
+# Config EK3 -- NAVEGACAO POR VISAO (ExternalNav), sem GPS.
 #
-# Carregar no sim_vehicle.py com: --add-param-file=config/ek3_external_nav.parm
+# O EKF3 se localiza pelo /ap/tf, alimentado por:
+#   RTAB-Map (/rtabmap/odom) -> vision_pose_bridge -> /ap/tf -> AP_DDS -> EKF3
+#
+# RTAB-Map E A PONTE PRECISAM ESTAR DE PE ANTES DO ARME. Sem eles nao ha
+# fonte de posicao nenhuma (o GPS esta desligado) e o drone nem arma.
+#
+# Carregar com: --add-param-file=config/ek3_external_nav.parm
 
 AHRS_EKF_TYPE     3
 EK3_ENABLE        1
-
-# ---- fonte de posição: GPS (teste atual) ----
-VISO_TYPE         0
-EK3_SRC1_POSXY    3    # 3 = GPS
-EK3_SRC1_VELXY    3
-EK3_SRC1_POSZ     3    # ou 1 (baro)
-EK3_SRC1_VELZ     3
-EK3_SRC1_YAW      1    # compass
-
-# ---- fonte de posição: visão / ExternalNav (missão real, sem GPS) ----
-# VISO_TYPE         1
-# EK3_SRC1_POSXY    6
-# EK3_SRC1_VELXY    6
-# EK3_SRC1_POSZ     6
-# EK3_SRC1_VELZ     6
-# EK3_SRC1_YAW      6
-
 EK2_ENABLE        0
 
-# GPS_TYPE foi renomeado pra GPS1_TYPE nas versões recentes do ArduPilot
-# (dev 4.8.0+, suporte a múltiplos GPS). 1 = habilitado (simulado).
-GPS1_TYPE         1
+# ---- fonte de posicao: VISAO (ExternalNav) ----
+# 1 = MAVLink. E este o tipo que o AP_DDS alimenta: o handle_external_odom
+# chama visual_odom->handle_pose_estimate(), o mesmo backend do MAVLink.
+VISO_TYPE         1
+
+# Offset da camera no corpo, em NED (X frente, Y direita, Z BAIXO).
+# MEDIDO em /link_states: a camera esta 7,03 cm a frente e 0,94 cm ACIMA do
+# base_link — dai o Z negativo. Nao deduzir do SDF: o aninhamento de <pose>
+# daquele modelo ja induziu erro antes.
+VISO_POS_X        0.0703
+VISO_POS_Y        0
+VISO_POS_Z        -0.0094
+
+# Atraso do pipeline de visao. Medido no log do RTAB-Map ("delay="): oscila
+# entre 10 e 100 ms, media ~50. Se a posicao ficar "atrasada" em manobras
+# rapidas (o drone ultrapassa e volta), subir este valor.
+VISO_DELAY_MS     50
+
+EK3_SRC1_POSXY    6    # ExternalNav
+EK3_SRC1_VELXY    6
+# POSZ = 2 (TELEMETRO), nao 6 (visao) e nao 1 (baro).
+#   baro  -> perde precisao em baixa altura por efeito solo, e a missao e baixa
+#   visao -> MEDIDO: nao enxerga movimento vertical. Na decolagem o drone subiu
+#            1,23 m e a odometria reportou 0,07 m (17x menos). O EKF acreditou
+#            que ainda estava no chao, mandou subir mais, e o drone foi de 1,2 m
+#            para 4,9 m, derivou 10 m e caiu. Parado o erro era 0,00 m por 17 s:
+#            a odometria e otima estatica e cega em movimento.
+#   telemetro -> e o que drone indoor real usa (ToF/lidar apontado pra baixo).
+# VELZ = 0: sem fonte dedicada, o EKF integra o acelerometro. Nao usar 6 pelo
+# mesmo motivo do POSZ.
+EK3_SRC1_POSZ     2
+EK3_SRC1_VELZ     0
+EK3_SRC1_YAW      6    # ExternalNav
+
+# SOBRE O YAW = 6: usa o yaw do RTAB-Map, que pode derivar. A alternativa e 1
+# (bussola), mas ATENCAO: misturar bussola com posicao de visao so funciona se
+# o frame da visao estiver alinhado ao NED. Se nao estiver, o EKF briga entre
+# as duas referencias e o resultado e pior que qualquer uma sozinha. Por isso
+# comeca em 6: tudo no mesmo frame. Trocar para 1 apenas se o yaw da visao
+# provar ser o problema, e ai conferindo o alinhamento antes.
+
+# ---- SEM GPS ----
+# CONSEQUENCIA IMPORTANTE: sem GPS o EKF nao tem origem, e trava em
+# "AHRS: waiting for home" / "PreArm: Need Position Estimate" para sempre.
+# E preciso mandar SET_GPS_GLOBAL_ORIGIN depois que o EKF inicializa:
+#     python3 scripts/set_ekf_origin.py
+GPS1_TYPE         0
 GPS2_TYPE         0
 
-# tolerância maior a timeout de vision antes de declarar falha de navegação
 EK3_ALT_M_NSE     0.5
 
-# desliga o rangefinder simulado (não usado -- localização é via SLAM), evita
-# o erro de log "DS: no mapping for sensor id" no MAVROS
-RNGFND1_TYPE      0
+# Telemetro simulado apontado para baixo: e a fonte de altura (EK3_SRC1_POSZ 2).
+# 100 = backend SITL; 25 = ROTATION_PITCH_270, ou seja, olhando para baixo.
+RNGFND1_TYPE      100
+RNGFND1_ORIENT    25
+RNGFND1_MIN_CM    10
+RNGFND1_MAX_CM    700
+
+# Subida LENTA na decolagem (50 cm/s em vez dos 250 padrao). A odometria falhou
+# com o drone subindo 1,2 m/s: menos deslocamento entre quadros e mais chance de
+# o front-end casar features. Vale tanto para a visao quanto para o telemetro.
+WPNAV_SPEED_UP    50
+PILOT_SPEED_UP    50
+
+# ---- fonte de posicao: GPS (andaime de teste; NAO e a entrega) ----
+# Para isolar problemas de arme/decolagem sem depender do pipeline de visao.
+# VISO_TYPE 0 e obrigatorio aqui, e nao 1: com 1 o ArduPilot processa a
+# odometria mesmo navegando por GPS, e um quaternion invalido no /ap/tf
+# derruba com "Internal Errors 0x100000" (quaternion.cpp:673), que fica
+# LATCHADO e impede armar ate reiniciar o SITL.
+# VISO_TYPE         0
+# EK3_SRC1_POSXY    3
+# EK3_SRC1_VELXY    3
+# EK3_SRC1_POSZ     3
+# EK3_SRC1_VELZ     3
+# EK3_SRC1_YAW      1
+# GPS1_TYPE         1
