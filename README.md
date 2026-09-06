@@ -21,6 +21,8 @@ para voo autônomo **sem GPS**.
 | `src/indoor_mission/` | pacote ROS 2 da missão (comunicação 100 % DDS) |
 | `src/ardupilot_msgs/` | tipos ROS 2 do `AP_DDS` (cópia do ArduPilot) |
 | `src/imav_gazebo_plugins/` | plugins do Gazebo (aciona a plataforma móvel) |
+| `scripts/setup_env.sh` | ambiente (paths do Gazebo, ROS, DDS) — **source antes de tudo** |
+| `scripts/run_sitl.sh` | sobe o SITL com os parâmetros e flags certos |
 | `scripts/make_hall_textures.py` | gera as texturas não-repetitivas das paredes do hall |
 
 ## Antes de rodar
@@ -43,6 +45,16 @@ ArduPilot `master` @ `cbe0c39d5` / `ArduCopter V4.8.0-dev`, e as variáveis de
 ambiente do `.bashrc`) está fixado com commit e versão na
 **[seção 2.1 do tutorial](TUTORIAL_LAUNCH.md#21-ambiente-de-referência-versões-exatas)** —
 é por onde começar numa máquina nova.
+
+Depois de instaladas, **todo terminal precisa do ambiente**:
+
+```bash
+source scripts/setup_env.sh
+```
+
+Isso põe os modelos, mundos e plugins deste repo nos caminhos do Gazebo. Sem
+isso o mundo sobe sem a arena, sem o hall e sem o drone. O script avisa,
+nomeando o que falta, em vez de falhar em silêncio.
 
 **[TUTORIAL_LAUNCH.md](TUTORIAL_LAUNCH.md)** tem o passo a passo completo de
 como subir tudo, mais uma seção de troubleshooting com os problemas reais que

@@ -321,6 +321,16 @@ gazebo --verbose ~/indoor_2026_gazebo/worlds/imav2026_indoor.world  # tem que ab
 
 ## 3. Sequência de launch (missão completa)
 
+> **Em todo terminal, antes de qualquer coisa:**
+> ```bash
+> cd ~/indoor_2026_gazebo && source scripts/setup_env.sh
+> ```
+> Ele resolve a raiz do repo sozinho e monta `GAZEBO_MODEL_PATH`,
+> `GAZEBO_RESOURCE_PATH`, `GAZEBO_PLUGIN_PATH`, o ROS e o `ROS_DOMAIN_ID`.
+> Se o ArduPilot, o `ardupilot_gazebo` ou o `MicroXRCEAgent` não estiverem no
+> lugar esperado, ele diz qual falta. Os caminhos são configuráveis por
+> `ARDUPILOT_DIR` e `ARDUPILOT_GAZEBO_DIR`.
+
 ### Terminal 1 — Gazebo (arena oficial)
 
 ```bash
@@ -340,6 +350,12 @@ ArUco fica no dicionário errado).
 </details>
 
 ### Terminal 2 — SITL do ArduPilot (com DDS)
+
+```bash
+~/indoor_2026_gazebo/scripts/run_sitl.sh        # ou --bad-tune
+```
+
+Equivale a:
 
 ```bash
 cd ~/ardupilot
@@ -399,6 +415,35 @@ ros2 launch indoor_mission rtabmap_localization.launch.py
 > O `.db` também só fica completo quando o nó **encerra direito**
 > (`Ctrl-C` no terminal do launch). Matar o processo, ou olhar o tamanho do
 > arquivo com o mapeamento ainda rodando, dá um banco pela metade.
+
+### Terminal 4b — ponte de localização (SLAM → ArduPilot)
+
+```bash
+ros2 launch indoor_mission vision_bridge.launch.py
+```
+
+**Sem GPS, este é o único caminho pelo qual o EKF3 recebe posição.** Ele lê
+`/rtabmap/odom` e publica `odom→base_link` em `/ap/tf`, que o `AP_DDS` do
+ArduPilot consome como VisualOdom.
+
+Este terminal precisa subir **antes do arme** e ficar de pé o **voo inteiro**
+— inclusive com o piloto no manual, porque o EKF depende dele do mesmo jeito.
+Se cair em voo, o EKF perde a posição. Por isso o nó sobe com `respawn`: se
+morrer, o launch o levanta em 1 s sem ninguém no teclado.
+
+Confira que está entregando:
+
+```bash
+ros2 topic hz /ap/tf        # deve acompanhar a taxa do /rtabmap/odom
+```
+
+Se a odometria secar (RTAB-Map perdeu tracking), o nó **para de publicar** de
+propósito — repetir pose velha enganaria o EKF — e grita no log:
+`sem odometria há Xs — o EKF está SEM fonte de posição`.
+
+> Isto só tem efeito com o ArduPilot em modo visão: `VISO_TYPE 1` e
+> `EK3_SRC1_* = 6` (ExternalNav). Com o `ek3_external_nav.parm` no bloco GPS,
+> o EKF ignora o `/ap/tf` e esta ponte não serve pra nada.
 
 ### Terminal 5 — Missão
 
