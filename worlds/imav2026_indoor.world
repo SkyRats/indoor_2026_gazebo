@@ -12,6 +12,18 @@
 <sdf version="1.6">
   <world name="default">
 
+    <!-- Publica a pose real de todos os modelos em /model_states. Serve para
+         MEDIR: comparar a odometria visual com a verdade da simulacao sem
+         depender de `gz model -p` por subprocesso, que e lento e estoura
+         timeout quando o Gazebo esta ocupado (foi o que derrubou o medidor).
+         Nao afeta o voo — e so observacao. -->
+    <plugin name="gazebo_ros_state" filename="libgazebo_ros_state.so">
+      <ros><namespace>/</namespace></ros>
+      <update_rate>30.0</update_rate>
+    </plugin>
+
+
+
     <gui>
       <camera name="user_camera">
         <!-- vista de tres-quartos cobrindo o percurso inteiro -->
@@ -139,6 +151,11 @@
 
     <!-- ===================== DRONE ===================== -->
     <!-- nasce na plataforma de decolagem (origem), olhando para +X -->
+    <!-- Drone da equipe: 30 cm de largura total, 2 kg. O iris_with_depth_cam
+         (64 cm com helices) NAO passa na abertura azul de 60 cm da arena;
+         este passa com 15 cm de folga por lado. Ver models/imav_iris_small/,
+         que e o Iris com a GEOMETRIA escalada por 0.4688 (= 0.30/0.64) e a
+         massa/propulsao intactas — e o que faz ele voar. -->
     <model name="iris_demo">
       <include>
         <uri>model://iris_with_depth_cam</uri>
