@@ -1,0 +1,18 @@
+# Degradacao deterministica sobre o perfil de precisao. As janelas de perda
+# comecam depois de 20 s para que a pilha ja esteja NOMINAL quando a falha
+# chegar — o que se quer medir e a transicao, nao a partida.
+extends: sim_precision
+target: sim
+fault_injection:
+  seed: 2026
+  latency: 0.05
+  jitter: 0.02
+  dropout: 0.02
+  noise: 0.02
+  lidar_loss_start: 20.0
+  lidar_loss_duration: 2.0
+  odom_loss_start: 40.0
+  odom_loss_duration: 2.0
+  freeze_start: 60.0
+  freeze_duration: 2.0
+  stereo_offset: 0.03

@@ -1,0 +1,106 @@
+# Perfil base: a unica lista completa de valores. Todo outro perfil declara
+# `extends: base` e escreve SO o que muda, para nao existirem dois lugares
+# dizendo coisas diferentes sobre o mesmo parametro.
+#
+# Significado, unidade, faixa e evidencia de cada chave: config/schema.yaml.
+target: sim
+
+launch:
+  world: precision.world
+  localization_provider: cuvslam
+  localization_mode: local
+  mission: none
+  gui: false
+  use_sim_time: true
+  timeout: 240.0
+  # Instancia 20 e portas altas de proposito: separa esta execucao de uma
+  # sessao manual rodando na instancia 0 com o Gazebo em 11345.
+  instance: 20
+  dds_port: 2219
+  gazebo_port: 11565
+  speedup: 1
+  clock_hz: 100.0
+
+vehicle:
+  envelope_width: 0.333
+  envelope_height: 0.16
+  clearance_margin: 0.05
+
+sensors:
+  lidar_samples: 721
+  lidar_hz: 15.0
+  lidar_min: 0.10
+  lidar_max: 12.0
+  lidar_noise: 0.01
+  range_hz: 20.0
+  range_min: 0.03
+  range_max: 7.0
+  range_noise: 0.005
+  camera_width: 640
+  camera_height: 480
+  camera_hz: 30.0
+  camera_fov: 1.5708
+  down_camera_width: 640
+  down_camera_height: 480
+  down_camera_hz: 15.0
+
+fault_injection:
+  seed: 2026
+  latency: 0.0
+  jitter: 0.0
+  dropout: 0.0
+  noise: 0.0
+  freeze_start: 0.0
+  freeze_duration: 0.0
+  lidar_loss_start: 0.0
+  lidar_loss_duration: 0.0
+  odom_loss_start: 0.0
+  odom_loss_duration: 0.0
+  stereo_offset: 0.0
+
+odometry_adapter:
+  timeout: 1.0
+  min_frequency: 10.0
+  max_latency: 0.2
+  max_covariance: 1.0
+
+external_nav_bridge:
+  odom_timeout: 1.0
+  min_frequency: 10.0
+  min_quaternion_norm: 0.9
+  max_covariance: 1.0
+  max_latency: 0.2
+  max_translation_jump: 0.5
+  max_angular_jump: 0.8
+
+cuvslam:
+  image_width: 1280
+  image_height: 720
+  stereo_sync_tolerance_ms: 5.0
+  image_jitter_threshold_ms: 50.0
+
+rtabmap_mapping:
+  approx_sync: false
+
+command_arbiter:
+  max_ttl: 0.3
+
+safety_shield:
+  timeout: 0.5
+  max_speed: 0.35
+  max_yaw_rate: 0.35
+  deceleration: 0.5
+  latency: 0.2
+  margin: 0.1
+  radius: 0.23
+  persistence: 0.5
+
+vehicle_command_bridge:
+  timeout: 0.3
+  max_speed: 0.35
+  max_yaw_rate: 0.35
+
+health_supervisor:
+  timeout: 1.0
+  degraded_covariance: 0.1
+  max_covariance: 1.0

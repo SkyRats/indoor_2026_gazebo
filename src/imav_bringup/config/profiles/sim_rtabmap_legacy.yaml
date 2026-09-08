@@ -1,0 +1,6 @@
+# Temporary benchmark baseline; never used by quick start or smoke.
+extends: sim_precision
+target: sim
+launch:
+  localization_provider: rtabmap_legacy
+  localization_mode: local

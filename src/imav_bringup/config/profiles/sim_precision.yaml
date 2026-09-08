@@ -1,0 +1,8 @@
+# Perfil de referencia para navegacao fina: LiDAR em 0.25 grau e 20 Hz.
+extends: base
+target: sim
+launch:
+  timeout: 300.0
+sensors:
+  lidar_samples: 1441
+  lidar_hz: 20.0

@@ -1,0 +1,25 @@
+repositories:
+  ardupilot:
+    type: git
+    url: https://github.com/ArduPilot/ardupilot.git
+    version: cbe0c39d5d955d5507b40dce432d52fffe7180b8
+  ardupilot_gazebo:
+    type: git
+    url: https://github.com/khancyr/ardupilot_gazebo.git
+    version: a28cab40f939a42d4845390ed5ace6d36618385c
+  Micro-XRCE-DDS-Gen:
+    type: git
+    url: https://github.com/ArduPilot/Micro-XRCE-DDS-Gen.git
+    version: 4bc7ec2c7f77ae89cd216432f05470ad99f7faa1
+  Micro-XRCE-DDS-Agent:
+    type: git
+    url: https://github.com/eProsima/Micro-XRCE-DDS-Agent.git
+    version: 73622810d984349b80bbac0ef55fc0b694d62222
+  isaac_ros_visual_slam:
+    type: git
+    url: https://github.com/NVIDIA-ISAAC-ROS/isaac_ros_visual_slam.git
+    version: e31f4cc1d41a329a01946e5fe63669f8b15da677
+  zed-ros2-wrapper:
+    type: git
+    url: https://github.com/stereolabs/zed-ros2-wrapper.git
+    version: b47c72779add6d58a4dba9c888b9ea529f6ae448

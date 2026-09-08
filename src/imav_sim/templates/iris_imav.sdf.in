@@ -1,0 +1,228 @@
+<?xml version='1.0'?>
+<!-- GERADO por imav_sim.model_builder a partir deste template e do perfil da
+     execucao. Nao editar a copia gerada: ela vive em artifacts/runs/<id>/models
+     e some com o run. Editar somente templates/iris_imav.sdf.in. -->
+<sdf version="1.6">
+  <model name="iris_imav">
+    <include>
+      <!-- Iris com a geometria escalada para 30 cm: o original tem 64 cm e nao
+           passa na abertura de 60 cm da arena. Massa, inercia, damping e
+           LiftDrag ficam intactos (ver models/imav_iris_small). -->
+      <uri>model://imav_iris_small</uri>
+    </include>
+
+    <!-- base_link do iris incluido fica em z = 0.09138 no frame DESTE modelo.
+         Todo z abaixo ja soma esse offset. -->
+
+    <!-- ======================= ZED Mini (par estereo) =======================
+         Duas cameras separadas, nao um <sensor type="depth"> e nao um
+         type="multicamera":
+           - "depth" tira profundidade do z-buffer: exata ate o clip e
+             indiferente a textura. Otimista demais frente ao drone real.
+           - "multicamera" aceita um unico plugin, e o gazebo_ros aplica o
+             <hack_baseline> as DUAS cameras; o P da esquerda saia com
+             Tx = -fx*b em vez de 0. Isso torna a CameraInfo incoerente para
+             qualquer backend estereo.
+         Com dois sensores cada um tem seu plugin e so a direita leva
+         hack_baseline. Baseline 63 mm (ZED Mini): esquerda em +Y, direita em
+         -Y; sem rotacao relativa, o par ja sai retificado. -->
+    <link name="zed_mini_link">
+      <pose>0.0703 0 0.1008 0 0 0</pose>
+      <inertial>
+        <mass>0.02</mass>
+        <inertia><ixx>1e-05</ixx><ixy>0</ixy><ixz>0</ixz><iyy>1e-05</iyy><iyz>0</iyz><izz>1e-05</izz></inertia>
+      </inertial>
+      <visual name="zed_mini_visual">
+        <geometry><box><size>0.03 0.1 0.03</size></box></geometry>
+        <material><script><uri>file://media/materials/scripts/gazebo.material</uri><name>Gazebo/Black</name></script></material>
+      </visual>
+
+      <sensor name="zed_mini_left" type="camera">
+        <always_on>1</always_on>
+        <update_rate>${camera_hz}</update_rate>
+        <pose>0 0.0315 0 0 0 0</pose>
+        <camera>
+          <horizontal_fov>${camera_fov}</horizontal_fov>
+          <image><width>${camera_width}</width><height>${camera_height}</height><format>R8G8B8</format></image>
+          <!-- clip distante em 50 m: com o hall em volta, cortar em 10 m
+               escondia as paredes, que sao a referencia do SLAM. Em estereo
+               quem limita o alcance util e a disparidade, nao o corte. -->
+          <clip><near>0.1</near><far>50</far></clip>
+        </camera>
+        <plugin name="zed_mini_left_plugin" filename="libgazebo_ros_camera.so">
+          <ros><namespace>zed_mini</namespace></ros>
+          <camera_name>left</camera_name>
+          <frame_name>zed_mini_left_optical_frame</frame_name>
+          <!-- camera de referencia: Tx = 0, sem hack_baseline -->
+        </plugin>
+      </sensor>
+
+      <sensor name="zed_mini_right" type="camera">
+        <always_on>1</always_on>
+        <update_rate>${camera_hz}</update_rate>
+        <pose>0 -0.0315 0 0 0 0</pose>
+        <camera>
+          <horizontal_fov>${camera_fov}</horizontal_fov>
+          <image><width>${camera_width}</width><height>${camera_height}</height><format>R8G8B8</format></image>
+          <clip><near>0.1</near><far>50</far></clip>
+        </camera>
+        <plugin name="zed_mini_right_plugin" filename="libgazebo_ros_camera.so">
+          <ros><namespace>${right_camera_ns}</namespace></ros>
+          <camera_name>right</camera_name>
+          <frame_name>zed_mini_right_optical_frame</frame_name>
+          <!-- so a direita carrega a baseline: vira Tx = -fx*0.063 no P -->
+          <hack_baseline>0.063</hack_baseline>
+        </plugin>
+      </sensor>
+    </link>
+    <joint name="zed_mini_joint" type="fixed">
+      <parent>iris::base_link</parent>
+      <child>zed_mini_link</child>
+    </joint>
+
+    <!-- ===================== LIDAR 2D (plano das helices) =====================
+         Veto rapido para estrutura fina no plano horizontal: um poste de 50 mm
+         devolve eco de LiDAR bem antes de a estereo ter textura suficiente.
+
+         ALTURA: as helices ficam em z = +0.023 relativo ao base_link, com
+         cilindro de colisao de 5 mm (0.0205 a 0.0255). O plano de varredura
+         fica 7 mm acima do centro do disco (z = +0.030) — dentro do plano das
+         helices para efeito de cobertura, e fora da colisao delas, senao cada
+         volta devolveria quatro ecos de 0.12 m do proprio drone. A caixa de
+         colisao do corpo termina em z = -0.0261, abaixo do feixe.
+
+         O alcance minimo ainda e do sensor real, nao um truque de montagem. -->
+    <link name="lidar_link">
+      <pose>0 0 0.12138 0 0 0</pose>
+      <inertial>
+        <mass>0.03</mass>
+        <inertia><ixx>1e-05</ixx><ixy>0</ixy><ixz>0</ixz><iyy>1e-05</iyy><iyz>0</iyz><izz>1e-05</izz></inertia>
+      </inertial>
+      <sensor name="lidar_2d" type="ray">
+        <always_on>1</always_on>
+        <update_rate>${lidar_hz}</update_rate>
+        <visualize>false</visualize>
+        <ray>
+          <scan>
+            <horizontal>
+              <samples>${lidar_samples}</samples>
+              <resolution>1</resolution>
+              <min_angle>-3.141593</min_angle>
+              <max_angle>3.141593</max_angle>
+            </horizontal>
+          </scan>
+          <range>
+            <min>${lidar_min}</min>
+            <max>${lidar_max}</max>
+            <resolution>0.001</resolution>
+          </range>
+          <noise><type>gaussian</type><mean>0.0</mean><stddev>${lidar_noise}</stddev></noise>
+        </ray>
+        <plugin name="lidar_2d_plugin" filename="libgazebo_ros_ray_sensor.so">
+          <ros><remapping>~/out:=${lidar_topic}</remapping></ros>
+          <output_type>sensor_msgs/LaserScan</output_type>
+          <frame_name>lidar_link</frame_name>
+        </plugin>
+      </sensor>
+    </link>
+    <joint name="lidar_joint" type="fixed">
+      <parent>iris::base_link</parent>
+      <child>lidar_link</child>
+    </joint>
+
+    <!-- ===================== RANGEFINDER INFERIOR =====================
+         Montado no nariz (x = +0.118) e nao no centro: do centro o feixe sairia
+         de dentro da caixa de colisao do corpo (que vai de z = -0.1339 a
+         -0.0261 relativo ao base_link) e mediria o proprio drone. Em x = 0.118
+         o feixe passa fora da caixa (meia-largura 0.110) e fora do disco das
+         helices (que termina em x = 0.1078). Pitch de +90 graus leva o +X do
+         frame para -Z, ou seja, para o chao. -->
+    <link name="range_down_link">
+      <pose>0.118 0 0.05138 0 1.570796 0</pose>
+      <inertial>
+        <mass>0.01</mass>
+        <inertia><ixx>1e-06</ixx><ixy>0</ixy><ixz>0</ixz><iyy>1e-06</iyy><iyz>0</iyz><izz>1e-06</izz></inertia>
+      </inertial>
+      <sensor name="range_down" type="ray">
+        <always_on>1</always_on>
+        <update_rate>${range_hz}</update_rate>
+        <visualize>false</visualize>
+        <ray>
+          <scan>
+            <horizontal><samples>3</samples><resolution>1</resolution><min_angle>-0.0262</min_angle><max_angle>0.0262</max_angle></horizontal>
+            <vertical><samples>3</samples><resolution>1</resolution><min_angle>-0.0262</min_angle><max_angle>0.0262</max_angle></vertical>
+          </scan>
+          <range>
+            <min>${range_min}</min>
+            <max>${range_max}</max>
+            <resolution>0.001</resolution>
+          </range>
+          <noise><type>gaussian</type><mean>0.0</mean><stddev>${range_noise}</stddev></noise>
+        </ray>
+        <plugin name="range_down_plugin" filename="libgazebo_ros_ray_sensor.so">
+          <ros><remapping>~/out:=${range_topic}</remapping></ros>
+          <output_type>sensor_msgs/Range</output_type>
+          <radiation_type>infrared</radiation_type>
+          <frame_name>range_down_link</frame_name>
+        </plugin>
+      </sensor>
+    </link>
+    <joint name="range_down_joint" type="fixed">
+      <parent>iris::base_link</parent>
+      <child>range_down_link</child>
+    </joint>
+
+    <!-- ===================== CAMERA INFERIOR =====================
+         Mono, na barriga, para o pouso de precisao sobre o ArUco. A ZED aponta
+         para a frente e perde o alvo assim que o drone fica em cima dele.
+         Mono de proposito: a altura vem do EKF3/SLAM e o que importa aqui e o
+         erro LATERAL ate o centro do marcador, que uma camera so resolve.
+         Pitch de +90 graus leva o +X do frame para o chao. -->
+    <link name="down_cam_link">
+      <pose>0.0094 0 0.05138 0 1.570796 0</pose>
+      <inertial>
+        <mass>0.015</mass>
+        <inertia><ixx>8e-06</ixx><ixy>0</ixy><ixz>0</ixz><iyy>8e-06</iyy><iyz>0</iyz><izz>8e-06</izz></inertia>
+      </inertial>
+      <visual name="down_cam_visual">
+        <geometry><box><size>0.03 0.03 0.02</size></box></geometry>
+        <material><script><uri>file://media/materials/scripts/gazebo.material</uri><name>Gazebo/Black</name></script></material>
+      </visual>
+      <sensor name="down_cam" type="camera">
+        <always_on>1</always_on>
+        <update_rate>${down_camera_hz}</update_rate>
+        <camera>
+          <!-- 90 graus e um compromisso: a 3 m enxerga 6 m de chao, mas abaixo
+               de ~0.8 m o marcador de 80 cm ja nao cabe no quadro. Fiel ao
+               problema real — por isso a prova usa marcadores aninhados. -->
+          <horizontal_fov>1.570796</horizontal_fov>
+          <image><width>${down_camera_width}</width><height>${down_camera_height}</height><format>R8G8B8</format></image>
+          <clip><near>0.05</near><far>30</far></clip>
+        </camera>
+        <plugin name="down_cam_plugin" filename="libgazebo_ros_camera.so">
+          <camera_name>down_cam</camera_name>
+          <frame_name>down_cam_link</frame_name>
+        </plugin>
+      </sensor>
+    </link>
+    <joint name="down_cam_joint" type="fixed">
+      <parent>iris::base_link</parent>
+      <child>down_cam_link</child>
+    </joint>
+
+${liftdrag}
+
+    <plugin name="arducopter_plugin" filename="libArduPilotPlugin.so">
+      <fdm_addr>127.0.0.1</fdm_addr>
+      <!-- SITL soma 10*instancia a todas as portas (-I N); ver
+           AP_HAL_SITL/SITL_cmdline.cpp. Estes dois vem do perfil. -->
+      <fdm_port_in>${fdm_port_in}</fdm_port_in>
+      <fdm_port_out>${fdm_port_out}</fdm_port_out>
+      <modelXYZToAirplaneXForwardZDown>0 0 0 3.141593 0 0</modelXYZToAirplaneXForwardZDown>
+      <gazeboXYZToNED>0 0 0 3.141593 0 0</gazeboXYZToNED>
+      <imuName>iris_imav::iris::iris/imu_link::imu_sensor</imuName>
+      <connectionTimeoutMaxCount>5</connectionTimeoutMaxCount>
+${controls}
+    </plugin>
+  </model>
+</sdf>

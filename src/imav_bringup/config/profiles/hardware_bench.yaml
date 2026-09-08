@@ -1,0 +1,9 @@
+# Bancada com o drone real: mesmos contratos ROS, sem Gazebo e sem SITL
+# simulado. As secoes de simulacao nao existem aqui de proposito — o
+# validador recusa o perfil se elas aparecerem.
+extends: base
+target: hardware
+launch:
+  localization_provider: zed_sdk
+  use_sim_time: false
+  timeout: 300.0

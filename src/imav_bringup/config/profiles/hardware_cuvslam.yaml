@@ -1,0 +1,7 @@
+# cuVSLAM candidate; requires Humble + JetPack 6.1/6.2 + Isaac ROS 3.2.
+extends: base
+target: hardware
+launch:
+  localization_provider: cuvslam
+  use_sim_time: false
+  timeout: 300.0

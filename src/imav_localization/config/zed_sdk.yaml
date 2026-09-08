@@ -1,0 +1,21 @@
+/**:
+  ros__parameters:
+    general:
+      camera_model: zedm
+      camera_name: zed
+      grab_resolution: HD720
+      grab_frame_rate: 60
+      pub_resolution: NATIVE
+      pub_frame_rate: 60.0
+    depth:
+      depth_mode: PERFORMANCE
+    pos_tracking:
+      pos_tracking_enabled: true
+      pos_tracking_mode: GEN_3
+      imu_fusion: true
+      publish_tf: false
+      publish_map_tf: false
+      base_frame: base_link
+      odometry_frame: odom
+      area_memory: false
+      set_gravity_as_origin: true

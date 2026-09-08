@@ -1,0 +1,8 @@
+# Integracao isolada da sessao operacional: usar ROS_DOMAIN_ID=43.
+extends: sim_precision
+target: sim
+launch:
+  instance: 21
+  dds_port: 2229
+  gazebo_port: 11575
+  timeout: 120.0

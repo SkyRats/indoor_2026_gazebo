@@ -1,0 +1,21 @@
+schema_version: 1
+dataset_id: imav_vio_decision_v1
+route_id: precision_route_v1
+providers: [zed_sdk, cuvslam]
+scenarios:
+  - nominal
+  - fast_motion
+  - low_texture
+  - low_light
+  - temporary_occlusion
+  - vibration
+  - full_system_load
+full_system_load:
+  required_components:
+    - zed_depth
+    - lidar
+    - gate_detector
+    - safety_shield
+    - minimal_logging
+repeat_count: 5
+minimum_duration_minutes: 30

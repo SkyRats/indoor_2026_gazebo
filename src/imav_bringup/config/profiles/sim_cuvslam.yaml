@@ -1,0 +1,8 @@
+# cuVSLAM sobre a arena completa preservada do fluxo anterior. A geometria,
+# texturas e iluminacao continuam sendo as do world legacy; somente o modelo
+# do drone e gerado por run para fornecer os sensores da arquitetura atual.
+extends: sim_precision
+target: sim
+launch:
+  localization_provider: cuvslam
+  world: imav2026_indoor.world

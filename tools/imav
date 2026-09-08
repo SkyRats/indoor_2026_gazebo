@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Entrada oficial do projeto. Carrega o ambiente e entrega para o CLI Python.
+#
+# Existe para que nenhuma configuracao do projeto precise morar no ~/.bashrc:
+# tudo o que a pilha precisa saber esta em config/local.env, versionado como
+# config/local.env.example.
+# Sem `-u`: os setup.bash do ROS leem variaveis nao definidas de proposito e
+# quebrariam na primeira linha.
+set -eo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+export IMAV_ROOT="$ROOT"
+
+# 1. Caminhos das dependencias externas. local.env nao e versionado; o
+#    .example e. Sem nenhum dos dois o doctor e quem explica o que falta.
+if [[ -f "$ROOT/config/local.env" ]]; then
+  set -a; . "$ROOT/config/local.env"; set +a
+elif [[ -f "$ROOT/config/local.env.example" ]]; then
+  echo "aviso: config/local.env ausente; usando config/local.env.example" >&2
+  set -a; . "$ROOT/config/local.env.example"; set +a
+fi
+: "${ROS_DISTRO:=humble}"
+: "${ROS_DOMAIN_ID:=42}"
+export ROS_DISTRO ROS_DOMAIN_ID
+
+# 2. ROS e o overlay do workspace. O overlay pode nao existir ainda — e
+#    exatamente o caso de `imav build`, que precisa rodar antes dele existir.
+if [[ -f "/opt/ros/$ROS_DISTRO/setup.bash" ]]; then
+  . "/opt/ros/$ROS_DISTRO/setup.bash"
+fi
+# O `build` roda sem o overlay: sourcear o proprio install antes de
+# reconstrui-lo faz o colcon acusar que os pacotes ja existem num underlay.
+if [[ "${1:-}" != "build" && -f "$ROOT/install/setup.bash" ]]; then
+  . "$ROOT/install/setup.bash"
+fi
+
+exec python3 "$ROOT/tools/imav_cli.py" "$@"

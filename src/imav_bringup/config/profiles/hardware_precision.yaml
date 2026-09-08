@@ -1,0 +1,3 @@
+# Default remains ZED SDK GEN_3 until the full-system benchmark promotes cuVSLAM.
+extends: hardware_zed_vio
+target: hardware

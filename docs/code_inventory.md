@@ -1,0 +1,131 @@
+# Inventário de código
+
+Classificação de todo componente do repositório: o que está no fluxo padrão, o
+que está arquivado e por quê.
+
+A evidência veio de `setup.py`/`entry_points`, imports e AST, launch files,
+testes, documentação e contratos de tópico — **não** de busca textual, que não
+enxerga carregamento dinâmico do ROS nem plugin declarado em SDF.
+
+Classificações: **ACTIVE** (fluxo padrão) · **EXPERIMENTAL** (útil, fora do
+fluxo) · **LEGACY** (substituído, mantido) · **DEAD** (sem chamador, entry
+point, launch, teste ou propósito) · **DUPLICATE** (responsabilidade já
+atendida por outro).
+
+## Componentes ativos
+
+Todo item abaixo tem dono único, entry point ou launch que o inicia, e teste.
+
+### `imav_bringup` — composição
+
+| arquivo | executável | responsabilidade | inicia | publica | consome | testes |
+|---|---|---|---|---|---|---|
+| `launch/sim.launch.py` | — | única composição da simulação | `tools/imav sim` | — | — | `test_launch_files.py` |
+| `launch/smoke.launch.py` | — | inclui `sim.launch.py` + verificação | `tools/imav test smoke` | — | — | `test_launch_files.py` |
+| `launch/hardware.launch.py` | — | composição de hardware com contratos iguais à simulação | operador | — | — | `test_launch_files.py` |
+| `imav_bringup/profiles.py` | `imav_profile` | carrega, funde e valida perfis | launch e CLI | — | — | `test_profiles.py` (13 casos) |
+| `imav_bringup/wait_for.py` | `wait_for` | portão por condição observável | `sim.launch.py` | — | tópico pedido | via smoke |
+| `imav_bringup/smoke_check.py` | `smoke_check` | saúde, unicidade de odometria/TF/bridges e relatório | `smoke.launch.py` | — | todos os tópicos obrigatórios | via smoke |
+| `imav_bringup/set_ekf_origin.py` | `set_ekf_origin` | `SET_GPS_GLOBAL_ORIGIN` sem GPS | operador | MAVLink | MAVLink | — |
+| `config/schema.yaml` | — | contrato de todo parâmetro público | `profiles.py` | — | — | `test_configuration_doc.py` |
+| `config/profiles/*.yaml` | — | valores por cenário | `profiles.py` | — | — | `test_profiles.py` |
+| `config/ardupilot/ek3_external_nav.parm` | — | EKF3 por visão, sem GPS | `sim.launch.py` | — | — | `test_frames_match_model.py` |
+
+### `imav_sim` — simulação
+
+| arquivo | executável | responsabilidade | inicia | publica | testes |
+|---|---|---|---|---|---|
+| `imav_sim/model_builder.py` | `build_sim_model` | gera o SDF do drone a partir do perfil | `sim.launch.py` | — | `test_model_builder.py` (9 casos) |
+| `imav_sim/fault_injection.py` | `fault_injection` | degradação determinística antes do contrato canônico | `sim.launch.py`, só com falha no perfil | `/scan`, `/range/down`, `/localization/backend/odom`, olho direito | `test_safety_regressions.py` |
+| `templates/iris_imav.sdf.in` | — | drone: ZED estéreo, câmera inferior, LiDAR 2D, rangefinder | `model_builder` | — | `test_model_builder.py`, `test_frames_match_model.py` |
+| `worlds/*.world` | — | arena V3 + seis cenários de bancada | `sim.launch.py` | — | `test_worlds.py` (10 casos) |
+| `models/imav2026_arena`, `indoor_hall`, `landing_platform`, `aruco_gate`, `imav_iris_small` | — | geometria da arena e do drone | worlds | — | `test_worlds.py` |
+| `tools/make_precision_worlds.py` | — | gera os mundos de bancada | manual | — | `test_worlds.py` |
+| `tools/make_hall_textures.py` | — | gera as texturas do hall | manual | — | — |
+
+### `imav_localization` — localização
+
+| arquivo | executável | responsabilidade | publica | consome | testes |
+|---|---|---|---|---|---|
+| `launch/localization.launch.py` | — | seleciona exatamente um backend | — | — | `test_architecture_invariants.py` |
+| `launch/cuvslam.launch.py` | — | cuVSLAM 3.2 com estéreo e IMU | tópico interno | imagens, CameraInfo, IMU | contrato estático; hardware não executado |
+| `launch/zed_sdk.launch.py` | — | fallback/baseline ZED SDK GEN_3 | odom nativa interna | ZED Mini | contrato estático; hardware não executado |
+| `launch/zed_sensors.launch.py` | — | ZED como sensores, tracking desligado para cuVSLAM | imagens e IMU | hardware | contrato estático; hardware não executado |
+| `launch/rtabmap_mapping.launch.py` | — | mapeamento/global opcional | `map -> odom` | `/localization/odom`, estéreo | `test_safety_regressions.py` |
+| `launch/rtabmap_legacy.launch.py` | — | baseline temporária de benchmark | tópico interno | estéreo e IMU | `sim_rtabmap_legacy`; fora do padrão |
+| `launch/frames.launch.py` | — | extrínsecas estáticas dos sensores | `/tf_static` | — | `test_frames_match_model.py` |
+| `imav_localization/odometry_adapter.py` | `odometry_adapter` | único produtor canônico e de `odom -> base_link` | `/localization/odom`, `/localization/status`, `/tf` | tópico interno do backend | unitários + smoke |
+| `imav_localization/external_nav_bridge.py` | `external_nav_bridge` | valida odometria e é o único produtor de `/ap/tf` | `/ap/tf`, diagnóstico | `/localization/odom`, `/localization/status` | `test_safety_regressions.py`, smoke |
+
+### `imav_autonomy` — cadeia de comando
+
+| arquivo | executável | responsabilidade | publica | consome | testes |
+|---|---|---|---|---|---|
+| `launch/autonomy.launch.py` | — | sobe a cadeia, uma vez | — | — | `test_launch_files.py` |
+| `imav_autonomy/runtime.py` | — | adaptadores ROS dos quatro nós | — | — | `test_safety_regressions.py` |
+| `command_arbiter.py` | `command_arbiter` | escolhe proposta por prioridade | `/autonomy/cmd_selected` | `/autonomy/proposals/*` | `test_command_contract.py` |
+| `safety_shield.py` | `safety_shield` | veta por frenagem e limites | `/autonomy/cmd_safe` | `/autonomy/cmd_selected`, `/scan`, odometria | `test_braking_model.py` |
+| `vehicle_command_bridge.py` | `vehicle_command_bridge` | **único** produtor de `/ap/cmd_vel` | `/ap/cmd_vel` | `/autonomy/cmd_safe` | `test_architecture_invariants.py` |
+| `health_supervisor.py` | `health_supervisor` | estado do sistema | `/autonomy/state`, `/autonomy/health` | todos os obrigatórios | via smoke |
+| `vehicle/contracts.py` | — | formato da proposta (JSON v1) | — | — | `test_command_contract.py` (13 casos) |
+| `safety/braking_model.py` | — | distância de parada e folga | — | — | `test_braking_model.py` (7 casos) |
+| `safety/temporal_obstacle_filter.py` | — | persistência de obstáculo fino | — | — | `test_temporal_filter.py` (5 casos) |
+| `perception/`, `navigation/`, `precision/`, `mission/` | — | **vazios de propósito**; contrato no docstring | — | — | — |
+
+### `imav_gazebo_plugins`
+
+| arquivo | classificação | decisão |
+|---|---|---|
+| `src/moving_platform_plugin.cc` | ACTIVE | preservado como está; C++/`ament_cmake`, sem chamador textual — o contrato é o `<plugin>` do SDF da plataforma |
+
+### `vendor/ardupilot_msgs`
+
+Código externo copiado do ArduPilot no commit `cbe0c39d`. **Não se edita à
+mão**; procedimento em `vendor/ardupilot_msgs/UPSTREAM.md`.
+
+### Ferramentas de repositório
+
+| arquivo | responsabilidade |
+|---|---|
+| `tools/imav` | carrega ambiente e delega; única entrada do projeto |
+| `tools/imav_cli.py` | `doctor`, `build`, `sim`, `test`, `status`, `logs`, `console`, `down`, `bootstrap` |
+| `tools/make_configuration_doc.py` | gera `docs/configuration.md` do schema |
+| `tools/vio_benchmark.py` | valida resultados comparáveis e aplica a regra de promoção; testado por `test_vio_benchmark.py` |
+
+## Arquivados
+
+Em `archive/legacy/`, com `COLCON_IGNORE` — fora do `src/` e fora do build.
+Nenhum foi declarado DEAD: estar arquivado é sobre **contrato**, não sobre
+qualidade. Critério e caminho de promoção em
+[ADR 0006](adr/0006-tratamento-de-codigo-legacy.md).
+
+| componente | classificação | por que saiu do fluxo | substituto |
+|---|---|---|---|
+| `indoor_mission/gate_mission.py` | EXPERIMENTAL | publicava direto em `/ap/cmd_vel` | proposta `precision` |
+| `indoor_mission/blue_gate_traverse.py` | EXPERIMENTAL | idem | proposta `precision` |
+| `indoor_mission/blue_gate_detector.py` | EXPERIMENTAL | dezenas de parâmetros sem procedência; percepção sem consumidor | `imav_autonomy/perception` |
+| `indoor_mission/point_to_point_nav.py` | EXPERIMENTAL | publicava direto em `/ap/cmd_vel`; A* 2D não é a arquitetura final | `imav_autonomy/navigation` |
+| `indoor_mission/mission.launch.py` | LEGACY | subia `vision_pose_bridge` uma segunda vez | `sim.launch.py` |
+| `indoor_mission/vision_bridge.launch.py` | LEGACY | o outro lado da mesma duplicação | `localization.launch.py` |
+| `indoor_mission/rtabmap_{mapping,localization}.launch.py` | LEGACY | RTAB-Map era produtor primário e podia alimentar `/ap/tf` | mapping global opcional; VIO local canônica |
+| `indoor_mission/point_to_point_nav.launch.py` | LEGACY | segue o nó que arquivou | — |
+| `indoor_mission/test/test_{copyright,flake8,pep257}.py` | LEGACY | lint do esqueleto `ament`, sem cobertura de comportamento | suíte em `tests/` |
+| `indoor_mission/test/test_point_to_point_nav.py` | EXPERIMENTAL | testa o A* arquivado | — |
+| `indoor_mission/config/aruco_tracker*.yaml` | LEGACY | configuração de nó que não existe mais | perfis |
+| `models/iris_with_depth_cam/` | **DUPLICATE** | o drone passou a ser gerado por perfil; cópia estática divergiria | `templates/iris_imav.sdf.in` |
+| `scripts/setup_env.sh` | LEGACY | configuração de ambiente no shell | `config/local.env` + `tools/imav` |
+| `scripts/run_gazebo.sh`, `run_sitl.sh` | LEGACY | subiam um processo cada | `sim.launch.py` |
+| `config/bad_tune.parm` | EXPERIMENTAL | perfil de drone mal calibrado, usado só pelo `run_sitl.sh` | — |
+| `config/joysticks/taranis-opentx.yml` | LEGACY | configuração de MAVProxy, específica de operador | — |
+
+## Removido
+
+| componente | por que era seguro remover |
+|---|---|
+| `scripts/set_ekf_origin.py` | **promovido**, não apagado: virou `imav_bringup/set_ekf_origin.py` com a instância parametrizada. Manter as duas cópias violaria "nenhuma cópia ativa e outra arquivada", que é testado. |
+| `*/__pycache__/*.pyc` | artefato de build versionado por engano |
+
+Nada mais foi apagado. Um componente sem chamador **e** sem entry point **e**
+sem launch **e** sem teste **e** sem propósito atual não foi encontrado: todo
+código incerto tinha ao menos uma dessas âncoras, e por isso foi arquivado em
+vez de removido.

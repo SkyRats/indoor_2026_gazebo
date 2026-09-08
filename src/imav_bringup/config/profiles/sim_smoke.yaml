@@ -1,0 +1,13 @@
+# O mais barato que ainda exercita a pilha inteira. Existe para responder
+# "esta de pe?" em minutos, nao para medir precisao.
+extends: base
+target: sim
+launch:
+  timeout: 240.0
+sensors:
+  # Metade dos raios e metade da taxa do perfil de precisao: o smoke checa
+  # presenca e validade de /scan, nao capacidade de ver poste de 50 mm.
+  lidar_samples: 361
+  lidar_hz: 10.0
+  camera_hz: 15.0
+  down_camera_hz: 5.0

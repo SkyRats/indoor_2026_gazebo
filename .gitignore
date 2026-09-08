@@ -7,3 +7,19 @@ log/
 __pycache__/
 *.pyc
 *.egg-info/
+
+artifacts/
+config/local.env
+config/local.env.*
+!config/local.env.example
+.pytest_cache/
+
+# Arquivos produzidos por ferramentas locais, não pelo build do projeto.
+/*.deb
+/mav.parm
+/mav.tlog
+/mav.tlog.raw
+
+# Referências locais preservadas fora do histórico Git.
+/Rulebook_IMAV2026_V*.pdf
+/graphify-out/

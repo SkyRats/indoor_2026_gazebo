@@ -1,0 +1,8 @@
+# ZED Mini em modo real (1280x720 a 60 Hz). Caro: usar para comparar
+# odometria, nao para iterar.
+extends: sim_precision
+target: sim
+sensors:
+  camera_width: 1280
+  camera_height: 720
+  camera_hz: 60.0

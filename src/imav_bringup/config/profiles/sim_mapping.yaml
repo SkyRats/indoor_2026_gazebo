@@ -1,0 +1,8 @@
+# Constroi o mapa do hall inteiro. Roda no mundo da competicao, nao no de
+# bancada, e grava exclusivamente em artifacts/runs/<id>/mapping.db.
+extends: base
+target: sim
+launch:
+  world: imav2026_indoor.world
+  localization_mode: mapping
+  timeout: 900.0

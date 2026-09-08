@@ -1,0 +1,653 @@
+# Contrato dos parametros publicos. Uma chave so existe aqui se precisar variar
+# por hardware, cenario ou experimento; constante interna continua constante.
+#
+# Cada secao tem _owner (quem le o parametro) e _kind:
+#   ros     -> vira parametro ROS do no homonimo
+#   launch  -> so o sim.launch.py le; nao vai para no nenhum
+#   sdf     -> entra no SDF gerado por imav_sim.model_builder
+#
+# Campos de cada parametro: type, unit, meaning, min/max ou choices, safety
+# (o que acontece se o valor estiver errado) e evidence (de onde veio o valor).
+
+launch:
+  _owner: imav_bringup/sim.launch.py
+  _kind: launch
+  world:
+    type: str
+    unit: '-'
+    meaning: mundo Gazebo carregado pela execucao
+    choices: [precision.world, thin_posts.world, gate_600.world, gate_400.world,
+              misaligned.world, braking.world, imav2026_indoor.world, indoor_arena.world]
+    safety: mundo inexistente aborta o bringup antes de armar
+    evidence: arquivos em imav_sim/worlds
+    targets: [sim]
+  localization_mode:
+    type: str
+    unit: '-'
+    meaning: odometria local somente ou RTAB-Map global consumindo a odometria canonica
+    choices: [local, mapping]
+    safety: mapping adiciona somente map -> odom; nunca muda a fonte enviada ao EKF3
+    evidence: contrato de frames em docs/architecture.md
+  localization_provider:
+    type: str
+    unit: '-'
+    meaning: unico produtor selecionado para a odometria local canonica
+    choices: [cuvslam, zed_sdk, rtabmap_legacy]
+    safety: dois providers simultaneos criariam pose e TF concorrentes
+    evidence: localization.launch.py seleciona exatamente um include
+  mission:
+    type: str
+    unit: '-'
+    meaning: comportamento de missao a subir junto
+    choices: [none]
+    safety: nenhuma missao implementada nesta fase; qualquer outro valor e erro
+    evidence: docs/code_inventory.md — comportamentos antigos foram arquivados
+  gui:
+    type: bool
+    unit: '-'
+    meaning: sobe gzclient junto do gzserver
+    safety: sem efeito no voo; exige DISPLAY
+    evidence: gzclient presente em /usr/bin
+    targets: [sim]
+  use_sim_time:
+    type: bool
+    unit: '-'
+    meaning: nos usam /clock em vez do relogio de parede
+    safety: false na simulacao faz o ArduPilot descartar toda pose por idade
+    evidence: external_nav_bridge.py usa o relogio ROS para idade da pose
+  timeout:
+    type: float
+    unit: s
+    meaning: teto de tempo do bringup e do smoke test
+    min: 10.0
+    max: 900.0
+    safety: estouro encerra a execucao inteira com falha
+    evidence: partida observada de Gazebo + SITL; backend varia por perfil
+  instance:
+    type: int
+    unit: '-'
+    meaning: instancia do SITL; soma 10*instance a todas as portas
+    min: 0
+    max: 50
+    safety: colisao de instancia sequestra o FDM de outra execucao
+    evidence: AP_HAL_SITL/SITL_cmdline.cpp linhas 450-467
+    targets: [sim]
+  dds_port:
+    type: int
+    unit: '-'
+    meaning: porta UDP do MicroXRCEAgent e do parametro DDS_UDP_PORT
+    min: 1024
+    max: 65535
+    safety: porta ocupada deixa o AP_DDS mudo e nada chega em /ap/*
+    evidence: AP_DDS_Client.cpp AP_GROUPINFO("_UDP_PORT", ..., 2019)
+    targets: [sim]
+  gazebo_port:
+    type: int
+    unit: '-'
+    meaning: porta do gzserver (GAZEBO_MASTER_URI)
+    min: 1024
+    max: 65535
+    safety: porta ocupada faz o gzserver morrer com "Address already in use"
+    evidence: gzserver default 11345; outra sessao pode estar de pe
+    targets: [sim]
+  speedup:
+    type: int
+    unit: '-'
+    meaning: aceleracao do relogio do SITL
+    min: 1
+    max: 10
+    safety: acima de 1 o Gazebo perde o passo e a odometria visual degrada
+    evidence: sim_vehicle.py -S/--speedup
+    targets: [sim]
+
+  clock_hz:
+    type: float
+    unit: Hz
+    meaning: taxa de publicacao de /clock pelo Gazebo
+    min: 60.0
+    max: 1000.0
+    targets: [sim]
+    safety: relogio lento gera stamps repetidos nos plugins e atraso nos watchdogs
+    evidence: 100 Hz supera as taxas de cameras e de comandos; default do Gazebo observado insuficiente
+
+vehicle:
+  _owner: docs e testes de geometria
+  _kind: launch
+  envelope_width:
+    type: float
+    unit: m
+    meaning: maior largura do drone com helices (diametro do envelope no plano XY)
+    min: 0.1
+    max: 1.5
+    safety: subestimar a largura declara segura uma passagem que raspa
+    evidence: rotores em (0.0609, 0.1031) com raio 0.0469 -> 2*(0.1197+0.0469) = 0.333
+  envelope_height:
+    type: float
+    unit: m
+    meaning: altura total do drone
+    min: 0.05
+    max: 1.0
+    safety: usada na folga vertical de aberturas
+    evidence: caixa de colisao 0.1078 + helices em +0.023 -> 0.16 com folga
+  clearance_margin:
+    type: float
+    unit: m
+    meaning: margem por lado exigida alem do envelope para declarar passagem viavel
+    min: 0.0
+    max: 0.5
+    safety: margem zero aceita passagem sem erro de navegacao; valor conservador
+    evidence: erro lateral do controle nao medido ainda; 0.05 e chute conservador
+
+sensors:
+  _owner: imav_sim/model_builder.py
+  _kind: sdf
+  _targets: [sim]
+  lidar_samples:
+    type: int
+    unit: '-'
+    meaning: raios por volta de 360 graus (resolucao = 360/(samples-1))
+    min: 181
+    max: 2881
+    safety: poucos raios deixam poste fino passar entre dois raios a distancia
+    evidence: 1441 -> 0.25 graus; a 3 m o passo entre raios e 13 mm, menor que o poste de 50 mm
+  lidar_hz:
+    type: float
+    unit: Hz
+    meaning: taxa de varredura
+    min: 1.0
+    max: 40.0
+    safety: taxa baixa aumenta a distancia percorrida entre deteccoes
+    evidence: 15-20 Hz e a faixa dos LiDAR 2D de baixo custo
+  lidar_min:
+    type: float
+    unit: m
+    meaning: alcance minimo do LiDAR
+    min: 0.02
+    max: 1.0
+    safety: leitura abaixo do minimo e invalida e o safety_shield zera o comando
+    evidence: feixe montado 7 mm acima do disco das helices, entao nao ha eco proprio
+  lidar_max:
+    type: float
+    unit: m
+    meaning: alcance maximo
+    min: 1.0
+    max: 40.0
+    safety: alcance curto encurta a distancia de frenagem disponivel
+    evidence: 12 m cobre os 14 m da arena com folga
+  lidar_noise:
+    type: float
+    unit: m
+    meaning: desvio padrao do ruido gaussiano por raio
+    min: 0.0
+    max: 0.2
+    safety: ruido subestimado torna o filtro temporal otimista
+    evidence: valor inicial de simulacao, nao medida de sensor real
+  range_hz:
+    type: float
+    unit: Hz
+    meaning: taxa do rangefinder inferior
+    min: 1.0
+    max: 60.0
+    safety: taxa baixa atrasa a deteccao de degrau no piso
+    evidence: valor inicial de simulacao
+  range_min:
+    type: float
+    unit: m
+    meaning: alcance minimo do rangefinder
+    min: 0.01
+    max: 1.0
+    safety: abaixo disso a altura fica indefinida perto do toque
+    evidence: valor inicial de simulacao
+  range_max:
+    type: float
+    unit: m
+    meaning: alcance maximo do rangefinder
+    min: 0.5
+    max: 40.0
+    safety: saturacao acima do teto e reportada como max_range
+    evidence: valor inicial de simulacao
+  range_noise:
+    type: float
+    unit: m
+    meaning: desvio padrao do ruido do rangefinder
+    min: 0.0
+    max: 0.5
+    safety: ruido subestimado torna a altura otimista
+    evidence: valor inicial de simulacao
+  camera_width:
+    type: int
+    unit: px
+    meaning: largura de cada camera do par estereo
+    min: 64
+    max: 2048
+    safety: resolucao alta derruba o passo do Gazebo e a odometria trava
+    evidence: 1280x720 e um modo real da ZED Mini; 640x480 e o modo de desenvolvimento
+  camera_height:
+    type: int
+    unit: px
+    meaning: altura de cada camera do par estereo
+    min: 64
+    max: 2048
+    safety: idem camera_width
+    evidence: idem camera_width
+  camera_hz:
+    type: float
+    unit: Hz
+    meaning: taxa do par estereo
+    min: 1.0
+    max: 60.0
+    safety: taxa alta com resolucao alta satura a CPU e o /clock atrasa
+    evidence: ZED Mini vai a 60 Hz em 1280x720
+  camera_fov:
+    type: float
+    unit: rad
+    meaning: campo de visao horizontal de cada camera
+    min: 0.5
+    max: 2.6
+    safety: FOV incoerente com a real invalida a calibracao usada em bancada
+    evidence: 1.5708 rad (90 graus) e o valor herdado do modelo anterior; a ZED Mini real tem ~102 graus
+  down_camera_width:
+    type: int
+    unit: px
+    meaning: largura da camera inferior
+    min: 64
+    max: 2048
+    safety: idem camera_width
+    evidence: mono para pouso de precisao
+  down_camera_height:
+    type: int
+    unit: px
+    meaning: altura da camera inferior
+    min: 64
+    max: 2048
+    safety: idem camera_width
+    evidence: mono para pouso de precisao
+  down_camera_hz:
+    type: float
+    unit: Hz
+    meaning: taxa da camera inferior
+    min: 1.0
+    max: 60.0
+    safety: idem camera_hz
+    evidence: mono para pouso de precisao
+
+fault_injection:
+  _owner: imav_sim/fault_injection.py
+  _kind: ros
+  _targets: [sim]
+  seed:
+    type: int
+    unit: '-'
+    meaning: semente de todo sorteio; mesmo seed reproduz a mesma falha
+    min: 0
+    max: 2147483647
+    safety: sem semente fixa um teste que falha nao se repete
+    evidence: random.Random(seed) no no
+  latency:
+    type: float
+    unit: s
+    meaning: atraso fixo aplicado a cada mensagem relayada
+    min: 0.0
+    max: 2.0
+    safety: entra direto na distancia de frenagem
+    evidence: valor de experimento
+  jitter:
+    type: float
+    unit: s
+    meaning: atraso extra sorteado uniformemente em [0, jitter]
+    min: 0.0
+    max: 2.0
+    safety: idem latency, com ordem de chegada variavel
+    evidence: valor de experimento
+  dropout:
+    type: float
+    unit: '-'
+    meaning: probabilidade de descartar cada mensagem
+    min: 0.0
+    max: 1.0
+    safety: perda alta leva o supervisor a HOLD, que e o comportamento esperado
+    evidence: valor de experimento
+  noise:
+    type: float
+    unit: m
+    meaning: desvio padrao somado as distancias de LiDAR e rangefinder
+    min: 0.0
+    max: 1.0
+    safety: ruido alto encurta falsamente a distancia livre
+    evidence: valor de experimento
+  freeze_start:
+    type: float
+    unit: s
+    meaning: instante, desde a primeira mensagem, em que o conteudo congela
+    min: 0.0
+    max: 3600.0
+    safety: congelamento e mais perigoso que perda porque parece saudavel
+    evidence: valor de experimento
+  freeze_duration:
+    type: float
+    unit: s
+    meaning: duracao do congelamento; 0 desliga
+    min: 0.0
+    max: 3600.0
+    safety: idem freeze_start
+    evidence: valor de experimento
+  lidar_loss_start:
+    type: float
+    unit: s
+    meaning: instante em que /scan para de sair
+    min: 0.0
+    max: 3600.0
+    safety: sem /scan o supervisor deve ir para HOLD
+    evidence: valor de experimento
+  lidar_loss_duration:
+    type: float
+    unit: s
+    meaning: duracao da perda de LiDAR; 0 desliga
+    min: 0.0
+    max: 3600.0
+    safety: idem lidar_loss_start
+    evidence: valor de experimento
+  odom_loss_start:
+    type: float
+    unit: s
+    meaning: instante em que /localization/odom para de sair
+    min: 0.0
+    max: 3600.0
+    safety: sem odometria o EKF fica sem fonte de posicao
+    evidence: valor de experimento
+  odom_loss_duration:
+    type: float
+    unit: s
+    meaning: duracao da perda de odometria; 0 desliga
+    min: 0.0
+    max: 3600.0
+    safety: idem odom_loss_start
+    evidence: valor de experimento
+  stereo_offset:
+    type: float
+    unit: s
+    meaning: atraso aplicado so a camera direita (dessincronizacao estereo)
+    min: 0.0
+    max: 2.0
+    safety: par dessincronizado produz disparidade errada sem sinalizar erro
+    evidence: valor de experimento
+
+odometry_adapter:
+  _owner: imav_localization/odometry_adapter.py
+  _kind: ros
+  timeout:
+    type: float
+    unit: s
+    meaning: tempo sem entrada antes de declarar tracking perdido
+    min: 0.1
+    max: 10.0
+    safety: timeout longo mascara backend parado
+    evidence: maior que o periodo minimo de 10 Hz
+  min_frequency:
+    type: float
+    unit: Hz
+    meaning: frequencia minima aceita para odometria canonica
+    min: 1.0
+    max: 200.0
+    safety: taxa baixa aumenta atraso do controle e do EKF3
+    evidence: piso inicial de 10 Hz para bancada; medir no benchmark
+  max_latency:
+    type: float
+    unit: s
+    meaning: idade maxima da amostra produzida pelo backend
+    min: 0.01
+    max: 2.0
+    safety: pose atrasada desloca a estimativa em movimento
+    evidence: limite inicial de 200 ms; benchmark deve reduzi-lo
+  max_covariance:
+    type: float
+    unit: m^2
+    meaning: maior diagonal de covariancia aceita do backend
+    min: 0.001
+    max: 100000.0
+    safety: impede que tracking perdido pareca odometria valida
+    evidence: limiar conservador inicial
+
+external_nav_bridge:
+  _owner: imav_localization/external_nav_bridge.py
+  _kind: ros
+  odom_timeout:
+    type: float
+    unit: s
+    meaning: silencio da odometria que dispara o aviso de fonte de posicao perdida
+    min: 0.1
+    max: 30.0
+    safety: aviso tardio esconde que o EKF esta sem posicao
+    evidence: watchdog do no
+  min_frequency:
+    type: float
+    unit: Hz
+    meaning: frequencia minima antes de encaminhar a pose ao AP_DDS
+    min: 1.0
+    max: 200.0
+    safety: ExternalNav lento deixa o EKF3 trabalhar com pose velha
+    evidence: mesmo piso do odometry_adapter
+  min_quaternion_norm:
+    type: float
+    unit: '-'
+    meaning: norma minima do quaternion para aceitar a pose
+    min: 0.5
+    max: 1.0
+    safety: quaternion [0,0,0,0] latcha INTERNAL_ERROR no ArduPilot e ele recusa armar
+    evidence: quaternion.cpp:673 do ArduPilot; quaternion nulo impede armar
+  max_covariance:
+    type: float
+    unit: m^2
+    meaning: covariancia acima da qual a pose e descartada
+    min: 0.001
+    max: 100000.0
+    safety: repassar pose ruim e pior que calar
+    evidence: limite inicial comum aos backends; benchmark deve calibrar
+  max_latency:
+    type: float
+    unit: s
+    meaning: idade maxima da odometria enviada ao ArduPilot
+    min: 0.01
+    max: 2.0
+    safety: pose atrasada gera erro proporcional a velocidade
+    evidence: limite inicial de 200 ms
+  max_translation_jump:
+    type: float
+    unit: m
+    meaning: maior deslocamento aceito entre amostras consecutivas
+    min: 0.01
+    max: 10.0
+    safety: rejeita reset e loop closure antes do EKF3
+    evidence: 0.5 m por amostra excede o envelope operacional inicial
+  max_angular_jump:
+    type: float
+    unit: rad
+    meaning: maior rotacao aceita entre amostras consecutivas
+    min: 0.01
+    max: 3.141593
+    safety: rejeita salto de orientacao antes do EKF3
+    evidence: 0.8 rad por amostra e limite inicial conservador
+
+cuvslam:
+  _owner: imav_localization/cuvslam.launch.py
+  _kind: ros
+  image_width:
+    type: int
+    unit: px
+    meaning: largura esperada das imagens retificadas no driver ZED de hardware
+    min: 64
+    max: 2048
+    safety: valor diferente da CameraInfo impede calibracao coerente
+    evidence: modo HD720 da ZED Mini
+    targets: [hardware]
+  image_height:
+    type: int
+    unit: px
+    meaning: altura esperada das imagens retificadas no driver ZED de hardware
+    min: 64
+    max: 2048
+    safety: valor diferente da CameraInfo impede calibracao coerente
+    evidence: modo HD720 da ZED Mini
+    targets: [hardware]
+  stereo_sync_tolerance_ms:
+    type: float
+    unit: ms
+    meaning: diferenca maxima de timestamp entre imagens do par estereo
+    min: 0.1
+    max: 50.0
+    safety: tolerancia larga associa imagens de instantes diferentes
+    evidence: sensores simulados compartilham o mesmo passo; 5 ms detecta regressao
+  image_jitter_threshold_ms:
+    type: float
+    unit: ms
+    meaning: intervalo maximo aceito entre pares estereo consecutivos
+    min: 1.0
+    max: 200.0
+    safety: valor curto rejeita a cadencia normal; valor largo demora a detectar perda de quadros
+    evidence: camera a 30 Hz tem periodo de 33.3 ms; 50 ms admite jitter observado sem esconder a perda de dois quadros
+
+rtabmap_mapping:
+  _owner: imav_localization/rtabmap_mapping.launch.py
+  _kind: ros
+  approx_sync:
+    type: bool
+    unit: '-'
+    meaning: permite sincronizacao aproximada apenas no consumidor global
+    safety: nao altera a odometria local nem a pose enviada ao EKF3
+    evidence: false na simulacao porque o par tem timestamps sincronizados
+
+command_arbiter:
+  _owner: imav_autonomy/command_arbiter.py
+  _kind: ros
+  max_ttl:
+    type: float
+    unit: s
+    meaning: TTL maximo aceito numa proposta; proposta mais longa e rejeitada
+    min: 0.01
+    max: 5.0
+    safety: TTL longo mantem um comando vencido valendo
+    evidence: teto conservador ligado a 0.35 m/s e margem de 0.1 m
+
+safety_shield:
+  _owner: imav_autonomy/safety_shield.py
+  _kind: ros
+  timeout:
+    type: float
+    unit: s
+    meaning: idade maxima de comando, /scan e odometria para deixar passar
+    min: 0.05
+    max: 5.0
+    safety: timeout longo aplica comando sobre sensor velho
+    evidence: 0.5 s = 10 varreduras a 20 Hz
+  max_speed:
+    type: float
+    unit: m/s
+    meaning: teto de velocidade horizontal deixado passar
+    min: 0.05
+    max: 3.0
+    safety: teto alto exige distancia de frenagem maior que o alcance do LiDAR
+    evidence: limite inicial de bancada; exige calibracao em voo
+  max_yaw_rate:
+    type: float
+    unit: rad/s
+    meaning: teto de velocidade angular em yaw
+    min: 0.05
+    max: 3.0
+    safety: yaw rapido borra a estereo e derruba o tracking
+    evidence: limite inicial de bancada; exige calibracao em voo
+  deceleration:
+    type: float
+    unit: m/s^2
+    meaning: desaceleracao suposta no modelo de frenagem
+    min: 0.05
+    max: 10.0
+    safety: superestimar frena tarde demais
+    evidence: valor conservador; nao medido em voo
+  latency:
+    type: float
+    unit: s
+    meaning: latencia suposta entre decidir e o motor responder
+    min: 0.0
+    max: 2.0
+    safety: subestimar encurta a distancia de parada calculada
+    evidence: cadeia proposta->arbiter->shield->bridge->DDS nao medida ponta a ponta
+  margin:
+    type: float
+    unit: m
+    meaning: folga somada a distancia de parada
+    min: 0.0
+    max: 2.0
+    safety: margem zero aceita parar encostado
+    evidence: valor conservador
+  radius:
+    type: float
+    unit: m
+    meaning: raio do drone somado ao veto de obstaculo
+    min: 0.05
+    max: 1.0
+    safety: raio menor que o envelope aceita rota que raspa
+    evidence: envelope 0.333/2 = 0.167 mais 0.063 de folga
+  persistence:
+    type: float
+    unit: s
+    meaning: quanto tempo uma deteccao continua valendo sem novo eco
+    min: 0.05
+    max: 10.0
+    safety: persistencia curta faz poste fino sumir num unico quadro sem retorno
+    evidence: 0.5 s = 10 varreduras a 20 Hz
+
+vehicle_command_bridge:
+  _owner: imav_autonomy/vehicle_command_bridge.py
+  _kind: ros
+  timeout:
+    type: float
+    unit: s
+    meaning: idade maxima do comando seguro aceito antes de zerar
+    min: 0.05
+    max: 5.0
+    safety: unico ponto que fala com o ArduPilot; timeout longo prolonga comando morto
+    evidence: menor que safety_shield.timeout de proposito
+  max_speed:
+    type: float
+    unit: m/s
+    meaning: teto final de velocidade horizontal, redundante com o do shield
+    min: 0.05
+    max: 3.0
+    safety: ultima barreira antes do /ap/cmd_vel
+    evidence: igual a safety_shield.max_speed por decisao, nao por acaso
+  max_yaw_rate:
+    type: float
+    unit: rad/s
+    meaning: teto final de yaw, redundante com o do shield
+    min: 0.05
+    max: 3.0
+    safety: ultima barreira antes do /ap/cmd_vel
+    evidence: igual a safety_shield.max_yaw_rate
+
+health_supervisor:
+  _owner: imav_autonomy/health_supervisor.py
+  _kind: ros
+  timeout:
+    type: float
+    unit: s
+    meaning: silencio de um topico obrigatorio que leva a HOLD
+    min: 0.1
+    max: 10.0
+    safety: timeout longo mantem NOMINAL com sensor morto
+    evidence: maior que o periodo do sensor mais lento do perfil
+  degraded_covariance:
+    type: float
+    unit: m^2
+    meaning: covariancia de odometria acima da qual o estado vira DEGRADED
+    min: 0.0001
+    max: 10000.0
+    safety: limiar alto esconde odometria ruim
+    evidence: covariancia observada com tracking bom fica na casa de 1e-5
+  max_covariance:
+    type: float
+    unit: m^2
+    meaning: covariancia acima da qual a odometria nem conta como recebida
+    min: 0.001
+    max: 100000.0
+    safety: aceitar covariancia absurda e o mesmo que nao verificar
+    evidence: o RTAB-Map usa 9999 para sinalizar perda
