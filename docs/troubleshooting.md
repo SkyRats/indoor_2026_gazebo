@@ -138,3 +138,26 @@ roda sem o overlay por isso. Se aparecer, é sinal de que alguém chamou o
 `install/indoor_mission/` continua no disco de builds anteriores. Não é usado
 por nada da estrutura nova e some num `rm -rf build install && ./tools/imav
 build` — **desde que nenhuma sessão antiga esteja rodando com ele carregado**.
+## cuVSLAM se perde depois de encostar em um obstáculo
+
+Uma colisão pode retirar textura útil das câmeras frontais e introduzir uma
+rotação ou aceleração brusca. No run
+`20260909T001508.681796Z-sim-sim_cuvslam`, um contato controlado fez o cuVSLAM
+alternar entre poses separadas por 1,04 m, 1,78 m, 2,62 m e 1,61 m, apesar de o
+backend ainda declarar `TRACKING`. O `external_nav_bridge` rejeitou os saltos,
+entrou em `HOLD` e interrompeu `/ap/tf`; portanto o salto nasceu na odometria
+visual e não no EKF3.
+
+Consulte simultaneamente:
+
+```bash
+ros2 topic echo /localization/status
+ros2 topic echo /localization/external_nav_status
+ros2 topic echo /autonomy/health
+```
+
+Não aumente `max_translation_jump` para esconder o problema. A correção deve
+vir de prevenção de colisão, melhor cobertura visual, calibração e benchmark
+da terceira câmera. Depois de uma perda com salto de referência, mantenha
+`HOLD`; retomar ExternalNav exige uma política explícita de reinicialização do
+EKF3 e não uma aceitação automática da nova pose.

@@ -4,6 +4,70 @@ O baseline inicial é ZED SDK VIO `GEN_3`; cuVSLAM release-3.2 é o candidato.
 RTAB-Map StereoOdometry pode produzir uma linha histórica separada, mas não
 participa da escolha final nem alimenta o ArduPilot.
 
+## Experimento de três câmeras no Gazebo
+
+O perfil `sim_cuvslam_3cam` acrescenta a câmera inferior mono ao par estéreo
+frontal. O benchmark principal mantém `num_cameras: 3`,
+`min_num_images: 3` e fusão IMU para provar que as três imagens participaram
+de cada ciclo. Uma variante com `min_num_images: 2` tolera atraso de uma
+câmera, mas não permite atribuir uma eventual melhora à câmera inferior. O
+perfil `sim_cuvslam` de duas câmeras permanece como referência.
+
+Execute a pilha com a GUI para que o Gazebo use o driver gráfico da máquina:
+
+```bash
+./tools/imav sim --profile sim_cuvslam_3cam --gui true
+```
+
+Durante um trecho sem colisão, execute em outro terminal:
+
+```bash
+./tools/imav benchmark cuvslam --duration 30
+```
+
+O smoke formal do perfil também pode usar a GUI:
+
+```bash
+./tools/imav test smoke --profile sim_cuvslam_3cam --gui true
+```
+
+O relatório fica em `artifacts/runs/<run-id>/cuvslam_quality.json`. A medição
+usa `CameraInfo`, e não cópias das imagens completas, para não alterar a carga
+que está sendo medida.
+
+### Evidência inicial nesta RTX 4050
+
+Run `20260908T234007.555016Z-sim-sim_cuvslam_3cam`, com GUI, três imagens
+obrigatórias e câmeras a 640 x 480 configuradas para 30 Hz:
+
+- câmeras: 27,44 a 27,62 Hz;
+- odometria do backend: 27,61 Hz;
+- tracking: 100% em 818 amostras;
+- callback cuVSLAM: média 2,04 ms, p95 3,83 ms;
+- sincronismo esquerda/direita dentro de 5 ms: 99,87%;
+- sincronismo esquerda/inferior dentro de 5 ms: 99,34%;
+- amostra de GPU: 8%, 526 MiB totais; processo cuVSLAM: 446 MiB.
+
+O percurso manual desse run mediu 10,53 m, mas houve uma colisão com a parede.
+Por isso, os valores brutos de erro translacional RMSE de 0,37 m, erro final de
+0,69 m e erro angular médio de 7,67 graus foram excluídos da comparação de
+precisão. A cadência, o sincronismo e o tracking acima continuam válidos como
+evidência operacional. Além da colisão, sem reproduzir o mesmo percurso no
+perfil de duas câmeras não é possível medir o ganho ou a perda causada pela
+câmera inferior. O `PASS` emitido por `tools/imav benchmark cuvslam` cobre
+somente saúde do pipeline, frequência, tracking e sincronismo das três câmeras.
+
+No teste anterior com Xvfb e `LIBGL_ALWAYS_SOFTWARE=1`, os tópicos crus caíram
+para cerca de 4,7 Hz. Isso mede o custo do renderer por software, não o limite
+do cuVSLAM nem da RTX.
+
+O smoke formal com GUI do run
+`20260908T235629.740583Z-smoke-sim_cuvslam_3cam` passou todas as 19 checagens,
+com tracking a 23,27 Hz e latência observada de 49 ms durante a partida. Ele
+confirmou publishers únicos de odometria, TF, `/ap/tf` e `/ap/cmd_vel`,
+supervisor `NOMINAL`, nenhuma dependência de `/rtabmap/odom` e nenhum processo
+do run restante após o encerramento.
+
 Use o mesmo dataset, percurso, montagem, calibração, iluminação e perfil de
 velocidade. Execute um provider por vez e confirme antes de cada run que há um
 publisher em `/localization/odom`, uma autoridade `odom -> base_link` e uma

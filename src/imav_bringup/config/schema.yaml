@@ -471,6 +471,30 @@ external_nav_bridge:
 cuvslam:
   _owner: imav_localization/cuvslam.launch.py
   _kind: ros
+  num_cameras:
+    type: int
+    unit: camera
+    meaning: quantidade de imagens calibradas entregues ao cuVSLAM
+    min: 2
+    max: 3
+    safety: valor diferente das entradas conectadas impede tracking
+    evidence: dois para a referencia estereo; tres apenas no experimento com camera inferior
+  min_num_images:
+    type: int
+    unit: imagem
+    meaning: quantidade minima de imagens sincronizadas exigida por ciclo
+    min: 2
+    max: 3
+    safety: aceitar menos entradas muda a geometria usada entre ciclos
+    evidence: tres no benchmark principal prova participacao da camera inferior
+  multicam_mode:
+    type: int
+    unit: '-'
+    meaning: estrategia interna do cuVSLAM, 0 moderada, 1 desempenho, 2 precisao
+    min: 0
+    max: 2
+    safety: modos mais caros podem reduzir a frequencia abaixo do limite de voo
+    evidence: modo 1 e o default instalado e preserva a referencia de duas cameras
   image_width:
     type: int
     unit: px

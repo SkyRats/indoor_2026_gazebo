@@ -26,16 +26,29 @@ def stamp_seconds(stamp):
     return stamp.sec + stamp.nanosec / 1e9
 
 
-def odom_valid(msg, now, max_latency, max_covariance, expected_child='base_link'):
+def odom_rejection_reason(msg, now, max_latency, max_covariance,
+                          expected_child='base_link'):
     p, q = msg.pose.pose.position, msg.pose.pose.orientation
     values = [p.x, p.y, p.z, q.x, q.y, q.z, q.w, *msg.pose.covariance]
     diagonal = [msg.pose.covariance[i] for i in (0, 7, 14, 21, 28, 35)]
     age = now - stamp_seconds(msg.header.stamp)
-    return (msg.header.frame_id == 'odom' and msg.child_frame_id == expected_child
-            and all(math.isfinite(value) for value in values)
-            and -0.05 <= age <= max_latency
-            and abs(q.x*q.x + q.y*q.y + q.z*q.z + q.w*q.w - 1.0) <= 0.02
-            and all(0.0 <= value <= max_covariance for value in diagonal))
+    if msg.header.frame_id != 'odom' or msg.child_frame_id != expected_child:
+        return f'frames {msg.header.frame_id} -> {msg.child_frame_id} are not canonical'
+    if not all(math.isfinite(value) for value in values):
+        return 'non-finite pose or covariance'
+    if not -0.05 <= age <= max_latency:
+        return f'latency {age:.3f}s outside limit'
+    norm_squared = q.x*q.x + q.y*q.y + q.z*q.z + q.w*q.w
+    if abs(norm_squared - 1.0) > 0.02:
+        return f'invalid quaternion squared norm {norm_squared:.4f}'
+    if not all(0.0 <= value <= max_covariance for value in diagonal):
+        return 'covariance outside configured limit'
+    return None
+
+
+def odom_valid(msg, now, max_latency, max_covariance, expected_child='base_link'):
+    return odom_rejection_reason(
+        msg, now, max_latency, max_covariance, expected_child) is None
 
 
 class OdometryAdapter(Node):
@@ -93,9 +106,11 @@ class OdometryAdapter(Node):
         if stamp <= self.last_stamp:
             self.reason = 'regressive or repeated timestamp'
             return
-        if not odom_valid(msg, now, self.settings['max_latency'],
-                          self.settings['max_covariance'], self.backend_child_frame):
-            self.reason = 'backend odometry violates canonical contract'
+        rejection = odom_rejection_reason(
+            msg, now, self.settings['max_latency'],
+            self.settings['max_covariance'], self.backend_child_frame)
+        if rejection is not None:
+            self.reason = rejection
             return
         canonical = self.to_base_link(msg)
         if canonical is None:
@@ -165,9 +180,12 @@ class OdometryAdapter(Node):
         if valid:
             tracking, reason = 'TRACKING', 'valid'
         elif fresh:
-            tracking, reason = 'DEGRADED', (
-                f'frequency {self.frequency:.2f}Hz below '
-                f'{self.settings["min_frequency"]:.2f}Hz')
+            tracking = 'DEGRADED'
+            if not frequency_ok:
+                reason = (f'frequency {self.frequency:.2f}Hz below '
+                          f'{self.settings["min_frequency"]:.2f}Hz')
+            else:
+                reason = self.reason
         else:
             tracking, reason = 'LOST', 'backend odometry unavailable or stale'
         payload = {

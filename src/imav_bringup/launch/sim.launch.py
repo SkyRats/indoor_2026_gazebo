@@ -130,7 +130,11 @@ def _setup(context, *args, **kwargs):
     gazebo_cmd = ['gzserver', '--verbose', '-s', 'libgazebo_ros_init.so',
                   '-s', 'libgazebo_ros_factory.so', str(world),
                   '--ros-args', '--params-file', str(gazebo_parameters), '--']
-    if not settings['gui']:
+    # Headless aqui significa sem gzclient. Se existe um DISPLAY utilizavel,
+    # o gzserver ainda deve usa-lo para renderizar os sensores na GPU. Forcar
+    # llvmpipe derrubou tres cameras de 30 Hz para cerca de 4,7 Hz nesta RTX.
+    # Xvfb/software fica como fallback somente para hosts realmente sem X.
+    if not settings['gui'] and not os.environ.get('DISPLAY'):
         gazebo_cmd = ['xvfb-run', '-a', '-s', '-screen 0 1280x720x24'] + gazebo_cmd
         environment['LIBGL_ALWAYS_SOFTWARE'] = '1'
     gzserver = ExecuteProcess(

@@ -68,13 +68,13 @@ Proprietário: `imav_bringup/sim.launch.py` · lido pelo launch · aplica-se a: 
 
 | parâmetro | unidade | significado | padrão | faixa | perfis que mudam | impacto de segurança | evidência |
 |---|---|---|---|---|---|---|---|
-| `launch.world` | - | mundo Gazebo carregado pela execucao | `precision.world` | `precision.world` \| `thin_posts.world` \| `gate_600.world` \| `gate_400.world` \| `misaligned.world` \| `braking.world` \| `imav2026_indoor.world` \| `indoor_arena.world` | `hardware_bench`, `hardware_cuvslam`, `hardware_precision`, `hardware_zed_vio`, `sim_cuvslam`, `sim_mapping` | mundo inexistente aborta o bringup antes de armar | arquivos em imav_sim/worlds |
+| `launch.world` | - | mundo Gazebo carregado pela execucao | `precision.world` | `precision.world` \| `thin_posts.world` \| `gate_600.world` \| `gate_400.world` \| `misaligned.world` \| `braking.world` \| `imav2026_indoor.world` \| `indoor_arena.world` | `hardware_bench`, `hardware_cuvslam`, `hardware_precision`, `hardware_zed_vio`, `sim_cuvslam`, `sim_cuvslam_3cam`, `sim_mapping` | mundo inexistente aborta o bringup antes de armar | arquivos em imav_sim/worlds |
 | `launch.localization_mode` | - | odometria local somente ou RTAB-Map global consumindo a odometria canonica | `local` | `local` \| `mapping` | `sim_mapping` | mapping adiciona somente map -> odom; nunca muda a fonte enviada ao EKF3 | contrato de frames em docs/architecture.md |
 | `launch.localization_provider` | - | unico produtor selecionado para a odometria local canonica | `cuvslam` | `cuvslam` \| `zed_sdk` \| `rtabmap_legacy` | `hardware_bench`, `hardware_precision`, `hardware_zed_vio`, `sim_rtabmap_legacy` | dois providers simultaneos criariam pose e TF concorrentes | localization.launch.py seleciona exatamente um include |
 | `launch.mission` | - | comportamento de missao a subir junto | `none` | `none` | — | nenhuma missao implementada nesta fase; qualquer outro valor e erro | docs/code_inventory.md — comportamentos antigos foram arquivados |
 | `launch.gui` | - | sobe gzclient junto do gzserver | `False` | `true` \| `false` | `hardware_bench`, `hardware_cuvslam`, `hardware_precision`, `hardware_zed_vio` | sem efeito no voo; exige DISPLAY | gzclient presente em /usr/bin |
 | `launch.use_sim_time` | - | nos usam /clock em vez do relogio de parede | `True` | `true` \| `false` | `hardware_bench`, `hardware_cuvslam`, `hardware_precision`, `hardware_zed_vio` | false na simulacao faz o ArduPilot descartar toda pose por idade | external_nav_bridge.py usa o relogio ROS para idade da pose |
-| `launch.timeout` | s | teto de tempo do bringup e do smoke test | `240.0` | 10.0 … 900.0 | `hardware_bench`, `hardware_cuvslam`, `hardware_precision`, `hardware_zed_vio`, `sim_cuvslam`, `sim_faults`, `sim_fidelity`, `sim_mapping`, `sim_precision`, `sim_rtabmap_legacy`, `sim_validation` | estouro encerra a execucao inteira com falha | partida observada de Gazebo + SITL; backend varia por perfil |
+| `launch.timeout` | s | teto de tempo do bringup e do smoke test | `240.0` | 10.0 … 900.0 | `hardware_bench`, `hardware_cuvslam`, `hardware_precision`, `hardware_zed_vio`, `sim_cuvslam`, `sim_cuvslam_3cam`, `sim_faults`, `sim_fidelity`, `sim_mapping`, `sim_precision`, `sim_rtabmap_legacy`, `sim_validation` | estouro encerra a execucao inteira com falha | partida observada de Gazebo + SITL; backend varia por perfil |
 | `launch.instance` | - | instancia do SITL; soma 10*instance a todas as portas | `20` | 0 … 50 | `hardware_bench`, `hardware_cuvslam`, `hardware_precision`, `hardware_zed_vio`, `sim_validation` | colisao de instancia sequestra o FDM de outra execucao | AP_HAL_SITL/SITL_cmdline.cpp linhas 450-467 |
 | `launch.dds_port` | - | porta UDP do MicroXRCEAgent e do parametro DDS_UDP_PORT | `2219` | 1024 … 65535 | `hardware_bench`, `hardware_cuvslam`, `hardware_precision`, `hardware_zed_vio`, `sim_validation` | porta ocupada deixa o AP_DDS mudo e nada chega em /ap/* | AP_DDS_Client.cpp AP_GROUPINFO("_UDP_PORT", ..., 2019) |
 | `launch.gazebo_port` | - | porta do gzserver (GAZEBO_MASTER_URI) | `11565` | 1024 … 65535 | `hardware_bench`, `hardware_cuvslam`, `hardware_precision`, `hardware_zed_vio`, `sim_validation` | porta ocupada faz o gzserver morrer com "Address already in use" | gzserver default 11345; outra sessao pode estar de pe |
@@ -97,8 +97,8 @@ Proprietário: `imav_sim/model_builder.py` · entra no SDF gerado · aplica-se a
 
 | parâmetro | unidade | significado | padrão | faixa | perfis que mudam | impacto de segurança | evidência |
 |---|---|---|---|---|---|---|---|
-| `sensors.lidar_samples` | - | raios por volta de 360 graus (resolucao = 360/(samples-1)) | `721` | 181 … 2881 | `sim_cuvslam`, `sim_faults`, `sim_fidelity`, `sim_precision`, `sim_rtabmap_legacy`, `sim_smoke`, `sim_validation` | poucos raios deixam poste fino passar entre dois raios a distancia | 1441 -> 0.25 graus; a 3 m o passo entre raios e 13 mm, menor que o poste de 50 mm |
-| `sensors.lidar_hz` | Hz | taxa de varredura | `15.0` | 1.0 … 40.0 | `sim_cuvslam`, `sim_faults`, `sim_fidelity`, `sim_precision`, `sim_rtabmap_legacy`, `sim_smoke`, `sim_validation` | taxa baixa aumenta a distancia percorrida entre deteccoes | 15-20 Hz e a faixa dos LiDAR 2D de baixo custo |
+| `sensors.lidar_samples` | - | raios por volta de 360 graus (resolucao = 360/(samples-1)) | `721` | 181 … 2881 | `sim_cuvslam`, `sim_cuvslam_3cam`, `sim_faults`, `sim_fidelity`, `sim_precision`, `sim_rtabmap_legacy`, `sim_smoke`, `sim_validation` | poucos raios deixam poste fino passar entre dois raios a distancia | 1441 -> 0.25 graus; a 3 m o passo entre raios e 13 mm, menor que o poste de 50 mm |
+| `sensors.lidar_hz` | Hz | taxa de varredura | `15.0` | 1.0 … 40.0 | `sim_cuvslam`, `sim_cuvslam_3cam`, `sim_faults`, `sim_fidelity`, `sim_precision`, `sim_rtabmap_legacy`, `sim_smoke`, `sim_validation` | taxa baixa aumenta a distancia percorrida entre deteccoes | 15-20 Hz e a faixa dos LiDAR 2D de baixo custo |
 | `sensors.lidar_min` | m | alcance minimo do LiDAR | `0.1` | 0.02 … 1.0 | — | leitura abaixo do minimo e invalida e o safety_shield zera o comando | feixe montado 7 mm acima do disco das helices, entao nao ha eco proprio |
 | `sensors.lidar_max` | m | alcance maximo | `12.0` | 1.0 … 40.0 | — | alcance curto encurta a distancia de frenagem disponivel | 12 m cobre os 14 m da arena com folga |
 | `sensors.lidar_noise` | m | desvio padrao do ruido gaussiano por raio | `0.01` | 0.0 … 0.2 | — | ruido subestimado torna o filtro temporal otimista | valor inicial de simulacao, nao medida de sensor real |
@@ -112,7 +112,7 @@ Proprietário: `imav_sim/model_builder.py` · entra no SDF gerado · aplica-se a
 | `sensors.camera_fov` | rad | campo de visao horizontal de cada camera | `1.5708` | 0.5 … 2.6 | — | FOV incoerente com a real invalida a calibracao usada em bancada | 1.5708 rad (90 graus) e o valor herdado do modelo anterior; a ZED Mini real tem ~102 graus |
 | `sensors.down_camera_width` | px | largura da camera inferior | `640` | 64 … 2048 | — | idem camera_width | mono para pouso de precisao |
 | `sensors.down_camera_height` | px | altura da camera inferior | `480` | 64 … 2048 | — | idem camera_width | mono para pouso de precisao |
-| `sensors.down_camera_hz` | Hz | taxa da camera inferior | `15.0` | 1.0 … 60.0 | `sim_smoke` | idem camera_hz | mono para pouso de precisao |
+| `sensors.down_camera_hz` | Hz | taxa da camera inferior | `15.0` | 1.0 … 60.0 | `sim_cuvslam_3cam`, `sim_smoke` | idem camera_hz | mono para pouso de precisao |
 
 ### `fault_injection`
 
@@ -164,8 +164,11 @@ Proprietário: `imav_localization/cuvslam.launch.py` · parâmetro ROS · aplica
 
 | parâmetro | unidade | significado | padrão | faixa | perfis que mudam | impacto de segurança | evidência |
 |---|---|---|---|---|---|---|---|
-| `cuvslam.image_width` | px | largura esperada das imagens retificadas no driver ZED de hardware | `1280` | 64 … 2048 | `sim_cuvslam`, `sim_faults`, `sim_fidelity`, `sim_mapping`, `sim_precision`, `sim_rtabmap_legacy`, `sim_smoke`, `sim_validation` | valor diferente da CameraInfo impede calibracao coerente | modo HD720 da ZED Mini |
-| `cuvslam.image_height` | px | altura esperada das imagens retificadas no driver ZED de hardware | `720` | 64 … 2048 | `sim_cuvslam`, `sim_faults`, `sim_fidelity`, `sim_mapping`, `sim_precision`, `sim_rtabmap_legacy`, `sim_smoke`, `sim_validation` | valor diferente da CameraInfo impede calibracao coerente | modo HD720 da ZED Mini |
+| `cuvslam.num_cameras` | camera | quantidade de imagens calibradas entregues ao cuVSLAM | `2` | 2 … 3 | `sim_cuvslam_3cam` | valor diferente das entradas conectadas impede tracking | dois para a referencia estereo; tres apenas no experimento com camera inferior |
+| `cuvslam.min_num_images` | imagem | quantidade minima de imagens sincronizadas exigida por ciclo | `2` | 2 … 3 | `sim_cuvslam_3cam` | aceitar menos entradas muda a geometria usada entre ciclos | tres no benchmark principal prova participacao da camera inferior |
+| `cuvslam.multicam_mode` | - | estrategia interna do cuVSLAM, 0 moderada, 1 desempenho, 2 precisao | `1` | 0 … 2 | — | modos mais caros podem reduzir a frequencia abaixo do limite de voo | modo 1 e o default instalado e preserva a referencia de duas cameras |
+| `cuvslam.image_width` | px | largura esperada das imagens retificadas no driver ZED de hardware | `1280` | 64 … 2048 | `sim_cuvslam`, `sim_cuvslam_3cam`, `sim_faults`, `sim_fidelity`, `sim_mapping`, `sim_precision`, `sim_rtabmap_legacy`, `sim_smoke`, `sim_validation` | valor diferente da CameraInfo impede calibracao coerente | modo HD720 da ZED Mini |
+| `cuvslam.image_height` | px | altura esperada das imagens retificadas no driver ZED de hardware | `720` | 64 … 2048 | `sim_cuvslam`, `sim_cuvslam_3cam`, `sim_faults`, `sim_fidelity`, `sim_mapping`, `sim_precision`, `sim_rtabmap_legacy`, `sim_smoke`, `sim_validation` | valor diferente da CameraInfo impede calibracao coerente | modo HD720 da ZED Mini |
 | `cuvslam.stereo_sync_tolerance_ms` | ms | diferenca maxima de timestamp entre imagens do par estereo | `5.0` | 0.1 … 50.0 | — | tolerancia larga associa imagens de instantes diferentes | sensores simulados compartilham o mesmo passo; 5 ms detecta regressao |
 | `cuvslam.image_jitter_threshold_ms` | ms | intervalo maximo aceito entre pares estereo consecutivos | `50.0` | 1.0 … 200.0 | — | valor curto rejeita a cadencia normal; valor largo demora a detectar perda de quadros | camera a 30 Hz tem periodo de 33.3 ms; 50 ms admite jitter observado sem esconder a perda de dois quadros |
 
@@ -229,6 +232,7 @@ Proprietário: `imav_autonomy/health_supervisor.py` · parâmetro ROS · aplica-
 | `hardware_precision` | hardware | `hardware_zed_vio` | padrão provisório em ZED SDK até o benchmark promover cuVSLAM |
 | `hardware_zed_vio` | hardware | `base` | baseline ZED SDK VIO GEN_3 |
 | `sim_cuvslam` | sim | `sim_precision` | cuVSLAM com estéreo retificada e IMU; perfil explícito de simulação |
+| `sim_cuvslam_3cam` | sim | `sim_cuvslam` | — |
 | `sim_faults` | sim | `sim_precision` | degradação determinística sobre `sim_precision` |
 | `sim_fidelity` | sim | `sim_precision` | ZED Mini em 1280×720 a 60 Hz; caro, para comparar odometria |
 | `sim_mapping` | sim | `base` | grava banco RTAB-Map no diretório do run; nunca altera `maps/arena.db` |

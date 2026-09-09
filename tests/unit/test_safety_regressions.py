@@ -68,6 +68,15 @@ def test_external_nav_frequency_gate_does_not_latch_after_one_late_sample():
     assert accepted, reason
 
 
+def test_odometry_adapter_reports_the_rejection_reason():
+    pytest.importorskip('rclpy')
+    from imav_localization.odometry_adapter import odom_rejection_reason
+    msg = odom()
+    msg.header.stamp.sec = 9
+    assert odom_rejection_reason(msg, 10.0, 0.2, 1.0) == (
+        'latency 1.000s outside limit')
+
+
 def test_downstream_expires_original_ttl_even_if_arbiter_dies():
     pytest.importorskip('rclpy')
     from imav_autonomy.runtime import Base, VehicleCommandBridge
@@ -135,3 +144,10 @@ def test_health_requires_vision_bridge():
     assert "'/ap/tf':TFMessage" in text
     assert "'/localization/status':String" in text
     assert "'/localization/external_nav_status':String" in text
+
+
+def test_health_contains_invalid_ap_status_samples():
+    text=(ROOT/'src/imav_autonomy/imav_autonomy/runtime.py').read_text()
+    assert "topic == '/ap/status'" in text
+    assert 'raw=True' in text
+    assert 'deserialize_message(raw, Status)' in text

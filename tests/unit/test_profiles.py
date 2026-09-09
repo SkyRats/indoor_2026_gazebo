@@ -152,6 +152,17 @@ def test_cuvslam_stereo_sync_and_frame_interval_are_distinct():
     assert 'image_height' not in profile['cuvslam']
     assert profile['cuvslam']['stereo_sync_tolerance_ms'] == 5.0
     assert profile['cuvslam']['image_jitter_threshold_ms'] >= 1000.0 / 30.0
+    assert profile['cuvslam']['num_cameras'] == 2
+    assert profile['cuvslam']['min_num_images'] == 2
+
+
+def test_three_camera_profile_is_isolated_and_synchronous():
+    reference = profiles.load('sim_cuvslam', CONFIG)
+    experiment = profiles.load('sim_cuvslam_3cam', CONFIG)
+    assert reference['cuvslam']['num_cameras'] == 2
+    assert experiment['cuvslam']['num_cameras'] == 3
+    assert experiment['cuvslam']['min_num_images'] == 3
+    assert experiment['sensors']['down_camera_hz'] == reference['sensors']['camera_hz']
 
 
 def test_hardware_cuvslam_keeps_the_zed_driver_resolution():

@@ -29,6 +29,8 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+import yaml
+
 ROOT = Path(os.environ.get('IMAV_ROOT', Path(__file__).resolve().parents[1]))
 RUNS = ROOT / 'artifacts' / 'runs'
 CONFIG = ROOT / 'src' / 'imav_bringup' / 'config'
@@ -664,6 +666,8 @@ def cmd_test(args):
     inner = float(profile['launch']['timeout'])
     arguments = ['imav_bringup', 'smoke.launch.py', f'profile:={args.profile}',
                  f'run_dir:={run_dir}', f'timeout:={inner}']
+    if args.gui is not None:
+        arguments.append(f'gui:={args.gui}')
     if args.skip:
         arguments.append('skip:=' + ','.join(args.skip))
     code, pgid = launch(run_dir, arguments, inner + 120.0)
@@ -689,6 +693,24 @@ def cmd_test(args):
     say({'PASS': 'v'}.get(verdict, 'x'), GREEN if verdict == 'PASS' else RED,
         f'smoke {verdict}: {report_path}')
     return {'PASS': 0, 'FAIL': 1}.get(verdict, 2)
+
+
+def cmd_benchmark(args):
+    """Measure the active cuVSLAM run without starting a second stack."""
+    run_dir = resolve_run(args.run)
+    state_file = run_dir / 'run.json'
+    if not state_file.is_file():
+        raise RuntimeError(f'{run_dir} has no run.json')
+    state = json.loads(state_file.read_text())
+    if not owned_processes(state.get('token')):
+        raise RuntimeError(f'{run_dir.name} is not active')
+    profile = yaml.safe_load((run_dir / 'profile_resolved.yaml').read_text())
+    num_cameras = int(profile['cuvslam']['num_cameras'])
+    output = run_dir / 'cuvslam_quality.json'
+    command = [sys.executable, str(ROOT / 'tools' / 'measure_cuvslam.py'),
+               '--duration', str(args.duration), '--num-cameras', str(num_cameras),
+               '--output', str(output)]
+    return subprocess.call(command, cwd=str(ROOT))
 
 
 def cmd_status(args):
@@ -834,12 +856,20 @@ def main():
     simulate.add_argument('--timeout', type=float, help='teto em segundos do processo inteiro')
     simulate.set_defaults(func=cmd_sim)
 
-    test = sub.add_parser('test', help='smoke test headless ou testes unitarios')
+    test = sub.add_parser('test', help='smoke test ou testes unitarios')
     test.add_argument('suite', choices=['smoke', 'unit'])
     test.add_argument('--profile', default='sim_cuvslam')
+    test.add_argument('--gui', choices=['true', 'false'],
+                      help='abre o Gazebo durante o smoke; padrao false')
     test.add_argument('--skip', nargs='*', default=[],
                       help='checagens a pular; o veredito vira INCOMPLETE')
     test.set_defaults(func=cmd_test)
+
+    benchmark = sub.add_parser('benchmark', help='mede a qualidade do cuVSLAM ativo')
+    benchmark.add_argument('suite', choices=['cuvslam'])
+    benchmark.add_argument('--duration', type=float, default=30.0)
+    benchmark.add_argument('--run')
+    benchmark.set_defaults(func=cmd_benchmark)
 
     status = sub.add_parser('status', help='processos e saude da execucao')
     status.add_argument('--run')

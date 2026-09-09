@@ -29,7 +29,7 @@ def _setup(context, *args, **kwargs):
         launch_arguments={
             'profile': LaunchConfiguration('profile').perform(context),
             'run_dir': str(run_dir),
-            'gui': 'false',
+            'gui': LaunchConfiguration('gui').perform(context),
         }.items())
 
     check = Node(
@@ -48,6 +48,8 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('profile', default_value='sim_cuvslam'),
         DeclareLaunchArgument('run_dir', default_value=str(default_run)),
+        DeclareLaunchArgument('gui', default_value='false',
+                              description='abre o gzclient durante a validacao'),
         DeclareLaunchArgument('timeout', default_value='180.0'),
         DeclareLaunchArgument('skip', default_value='',
                               description='checagens a pular, separadas por virgula; '

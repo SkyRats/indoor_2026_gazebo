@@ -201,7 +201,7 @@
         </camera>
         <plugin name="down_cam_plugin" filename="libgazebo_ros_camera.so">
           <camera_name>down_cam</camera_name>
-          <frame_name>down_cam_link</frame_name>
+          <frame_name>down_cam_optical_frame</frame_name>
         </plugin>
       </sensor>
     </link>

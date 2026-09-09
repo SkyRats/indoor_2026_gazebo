@@ -1,0 +1,12 @@
+# Experimento isolado: par estereo frontal + camera inferior mono. O perfil
+# sim_cuvslam de duas cameras continua sendo a referencia para comparacao.
+extends: sim_cuvslam
+target: sim
+sensors:
+  down_camera_hz: 30.0
+cuvslam:
+  num_cameras: 3
+  # O benchmark principal exige as tres imagens para provar que a camera
+  # inferior participou. Uma variante min_num_images=2 mede tolerancia a atraso,
+  # mas nao permite atribuir melhora de qualidade a terceira camera.
+  min_num_images: 3

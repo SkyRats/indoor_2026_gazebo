@@ -3,6 +3,7 @@ import json
 import math
 import time
 import rclpy
+from rclpy.serialization import deserialize_message
 from rclpy.node import Node
 from rclpy.clock import Clock, ClockType
 from rclpy.qos import qos_profile_sensor_data
@@ -207,9 +208,31 @@ class HealthSupervisor(Base):
             topics.pop('/clock')
         self.last_stamps = {}
         for topic,typ in topics.items():
-            self.create_subscription(typ,topic,lambda msg,t=topic:self.observe(t,msg),qos_profile_sensor_data)
+            if topic == '/ap/status':
+                # AP_DDS occasionally emits a Status sample whose dynamic
+                # failsafe sequence cannot be converted by rclpy Humble. A
+                # normal subscription lets that exception escape from the
+                # executor and kills the safety supervisor. Taking serialized
+                # bytes keeps the failure contained and observable.
+                self.create_subscription(
+                    typ, topic, self.observe_ap_status_raw,
+                    qos_profile_sensor_data, raw=True)
+            else:
+                self.create_subscription(
+                    typ, topic, lambda msg,t=topic:self.observe(t,msg),
+                    qos_profile_sensor_data)
         self.required = list(topics)
         self.tick(self.update)
+
+    def observe_ap_status_raw(self, raw):
+        try:
+            msg = deserialize_message(raw, Status)
+        except (RuntimeError, TypeError, ValueError) as error:
+            self.seen.pop('/ap/status', None)
+            self.get_logger().error(
+                f'/ap/status invalido recebido de AP_DDS: {error}')
+            return
+        self.observe('/ap/status', msg)
 
     def observe(self,topic,msg):
         if topic == '/clock':
@@ -277,6 +300,18 @@ class HealthSupervisor(Base):
         self.state_pub.publish(String(data=state))
         report = {'state':state,'missing':missing,'tf':tf_valid,'command_publishers':self.count_publishers('/ap/cmd_vel'),
                   'duplicates':duplicates,'wall_time':time.time()}
+        if self.localization_status:
+            report['localization'] = {
+                'state': self.localization_status.get('tracking_state'),
+                'reason': self.localization_status.get('reason'),
+                'frequency_hz': self.localization_status.get('frequency_hz'),
+                'latency_ms': self.localization_status.get('latency_ms'),
+            }
+        if self.external_nav_status:
+            report['external_nav'] = {
+                'state': self.external_nav_status.get('state'),
+                'reason': self.external_nav_status.get('reason'),
+            }
         self.pub.publish(String(data=json.dumps(report)))
         # Repete o motivo a cada 5 s enquanto nao esta NOMINAL: uma pilha que
         # nasce em HOLD e nunca muda de estado nao logaria nada, e o operador

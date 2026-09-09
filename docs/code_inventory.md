@@ -88,9 +88,10 @@ mão**; procedimento em `vendor/ardupilot_msgs/UPSTREAM.md`.
 | arquivo | responsabilidade |
 |---|---|
 | `tools/imav` | carrega ambiente e delega; única entrada do projeto |
-| `tools/imav_cli.py` | `doctor`, `build`, `sim`, `test`, `status`, `logs`, `console`, `down`, `bootstrap` |
+| `tools/imav_cli.py` | `doctor`, `build`, `sim`, `test`, `benchmark`, `status`, `logs`, `console`, `down`, `bootstrap` |
 | `tools/make_configuration_doc.py` | gera `docs/configuration.md` do schema |
 | `tools/vio_benchmark.py` | valida resultados comparáveis e aplica a regra de promoção; testado por `test_vio_benchmark.py` |
+| `tools/measure_cuvslam.py` | mede cadência, sincronismo, tracking e erro relativo contra `/model_states`; experimento `sim_cuvslam_3cam` |
 
 ## Arquivados
 

@@ -1,7 +1,6 @@
 /**:
   ros__parameters:
     rectified_images: true
-    num_cameras: 2
     base_frame: base_link
     odom_frame: odom
     enable_imu_fusion: true
