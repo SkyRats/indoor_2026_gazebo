@@ -42,8 +42,43 @@ nenhum processo sobrando do run.
     ./tools/imav console         # MAVProxy interativo (opcional)
     ./tools/imav down            # encerra só este run
 
-`status` e `logs` agem sobre o run mais recente; `--run <id>` escolhe outro.
-`down --all` encerra todos os runs registrados por este CLI — e apenas eles.
+`status`, `logs` e `console` agem sobre o run mais recente; `--run <id>` escolhe
+outro. `down --all` encerra todos os runs registrados por este CLI — e apenas
+eles.
+
+### Acessar o console MAVLink
+
+Com a simulação ativa, abra outro terminal no repositório e confira primeiro se
+o run aparece como `ATIVO`:
+
+    ./tools/imav status
+    ./tools/imav console
+
+O segundo comando abre o MAVProxy e conecta automaticamente ao listener TCP
+livre do SITL (`SERIAL2`). Na instância padrão 20, a porta calculada é 5962. Não
+é necessário descobrir a porta, executar `mavproxy.py` diretamente ou carregar
+o ambiente à mão. Quando aparecer o prompt `MAV>`, a conexão está pronta.
+
+Para conectar a um run que não seja o mais recente, copie o identificador
+mostrado por `status` ou o nome dentro de `artifacts/runs/`:
+
+    ./tools/imav console --run ID_DO_RUN
+
+Alguns comandos de consulta que não armam nem movimentam o drone:
+
+    status
+    param show SYSID_THISMAV
+    param show ARMING_CHECK
+
+Use `exit` ou `Ctrl-D` para fechar somente o MAVProxy; a simulação continua
+rodando. Mantenha apenas um console aberto por instância: consoles esquecidos
+consomem CPU e podem ocupar a conexão que a próxima sessão tentará usar.
+
+O prompt aceita comandos que armam, mudam modo e alteram parâmetros do
+ArduPilot. Trate-o como interface de voo, não como terminal de diagnóstico
+inofensivo. Se ele não conectar, não abra várias cópias: verifique
+`./tools/imav status` e `./tools/imav logs` para confirmar que SITL e agente DDS
+continuam ativos.
 
 ## Inspecionar na mão
 
@@ -56,6 +91,78 @@ ambiente carregado. Não há nada para `source`:
 Os dois definem `ROS_DOMAIN_ID` e, se houver execução registrada, o
 `GAZEBO_MASTER_URI` **dela** — sem isso um `gz topic` conversa com o Gazebo
 errado, ou com nenhum. É o substituto do antigo `scripts/setup_env.sh`.
+
+## Ver as câmeras e a nuvem de pontos
+
+Suba a simulação normalmente e deixe esse terminal aberto. Em outro terminal,
+entre no ambiente do run ativo:
+
+    cd /caminho/para/indoor_2026_gazebo
+    ./tools/imav shell
+
+### Câmeras do drone
+
+Para inspecionar uma imagem sem montar uma tela do RViz, abra o visualizador e
+escolha o tópico na caixa de seleção:
+
+    ros2 run rqt_image_view rqt_image_view
+
+| câmera | tópico |
+|---|---|
+| ZED frontal esquerda | `/zed_mini/left/image_raw` |
+| ZED frontal direita | `/zed_mini/right/image_raw` |
+| câmera inferior | `/down_cam/image_raw` |
+
+No RViz2, o equivalente é clicar em **Add → By display type → Image** e
+selecionar um desses tópicos em **Image Topic**. É possível criar três displays
+`Image`, mas deixar somente a imagem necessária habilitada reduz cópias e
+renderização durante medições de desempenho.
+
+Se a lista estiver vazia, confira o run e os tópicos no mesmo shell:
+
+    ./tools/imav status
+    ros2 topic list | rg 'zed_mini|down_cam'
+    ros2 topic hz /zed_mini/left/image_raw
+
+### Nuvem de pontos do cuVSLAM no RViz2
+
+Abra o RViz usando o relógio da simulação:
+
+    rviz2 --ros-args -p use_sim_time:=true
+
+Em **Global Options → Fixed Frame**, use `odom`. No modo local, as nuvens de
+visualizacao do cuVSLAM tambem usam esse frame. Depois clique em
+**Add → By display type → PointCloud2** e configure:
+
+| propriedade | valor inicial recomendado |
+|---|---|
+| Topic | `/visual_slam/vis/landmarks_cloud` |
+| Style | `Points` |
+| Size (Pixels) | `3` |
+| Decay Time | `5` |
+| Reliability Policy | `Reliable` |
+| Color Transformer | `AxisColor` |
+
+`/visual_slam/vis/observations_cloud` mostra as observações recentes. Os
+tópicos `localizer_map_cloud` e `loop_closure_cloud` podem permanecer vazios
+enquanto não houver mapa ou fechamento de loop. Para acompanhar o movimento,
+adicione também **Path** com `/visual_slam/tracking/vo_path` e **TF**.
+
+O TF global `map -> odom` continua reservado ao RTAB-Map. Se o RViz mostrar
+`frame [map] does not exist`, reconstrua `imav_localization` e reinicie o run
+para carregar a configuração atual.
+
+Uma nuvem vazia com tópico existente normalmente significa que o cuVSLAM ainda
+não encontrou landmarks suficientes: mova o drone diante de uma cena com
+textura. Se o display mostrar erro de transformação, confirme `odom` como
+**Fixed Frame**. Para distinguir ausência de dados de problema apenas no RViz:
+
+    ros2 topic hz /visual_slam/vis/landmarks_cloud
+    ros2 topic info -v /visual_slam/vis/landmarks_cloud
+
+RViz, `rqt_image_view` e nuvens grandes acrescentam carga. Para validar a taxa
+de 30 Hz ou comparar backends, desabilite os displays que não fazem parte da
+medição e mantenha a GUI do Gazebo aberta para preservar a aceleração gráfica.
 
 ## Armar e voar sem GPS
 

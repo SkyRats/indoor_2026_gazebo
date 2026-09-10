@@ -23,6 +23,14 @@ def test_generated_model_is_valid_xml_and_named_iris_imav(tmp_path):
     assert root.find('model').get('name') == 'iris_imav'
 
 
+def test_indoor_world_has_one_point_light():
+    root = ET.parse(SHARE / 'worlds' / 'imav2026_indoor.world').getroot()
+    lights = root.findall('./world/light')
+    assert [(light.get('name'), light.get('type')) for light in lights] == [
+        ('hall_lamp', 'point'),
+    ]
+
+
 def test_sensor_values_come_from_the_profile(tmp_path):
     profile, root = build(tmp_path)
     sensors = profile['sensors']

@@ -6,7 +6,9 @@ import rclpy
 from rclpy.serialization import deserialize_message
 from rclpy.node import Node
 from rclpy.clock import Clock, ClockType
-from rclpy.qos import qos_profile_sensor_data
+from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
+from rclpy.executors import ExternalShutdownException, MultiThreadedExecutor
+from rclpy.qos import QoSProfile, ReliabilityPolicy, qos_profile_sensor_data
 from rcl_interfaces.msg import ParameterDescriptor, FloatingPointRange
 from geometry_msgs.msg import TwistStamped
 from nav_msgs.msg import Odometry
@@ -19,6 +21,25 @@ from tf2_msgs.msg import TFMessage
 from imav_autonomy.vehicle.contracts import PRIORITIES, select, decode
 from imav_autonomy.safety.braking_model import stopping_distance
 from imav_autonomy.safety.temporal_obstacle_filter import TemporalObstacleFilter
+
+
+HEALTH_RELIABLE_TOPICS = frozenset({
+    '/autonomy/cmd_selected',
+    '/autonomy/cmd_safe',
+    '/ap/tf',
+    '/localization/status',
+    '/localization/external_nav_status',
+})
+HEALTH_SENSOR_CALLBACK_TOPICS = frozenset({
+    '/clock',
+    '/scan',
+    '/range/down',
+    '/zed_mini/left/image_raw',
+    '/zed_mini/right/image_raw',
+    '/down_cam/image_raw',
+})
+HEALTH_RELIABLE_QOS = QoSProfile(
+    depth=10, reliability=ReliabilityPolicy.RELIABLE)
 
 
 def stamp_seconds(stamp):
@@ -60,8 +81,9 @@ class Base(Node):
     def now(self):
         return self.get_clock().now().nanoseconds/1e9
 
-    def tick(self, callback):
-        self.create_timer(0.05, callback, clock=self.wall)
+    def tick(self, callback, callback_group=None):
+        self.create_timer(
+            0.05, callback, clock=self.wall, callback_group=callback_group)
 
     def zero(self):
         msg = TwistStamped()
@@ -191,6 +213,11 @@ class HealthSupervisor(Base):
         self.localization_status = None
         self.external_nav_status = None
         self.last_clock = None
+        # Imagens e LaserScan exigem desserializacao pesada. Em um executor de
+        # uma thread, essa fila atrasava /ap/tf por mais de um segundo e criava
+        # pulsos falsos de HOLD apesar de o bridge continuar NOMINAL a 30 Hz.
+        self.sensor_callbacks = MutuallyExclusiveCallbackGroup()
+        self.critical_callbacks = MutuallyExclusiveCallbackGroup()
         self.buffer = Buffer()
         self.listener = TransformListener(self.buffer,self)
         self.reported = -math.inf
@@ -216,13 +243,20 @@ class HealthSupervisor(Base):
                 # bytes keeps the failure contained and observable.
                 self.create_subscription(
                     typ, topic, self.observe_ap_status_raw,
-                    qos_profile_sensor_data, raw=True)
+                    qos_profile_sensor_data, raw=True,
+                    callback_group=self.critical_callbacks)
             else:
+                qos = (HEALTH_RELIABLE_QOS if topic in HEALTH_RELIABLE_TOPICS
+                       else qos_profile_sensor_data)
+                callback_group = (
+                    self.sensor_callbacks
+                    if topic in HEALTH_SENSOR_CALLBACK_TOPICS
+                    else self.critical_callbacks)
                 self.create_subscription(
                     typ, topic, lambda msg,t=topic:self.observe(t,msg),
-                    qos_profile_sensor_data)
+                    qos, callback_group=callback_group)
         self.required = list(topics)
-        self.tick(self.update)
+        self.tick(self.update, callback_group=self.critical_callbacks)
 
     def observe_ap_status_raw(self, raw):
         try:
@@ -248,8 +282,14 @@ class HealthSupervisor(Base):
                 return
             self.last_stamps[topic] = stamp
         if topic == '/ap/tf':
-            if not msg.transforms or not 0 <= self.now()-stamp_seconds(msg.transforms[0].header.stamp) < self.settings['timeout']:
-                self.seen.pop(topic,None)
+            # O bridge aceita ate 50 ms de diferenca futura entre relogios,
+            # como os demais topicos stamped. Um unico TF ligeiramente futuro
+            # nao pode apagar uma amostra anterior ainda fresca e criar um
+            # pulso falso de HOLD; ele apenas nao renova a validade.
+            if not msg.transforms:
+                return
+            age = self.now()-stamp_seconds(msg.transforms[0].header.stamp)
+            if not -0.05 <= age < self.settings['timeout']:
                 return
         if topic in ('/localization/status', '/localization/external_nav_status'):
             try:
@@ -323,14 +363,16 @@ class HealthSupervisor(Base):
         self.state = state
 
 
-def run(cls,args=None):
+def run(cls,args=None,executor_threads=1):
     rclpy.init(args=args)
     node = cls()
+    executor = (MultiThreadedExecutor(num_threads=executor_threads)
+                if executor_threads > 1 else None)
     try:
-        rclpy.spin(node)
+        rclpy.spin(node,executor=executor)
     except KeyboardInterrupt:
         pass
-    except RuntimeError:
+    except (RuntimeError,ExternalShutdownException):
         # Corrida de desligamento: o executor tenta tomar uma mensagem depois
         # que o contexto caiu. Se o contexto ainda esta de pe, o erro e real.
         if rclpy.ok():
@@ -338,6 +380,8 @@ def run(cls,args=None):
     finally:
         if isinstance(node, VehicleCommandBridge) and rclpy.ok():
             node.pub.publish(node.zero())
+        if executor is not None:
+            executor.shutdown()
         node.destroy_node()
         if rclpy.ok():
             rclpy.shutdown()

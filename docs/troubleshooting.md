@@ -161,3 +161,8 @@ vir de prevenção de colisão, melhor cobertura visual, calibração e benchmar
 da terceira câmera. Depois de uma perda com salto de referência, mantenha
 `HOLD`; retomar ExternalNav exige uma política explícita de reinicialização do
 EKF3 e não uma aceitação automática da nova pose.
+
+Na mesma sonda, o perfil de três câmeras não apresentou salto durante os 50
+segundos observados e permaneceu `NOMINAL`. É evidência inicial favorável à
+câmera inferior, ainda insuficiente para afirmar que toda colisão será
+recuperada.

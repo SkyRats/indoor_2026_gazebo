@@ -3,6 +3,10 @@
     rectified_images: true
     base_frame: base_link
     odom_frame: odom
+    map_frame: odom
     enable_imu_fusion: true
     publish_odom_to_base_tf: false
     publish_map_to_odom_tf: false
+    enable_slam_visualization: true
+    enable_landmarks_view: true
+    enable_observations_view: true

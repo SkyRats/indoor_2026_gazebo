@@ -68,6 +68,44 @@ confirmou publishers únicos de odometria, TF, `/ap/tf` e `/ap/cmd_vel`,
 supervisor `NOMINAL`, nenhuma dependência de `/rtabmap/odom` e nenhum processo
 do run restante após o encerramento.
 
+### Sonda controlada de contato
+
+Foi aplicada a mesma mudança de estado do modelo, terminando sobre o poste da
+janela, nos perfis de duas e três câmeras. No run de duas câmeras
+`20260909T001508.681796Z-sim-sim_cuvslam`, o backend continuou declarando
+`TRACKING`, mas alternou entre poses com saltos de 1,04 m, 1,78 m, 2,62 m e
+1,61 m. A ponte rejeitou todos esses saltos e entrou em `HOLD`.
+
+No run de três câmeras
+`20260909T002511.194394Z-sim-sim_cuvslam_3cam`, o mesmo estímulo não produziu
+salto durante os 50 segundos observados. Uma janela posterior de 30 segundos
+teve 100% de tracking, odometria a 26,79 Hz, sincronismo acima de 99,6% e erro
+estacionário RMSE de 9 mm. Esse resultado sugere que a câmera inferior mantém
+referências quando o par frontal perde a cena, mas uma única injeção de estado
+não substitui ensaios repetidos com colisões físicas e o mesmo percurso.
+
+### Percurso manual comparado ao ground truth
+
+O run `20260910T015129.602318Z-sim-sim_cuvslam_3cam` mediu durante 60 segundos,
+com GUI e três câmeras obrigatórias, a odometria do backend contra a pose real
+de `iris_imav` em `/model_states`. As trajetórias foram alinhadas pela pose
+inicial para não confundir origens diferentes com drift. O percurso real teve
+36,79 m; o erro translacional teve RMSE de 2,38 cm, máximo de 10,72 cm e terminou
+em 4,67 cm. O erro final normalizado pela distância foi 0,127%, ou 1,27 mm/m, e
+o erro angular médio foi 0,118 grau.
+
+O tracking permaneceu válido em 100% das 1.786 amostras. Câmeras e odometria
+ficaram entre 29,80 e 29,90 Hz; os olhos frontais tiveram 100% das amostras
+dentro de 5 ms e a câmera inferior, 99,83%. Houve, porém, gaps máximos raros de
+300 a 334 ms nas câmeras e 202 ms na odometria, apesar do p95 de 36 a 37 ms.
+Portanto, o resultado é evidência de baixo erro nesse percurso, não prova de
+cadência sem interrupções.
+
+O `PASS` desse relatório tem escopo `runtime_pipeline_only`. Uma única execução
+manual não demonstra que três câmeras superam duas: a comparação de precisão
+exige ao menos cinco repetições de cada configuração no mesmo percurso e sob a
+mesma iluminação, velocidade e carga computacional.
+
 Use o mesmo dataset, percurso, montagem, calibração, iluminação e perfil de
 velocidade. Execute um provider por vez e confirme antes de cada run que há um
 publisher em `/localization/odom`, uma autoridade `odom -> base_link` e uma

@@ -146,6 +146,62 @@ def test_health_requires_vision_bridge():
     assert "'/localization/external_nav_status':String" in text
 
 
+def test_health_critical_topics_are_reliable_and_separate_from_sensor_streams():
+    pytest.importorskip('rclpy')
+    from imav_autonomy.runtime import (
+        HEALTH_RELIABLE_QOS,
+        HEALTH_RELIABLE_TOPICS,
+        HEALTH_SENSOR_CALLBACK_TOPICS,
+    )
+    from rclpy.qos import ReliabilityPolicy
+
+    assert HEALTH_RELIABLE_QOS.reliability == ReliabilityPolicy.RELIABLE
+    assert {
+        '/ap/tf',
+        '/localization/status',
+        '/localization/external_nav_status',
+    } <= HEALTH_RELIABLE_TOPICS
+    assert not HEALTH_RELIABLE_TOPICS & HEALTH_SENSOR_CALLBACK_TOPICS
+    assert {
+        '/zed_mini/left/image_raw',
+        '/zed_mini/right/image_raw',
+        '/down_cam/image_raw',
+        '/scan',
+    } <= HEALTH_SENSOR_CALLBACK_TOPICS
+
+
+def test_health_supervisor_uses_a_multithreaded_executor():
+    text=(ROOT/'src/imav_autonomy/imav_autonomy/health_supervisor.py').read_text()
+    assert 'executor_threads=3' in text
+
+
+def test_one_invalid_ap_tf_does_not_erase_a_still_fresh_sample():
+    pytest.importorskip('rclpy')
+    from imav_autonomy.runtime import HealthSupervisor
+    from tf2_msgs.msg import TFMessage
+
+    fake=NS(seen={'/ap/tf':42.0},settings={'timeout':1.0},
+            now=lambda:10.0,last_stamps={})
+    HealthSupervisor.observe(fake,'/ap/tf',TFMessage())
+    assert fake.seen['/ap/tf'] == 42.0
+
+
+def test_ap_tf_uses_the_same_50ms_future_tolerance_as_other_stamped_topics():
+    pytest.importorskip('rclpy')
+    from geometry_msgs.msg import TransformStamped
+    from imav_autonomy.runtime import HealthSupervisor
+    from tf2_msgs.msg import TFMessage
+
+    transform=TransformStamped()
+    transform.header.stamp.sec=10
+    transform.header.stamp.nanosec=20_000_000
+    fake=NS(seen={'/ap/tf':42.0},settings={'timeout':1.0},
+            now=lambda:10.0,last_stamps={})
+    HealthSupervisor.observe(
+        fake,'/ap/tf',TFMessage(transforms=[transform]))
+    assert fake.seen['/ap/tf'] > 42.0
+
+
 def test_health_contains_invalid_ap_status_samples():
     text=(ROOT/'src/imav_autonomy/imav_autonomy/runtime.py').read_text()
     assert "topic == '/ap/status'" in text

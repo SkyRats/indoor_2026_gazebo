@@ -98,10 +98,8 @@
       <!-- TETO SEM VISUAL, de proposito. A caixa de colisao continua abaixo:
            o drone segue contido, mas a camera do Gazebo enxerga a arena de
            cima, que ficava inutilizavel com o teto desenhado.
-           Consequencia de iluminacao: sem o visual, a luz direcional do mundo
-           volta a entrar (nao ha mais geometria projetando sombra), somando-se
-           as 4 luminarias que existem justamente porque o teto bloqueava. Se
-           ficar estourado, baixe o <diffuse> da hall_sun no world.
+           O mundo nao usa sol direcional e mantem uma unica luminaria central,
+           evitando a soma de luzes que estourava a cena no renderer NVIDIA.
            Para tirar o teto por completo, remova tambem o ceiling_col abaixo. -->
       <collision name="ceiling_col">
         <pose>5.5 0 5.575 0 0 0</pose>

@@ -48,23 +48,14 @@
     </physics>
     <gravity>0 0 -9.8</gravity>
 
-    <!-- iluminacao do hall: sol difuso + ambiente claro (evita sombra dura
-         indoor). A sala escura fica escura por ser fechada com teto. -->
+    <!-- Iluminacao indoor com uma unica luminaria central. -->
     <scene>
       <ambient>0.55 0.55 0.58 1</ambient>
       <background>0.82 0.85 0.88 1</background>
       <shadows>true</shadows>
     </scene>
 
-    <light name="hall_sun" type="directional">
-      <cast_shadows>true</cast_shadows>
-      <pose>5 0 8 0 0 0</pose>
-      <diffuse>0.75 0.75 0.72 1</diffuse>
-      <specular>0.2 0.2 0.2 1</specular>
-      <direction>-0.3 0.35 -0.9</direction>
-    </light>
-
-    <light name="hall_fill" type="point">
+    <light name="hall_lamp" type="point">
       <cast_shadows>false</cast_shadows>
       <pose>5.5 0 3.6 0 0 0</pose>
       <diffuse>0.45 0.45 0.48 1</diffuse>
@@ -90,39 +81,6 @@
       </link>
     </model>
 
-
-    <!-- ===== LUMINARIAS DO HALL =====
-         O teto do indoor_hall bloqueia a direcional (sombras ligadas), entao
-         a iluminacao util passa a vir daqui. Quatro pontuais ao longo do
-         comprimento cobrem a arena inteira sem custar caro no forward render. -->
-    <light name="hall_lamp_0" type="point">
-      <cast_shadows>false</cast_shadows>
-      <pose>-1.0 0 5.0 0 0 0</pose>
-      <diffuse>0.62 0.61 0.58 1</diffuse>
-      <specular>0.06 0.06 0.06 1</specular>
-      <attenuation><range>26</range><constant>0.35</constant><linear>0.02</linear><quadratic>0.004</quadratic></attenuation>
-    </light>
-    <light name="hall_lamp_1" type="point">
-      <cast_shadows>false</cast_shadows>
-      <pose>4.0 0 5.0 0 0 0</pose>
-      <diffuse>0.62 0.61 0.58 1</diffuse>
-      <specular>0.06 0.06 0.06 1</specular>
-      <attenuation><range>26</range><constant>0.35</constant><linear>0.02</linear><quadratic>0.004</quadratic></attenuation>
-    </light>
-    <light name="hall_lamp_2" type="point">
-      <cast_shadows>false</cast_shadows>
-      <pose>9.0 0 5.0 0 0 0</pose>
-      <diffuse>0.62 0.61 0.58 1</diffuse>
-      <specular>0.06 0.06 0.06 1</specular>
-      <attenuation><range>26</range><constant>0.35</constant><linear>0.02</linear><quadratic>0.004</quadratic></attenuation>
-    </light>
-    <light name="hall_lamp_3" type="point">
-      <cast_shadows>false</cast_shadows>
-      <pose>14.0 0 5.0 0 0 0</pose>
-      <diffuse>0.62 0.61 0.58 1</diffuse>
-      <specular>0.06 0.06 0.06 1</specular>
-      <attenuation><range>26</range><constant>0.35</constant><linear>0.02</linear><quadratic>0.004</quadratic></attenuation>
-    </light>
 
     <!-- ===================== HALL (entorno pro SLAM) ===================== -->
     <include>
