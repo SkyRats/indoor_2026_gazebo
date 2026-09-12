@@ -58,6 +58,23 @@ def crossing(truth, plane_x):
     return None
 
 
+def reached(status, stage):
+    """O comportamento chegou no estagio pedido, ou desistiu?
+
+    `completed_stages` registra o estagio que foi **deixado**, entao um
+    estagio terminal nunca aparece nela: de `done` nao se sai, e em `waiting`
+    nada acontece. Esperar por `stage in completed_stages` com um desses e
+    esperar para sempre — custou um ensaio dado como timeout depois de o
+    veiculo ter passado por cima da barra com 443 mm de folga e pousado.
+    """
+    if not status:
+        return False
+    last = status[-1]
+    return bool(stage in last.get('completed_stages', [])
+                or last.get('stage') == stage
+                or last.get('abort'))
+
+
 def clearance_profile(truth, plane_x, half_length):
     """Menor folga vertical sobre a barra, na faixa em que o corpo a cobre.
 
@@ -167,15 +184,14 @@ def main():
         bar_enabled = node.call('bar_enable', SetBool.Request(data=True))
         if not bar_enabled.success:
             raise RuntimeError('bar_cross recusou habilitar: '+bar_enabled.message)
-        # `waiting` nunca entra em `completed_stages`: e o estagio em que o
-        # comportamento nao faz nada, e esperar por ele seria esperar para
-        # sempre. Um perfil parado ali e um perfil que decidiu nao voar a
-        # barra, e isso e um resultado, nao um timeout.
-        if bar_stage != 'waiting':
-            node.wait_for(lambda: node.bar_status and (
-                bar_stage in node.bar_status[-1].get('completed_stages', [])
-                or node.bar_status[-1].get('abort')),
-                args.bar_timeout, f'bar_cross concluir ou abortar em {bar_stage}')
+        # `completed_stages` registra o estagio que foi **deixado**, entao um
+        # estagio terminal nunca aparece nela: de `done` nao se sai, e em
+        # `waiting` nada acontece. Esperar por `bar_stage in completed_stages`
+        # com um desses e esperar para sempre — custou um ensaio dado como
+        # timeout depois de o veiculo ter passado por cima da barra com 443 mm
+        # de folga e pousado. Estar **no** estagio pedido tambem conta.
+        node.wait_for(lambda: reached(node.bar_status, bar_stage), args.bar_timeout,
+                      f'bar_cross chegar em {bar_stage} ou abortar')
         node.spin(args.observe)
         last = node.bar_status[-1]
         report['bar'] = {

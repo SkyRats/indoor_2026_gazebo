@@ -154,3 +154,30 @@ def test_the_report_survives_numpy_scalars():
     payload = {'ok': numpy.bool_(True), 'n': numpy.float64(1.5), 'i': numpy.int64(3)}
     assert json.loads(json.dumps(payload, default=namespace['plain'])) == {
         'ok': True, 'n': 1.5, 'i': 3}
+
+
+def test_a_terminal_stage_counts_as_reached_even_though_it_never_completes():
+    """`completed_stages` registra o estagio que foi **deixado**, entao um
+    estagio terminal nunca entra nela: de `done` nao se sai, e em `waiting`
+    nada acontece.
+
+    Esperar por `stage in completed_stages` com um desses e esperar para
+    sempre. Custou um ensaio dado como timeout depois de o veiculo ter
+    atravessado a janela, passado por cima da barra com 443 mm de folga,
+    descido e pousado — o voo estava certo e a ferramenta reprovou.
+    """
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('fly_bar', ROOT/'tools/fly_bar.py')
+    fly_bar = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fly_bar)
+
+    concluido = [{'stage': 'done', 'completed_stages': ['approach', 'climb', 'over', 'descend']}]
+    assert fly_bar.reached(concluido, 'done')
+    assert fly_bar.reached([{'stage': 'waiting', 'completed_stages': []}], 'waiting')
+    # Um estagio intermediario continua sendo cobrado pela lista.
+    andando = [{'stage': 'climb', 'completed_stages': ['approach']}]
+    assert fly_bar.reached(andando, 'approach')
+    assert not fly_bar.reached(andando, 'over')
+    # E desistir tambem encerra a espera, para o relatorio dizer por que.
+    assert fly_bar.reached([{'stage': 'climb', 'completed_stages': [],
+                             'abort': 'TETO_SEM_LIBERAR'}], 'done')
