@@ -93,5 +93,6 @@ def test_gazebo_rangefinder_uses_the_supported_sitl_analog_backend():
     assert parameters['RNGFND1_TYPE'] == '1'
     assert parameters['RNGFND1_PIN'] == '0'
     assert parameters['RNGFND1_SCALING'] == parameters['SIM_SONAR_SCALE']
+    assert parameters['SIM_TERRAIN'] == '0'  # no Canberra terrain inside the arena
     assert 'RNGFND1_MIN_CM' not in parameters
     assert 'RNGFND1_MAX_CM' not in parameters

@@ -15,6 +15,7 @@ from rclpy.node import Node
 from rclpy.qos import QoSProfile, ReliabilityPolicy, qos_profile_sensor_data
 from rosgraph_msgs.msg import Clock
 from sensor_msgs.msg import CameraInfo
+from tf2_msgs.msg import TFMessage
 
 
 CAMERAS = {
@@ -43,6 +44,9 @@ def timing(stamps, arrivals):
         'wall_hz': 1.0 / statistics.mean(wall_dt) if wall_dt else 0.0,
         'stamp_gap_ms_p95': 1000.0 * percentile(stamp_dt, 0.95) if stamp_dt else None,
         'stamp_gap_ms_max': 1000.0 * max(stamp_dt) if stamp_dt else None,
+        'wall_gap_ms_p95': 1000.0 * percentile(wall_dt, 0.95) if wall_dt else None,
+        'wall_gap_ms_max': 1000.0 * max(wall_dt) if wall_dt else None,
+        'non_increasing_stamps': sum(b <= a for a, b in zip(stamps, stamps[1:])),
     }
 
 
@@ -73,8 +77,8 @@ class Probe(Node):
     def __init__(self):
         super().__init__('measure_cuvslam')
         self.clock = 0.0
-        self.stamps = {name: [] for name in (*CAMERAS, 'odom')}
-        self.arrivals = {name: [] for name in (*CAMERAS, 'odom')}
+        self.stamps = {name: [] for name in (*CAMERAS, 'odom', 'canonical_odom', 'ap_tf')}
+        self.arrivals = {name: [] for name in self.stamps}
         self.status = []
         self.truth = None
         self.pairs = []
@@ -82,6 +86,9 @@ class Probe(Node):
         self.create_subscription(ModelStates, '/model_states', self.on_truth, 10)
         self.create_subscription(Odometry, '/localization/backend/odom', self.on_odom,
                                  qos_profile_sensor_data)
+        self.create_subscription(Odometry, '/localization/odom',
+                                 self.camera_callback('canonical_odom'), qos_profile_sensor_data)
+        self.create_subscription(TFMessage, '/ap/tf', self.on_ap_tf, qos_profile_sensor_data)
         self.create_subscription(VisualSlamStatus, '/visual_slam/status', self.on_status, 10)
         for name, topic in CAMERAS.items():
             self.create_subscription(CameraInfo, topic, self.camera_callback(name),
@@ -127,7 +134,12 @@ class Probe(Node):
         self.status.append((msg.vo_state, msg.node_callback_execution_time,
                             msg.track_execution_time))
 
-    def report(self, duration, num_cameras=3):
+    def on_ap_tf(self, msg):
+        for transform in msg.transforms:
+            if transform.header.frame_id == 'odom' and transform.child_frame_id == 'base_link':
+                self.record('ap_tf', transform)
+
+    def report(self, duration, expected_hz, num_cameras=3):
         streams = {name: timing(self.stamps[name], self.arrivals[name])
                    for name in self.stamps}
         sync = {}
@@ -184,7 +196,23 @@ class Probe(Node):
                                                if angular else None),
             },
         }
-        enough = streams['odom']['wall_hz'] >= 10.0 and len(errors) >= 30
+        # A 30 Hz sensor profile must not pass with a 10 Hz backend. Allow
+        # 5% scheduling/measurement tolerance, in both simulation and wall time.
+        # Count the entire window too: a short burst followed by silence fails.
+        required = ['left', 'right', 'odom', 'canonical_odom', 'ap_tf']
+        if num_cameras == 3:
+            required.append('down')
+        minimum_hz = expected_hz * 0.95
+        cadence = {
+            name: (streams[name]['wall_hz'] >= minimum_hz
+                   and streams[name]['stamp_hz'] >= minimum_hz
+                   and streams[name]['samples'] / duration >= minimum_hz
+                   and streams[name]['non_increasing_stamps'] == 0)
+            for name in required
+        }
+        report['cadence'] = {'expected_hz': expected_hz, 'minimum_hz': minimum_hz,
+                             'streams_pass': cadence}
+        enough = all(cadence.values()) and len(errors) >= 30
         synchronized = sync['left_right']['within_5ms_ratio'] >= 0.95
         if num_cameras == 3:
             synchronized = synchronized and sync['left_down']['within_5ms_ratio'] >= 0.95
@@ -199,7 +227,13 @@ def main():
     parser.add_argument('--duration', type=float, default=30.0)
     parser.add_argument('--output')
     parser.add_argument('--num-cameras', type=int, choices=(2, 3), default=3)
+    parser.add_argument('--expected-hz', type=float, required=True,
+                        help='Target cadence from the resolved sensor profile')
     args = parser.parse_args()
+    if not math.isfinite(args.duration) or args.duration <= 0:
+        parser.error('--duration must be finite and positive')
+    if not math.isfinite(args.expected_hz) or args.expected_hz <= 0:
+        parser.error('--expected-hz must be finite and positive')
     root = Path(__file__).resolve().parents[1]
     output = Path(args.output) if args.output else root / 'artifacts/runs/latest/cuvslam_quality.json'
     rclpy.init()
@@ -208,7 +242,7 @@ def main():
     try:
         while time.monotonic() - started < args.duration:
             rclpy.spin_once(node, timeout_sec=0.1)
-        report = node.report(time.monotonic() - started, args.num_cameras)
+        report = node.report(time.monotonic() - started, args.expected_hz, args.num_cameras)
     finally:
         node.destroy_node()
         rclpy.shutdown()

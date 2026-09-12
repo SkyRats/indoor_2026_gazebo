@@ -148,6 +148,10 @@ desconhecida; failsafe do autopiloto leva a `EMERGENCY`.
 
 ## Simulação e hardware
 
+Exceção de ensaio: `sitl_gps` usa a pose filtrada do AP como referência
+canônica e mantém cuVSLAM em `/localization/observer/odom`. Não inicia a ponte
+ExternalNav e é proibido em hardware. Ver [ADR 0013](adr/0013-gps-sitl-para-isolar-o-voo.md).
+
 | | simulação | hardware |
 |---|---|---|
 | sensores | Gazebo | ZED Mini e drivers reais |

@@ -11,6 +11,9 @@ set -eo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 export IMAV_ROOT="$ROOT"
 
+# Um ensaio pode isolar o DDS sem editar a configuracao local da outra sessao.
+IMAV_REQUESTED_ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-}"
+
 # 1. Caminhos das dependencias externas. local.env nao e versionado; o
 #    .example e. Sem nenhum dos dois o doctor e quem explica o que falta.
 if [[ -f "$ROOT/config/local.env" ]]; then
@@ -20,8 +23,19 @@ elif [[ -f "$ROOT/config/local.env.example" ]]; then
   set -a; . "$ROOT/config/local.env.example"; set +a
 fi
 : "${ROS_DISTRO:=humble}"
+if [[ -n "$IMAV_REQUESTED_ROS_DOMAIN_ID" ]]; then
+  ROS_DOMAIN_ID="$IMAV_REQUESTED_ROS_DOMAIN_ID"
+fi
 : "${ROS_DOMAIN_ID:=42}"
 export ROS_DISTRO ROS_DOMAIN_ID
+
+# 1b. pymavlink vive dentro do proprio ArduPilot, como submodulo, e nao ha
+#     pacote instalado nesta maquina. Sem isto o `set_ekf_origin` do runbook
+#     morre com ModuleNotFoundError — e ele e o passo que permite armar sem
+#     GPS, entao sem ele nao ha voo nenhum.
+if [[ -n "${ARDUPILOT_DIR:-}" && -d "$ARDUPILOT_DIR/modules/mavlink/pymavlink" ]]; then
+  export PYTHONPATH="$ARDUPILOT_DIR/modules/mavlink${PYTHONPATH:+:$PYTHONPATH}"
+fi
 
 # 2. ROS e o overlay do workspace. O overlay pode nao existir ainda — e
 #    exatamente o caso de `imav build`, que precisa rodar antes dele existir.

@@ -154,3 +154,56 @@ def test_the_vendored_package_is_the_one_that_builds():
     paths = {path: ignored for path, ignored in workspace_manifests()['ardupilot_msgs']}
     assert paths.get('vendor/ardupilot_msgs') is False
     assert all(ignored for path, ignored in paths.items() if path != 'vendor/ardupilot_msgs')
+
+
+def literal_settings_keys(paths, holder):
+    """Chaves lidas como `<holder>['nome']`, so as resolviveis estaticamente."""
+    keys = set()
+    for path in paths:
+        for node in ast.walk(ast.parse(path.read_text())):
+            if (isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant)
+                    and isinstance(node.slice.value, str)):
+                target = node.value
+                name = getattr(target, 'id', None) or getattr(target, 'attr', None)
+                if name == holder:
+                    keys.add(node.slice.value)
+    return keys
+
+
+def test_every_setting_the_detector_reads_is_declared_by_its_node():
+    """Um parametro no schema e no perfil mas fora da lista do no vira
+    KeyError em voo, e derruba a pilha inteira. Aconteceu com
+    `opening_evidence_ratio`: os unitarios passavam porque chamam as funcoes
+    com o perfil completo, e so o `self.cfg` do no e um subconjunto.
+    """
+    perception = ROOT/'src/imav_autonomy/imav_autonomy/perception'
+    tree = ast.parse((perception/'rgbd_nodes.py').read_text())
+    declared = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and getattr(node.func, 'id', '') == 'settings':
+            for group in node.args[1:]:
+                declared.update(e.value for e in getattr(group, 'elts', [])
+                                if isinstance(e, ast.Constant))
+        # `settings()` so declara float e int. Parametro de texto ou booleano
+        # — `bar_classes`, `bars_after_gate` — vai por `declare_parameter`, e
+        # tambem e declaracao: o que o invariante protege e que nada lido saia
+        # de fora do no, nao por qual das duas portas entrou.
+        if (isinstance(node, ast.Call)
+                and getattr(node.func, 'attr', '') == 'declare_parameter'
+                and node.args and isinstance(node.args[0], ast.Constant)):
+            declared.add(node.args[0].value)
+    read = literal_settings_keys(sorted(perception.glob('*.py')), 'settings')
+    assert not read-declared, sorted(read-declared)
+
+
+def test_every_setting_the_behaviour_reads_is_declared_by_its_node():
+    source = ROOT/'src/imav_autonomy/imav_autonomy/precision/window_traverse.py'
+    declared = set()
+    for node in ast.walk(ast.parse(source.read_text())):
+        if (isinstance(node, ast.Call) and getattr(node.func, 'attr', '') == '__init__'
+                and len(node.args) >= 2):
+            declared.update(e.value for e in getattr(node.args[1], 'elts', [])
+                            if isinstance(e, ast.Constant))
+    assert declared, 'nao achei a lista de parametros do comportamento'
+    read = literal_settings_keys([source], 'settings')
+    assert not read-declared, sorted(read-declared)

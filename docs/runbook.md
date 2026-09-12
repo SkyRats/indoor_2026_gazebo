@@ -36,6 +36,160 @@ nenhum processo sobrando do run.
 
 ## Enquanto roda
 
+### Conferir odometria a 30 Hz
+
+Use o checkout que contém `tools/imav` e `src/imav_localization`, compile nele
+e execute os comandos de medição no mesmo diretório. A branch `main` legacy
+não contém a pilha cuVSLAM; um `install/` deixado após trocar de branch pode
+apontar para fontes que já não existem. Um worktree separado permite manter
+o build cuVSLAM junto das fontes correspondentes.
+
+    ./tools/imav build
+    ./tools/imav sim --profile sim_cuvslam
+
+Em outro terminal, nesse mesmo checkout:
+
+    ./tools/imav benchmark cuvslam --duration 60
+
+O perfil já configura o par frontal a 30 Hz. O benchmark usa essa taxa como
+alvo e mede `/localization/backend/odom`, `/localization/odom` e `/ap/tf`,
+além das câmeras. O relatório exige pelo menos 95% da taxa configurada tanto
+em tempo simulado quanto em tempo real, cobre a janela inteira e rejeita
+carimbos repetidos ou regressivos. Também registra os intervalos p95 e máximo:
+uma média perto de 30 Hz não garante ausência de pausas.
+
+Com `DISPLAY` válido, o servidor usa aceleração gráfica mesmo com `gui: false`.
+Verifique o renderer com `glxinfo -B`; o fallback por software pode reduzir
+muito a cadência das câmeras.
+
+### Medir a percepção RGB-D da janela
+
+Com um run do perfil `sim_m1_perception` de pé:
+
+    source <(./tools/imav env)
+    python3 tools/measure_window.py --run-dir "$IMAV_RUN_DIR" --duration 30
+
+O avaliador lê a verdade do `imav2026_arena` e compara com
+`/perception/passages`; o detector nunca recebe ground truth. Escreve
+`perception/report.json` e `perception/window_debug.png` no run. Exige câmera
+parada: `LinkStates` não tem carimbo, então movimento invalida a comparação, e
+o relatório reprova se a câmera derivar mais de 1 cm ou 1°.
+
+Para ver a geometria em 3D:
+
+    rviz2 -d install/imav_autonomy/share/imav_autonomy/rviz/mission1.rviz
+
+A imagem com a caixa do que foi detectado sai em `/perception/debug/image`, e
+ela é **BEST_EFFORT e só publica com assinante compatível**. Um `ros2 topic
+echo` sem o flag pede RELIABLE, não casa, não conta como assinante — e o
+tópico parece morto:
+
+    ros2 topic echo /perception/debug/image --qos-reliability best_effort --no-arr
+    rqt_image_view /perception/debug/image
+
+`/perception/status` traz `debug_subscribers` para distinguir "ninguém está
+ouvindo" de "o detector parou".
+
+Números medidos, resíduo conhecido e custo na odometria em
+[mission1_perception.md](mission1_perception.md).
+
+### Ensaios de voo da janela — quatro estágios
+
+Para isolar a VIO e usar GPS no controle, selecionar `sim_m1_gps_hover`
+(decolagem/pairado) ou `sim_m1_gps_align` (alinhamento). O cuVSLAM permanece
+observador em `/localization/observer/odom`; a referência canônica vem do AP.
+Não executar `set_ekf_origin` nesses perfis: aguardar o fix GPS e a origem
+automática. `VISO_TYPE=0`, a ponte ExternalNav ausente e `BRD_RTC_TYPES=0` ficam
+registrados no `sitl.parm`. Não são perfis de competição ou hardware.
+
+Usar um domínio DDS exclusivo também no terminal do avaliador. O domínio 42
+foi encontrado compartilhado com `zed_ap_bridge` externo durante este ensaio.
+O wrapper agora respeita `ROS_DOMAIN_ID` explícito em vez de sobrescrevê-lo
+com o `local.env`:
+
+    ROS_DOMAIN_ID=74 ./tools/imav sim --profile sim_m1_gps_hover
+
+Em outro terminal:
+
+    export ROS_DOMAIN_ID=74
+    source <(./tools/imav env)
+    python3 tools/fly_window.py --run-dir "$IMAV_RUN_DIR" --altitude 1.37 --settle 12 --observe 20 --land 45
+
+Conferir que o domínio está livre antes de reutilizar esse número. O avaliador
+recusa múltiplos produtores de `/ap/status` ou `/ap/cmd_vel`, e exige zero
+publishers de `/ap/tf` no perfil GPS. `ROS_LOCALHOST_ONLY=1` não funcionou com
+a descoberta do Micro-XRCE-Agent nesta instalação; não presumir isolamento
+por localhost sem verificar a comunicação.
+
+O plano e os limites estão no [ADR 0012](adr/0012-voo-de-janela-em-estagios-medidos.md).
+Cada tentativa exige uma simulação nova: depois da primeira proposta a cadeia
+mantém o fluxo de comandos, inclusive zeros, e não serve para outra decolagem
+na mesma sessão. Nunca iniciar a travessia para testar se o estágio anterior
+"talvez já esteja bom".
+
+| perfil | resultado a medir |
+|---|---|
+| `sim_m1_traverse` (`stop_stage: hover`) | decolagem, altura e excursão lateral no pairado |
+| `sim_m1_align` | alinhamento e permanência a 1,5 m da câmera ao painel |
+| `sim_m1_approach` | aproximação e permanência a 0,6 m; deriva transversal |
+| `sim_m1_cross` | veículo inteiro além do plano; distância medida por odometria |
+
+Depois de subir o perfil, carregar o ambiente e confirmar a origem do EKF:
+
+    source <(./tools/imav env)
+    ros2 run imav_bringup set_ekf_origin --instance 20
+    python3 tools/fly_window.py --run-dir "$IMAV_RUN_DIR" --settle 12 --observe 20 --land 45
+
+Nos estágios seguintes, acrescentar `--previous-report <run-anterior>/flight/report.json`.
+O relatório deve aprovar exatamente a etapa anterior. O script recusa sobrescrever
+uma tentativa e salva `flight/report.json` e `flight/trace.json`.
+
+Por decisão explícita do operador, uma tentativa ponta a ponta pode usar
+`sim_m1_gps_full_attempt` e `--attempt-all`. Isso dispensa somente os relatórios
+anteriores; a máquina de estados ainda exige alinhamento e aproximação antes
+da travessia, e todos os vetos de saúde, percepção, altura e LiDAR continuam:
+
+    ROS_DOMAIN_ID=75 ./tools/imav sim --profile sim_m1_gps_full_attempt
+    export ROS_DOMAIN_ID=75
+    source <(./tools/imav env)
+    python3 tools/fly_window.py --run-dir "$IMAV_RUN_DIR" --attempt-all \
+      --altitude 1.37 --settle 12 --observe 10 --experiment-timeout 240 --land 45
+
+Durante o ensaio o avaliador imprime uma linha por segundo com o estágio
+atual, e imediatamente a cada mudança de estágio:
+
+    [  42.7s] approach/APROXIMANDO janela=sim d=0.94m rumo=-0.3,+0.8deg z=1.61m feito=align
+
+`janela=nao` por muito tempo significa que a percepção perdeu o alvo e o
+comportamento está parado, não avançando devagar — é a diferença que o
+terminal mudo escondia.
+
+A travessia usa `crossing_speed` (0,6 m/s) e não `approach_speed`: a deriva
+acumula com tempo, então cruzar depressa gasta menos do orçamento lateral.
+O `safety_shield` agora freia pelo corredor na direção do comando
+([ADR 0014](adr/0014-frenagem-na-direcao-do-movimento.md)) — com o mínimo em
+360° a travessia era vetada mesmo parada.
+
+O relatório dessa tentativa traz `per_stage` com alinhamento, aproximação e
+travessia medidos separadamente, mais `stages_without_measurement` e
+`stages_outside_budget`. Etapa sem medida reprova: uma tentativa única tem de
+deixar a mesma evidência que a escada deixaria.
+
+`--altitude` é a altura solicitada ao AP, não o Z absoluto do Gazebo. Medir a
+relação antes de alinhar com a janela de centro Z=1,60 m. No primeiro ensaio
+com piso plano, pedir 1,60 m produziu Z médio de 1,83 m. O ensaio seguinte usa
+1,37 m como hipótese de ajuste de altura; isso não é calibração de hardware.
+
+O comportamento nasce desabilitado e não publica nem zero durante a decolagem.
+O script verifica subida real e só então chama `/autonomy/precision/enable`.
+Não permite avanço frontal com erro vertical acima de 8 cm. Ao terminar, pede
+LAND e espera confirmação de pouso/desarme automático; nunca corta motores
+ao expirar um temporizador. `PASS` do pairado comprova voo, não folga suficiente
+para atravessar. Os relatórios posteriores também verificam posição contra a
+geometria da arena. Nenhum deles valida o hardware real.
+
+### Inspecionar e encerrar processos
+
     ./tools/imav status          # processos do run e saúde dos componentes
     ./tools/imav logs            # lista os logs e mostra o fim do console
     ./tools/imav logs --follow   # acompanha
@@ -162,7 +316,7 @@ textura. Se o display mostrar erro de transformação, confirme `odom` como
 
 RViz, `rqt_image_view` e nuvens grandes acrescentam carga. Para validar a taxa
 de 30 Hz ou comparar backends, desabilite os displays que não fazem parte da
-medição e mantenha a GUI do Gazebo aberta para preservar a aceleração gráfica.
+medição e mantenha um `DISPLAY` com aceleração gráfica disponível para o servidor.
 
 ## Armar e voar sem GPS
 

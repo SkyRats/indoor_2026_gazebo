@@ -1,0 +1,3 @@
+extends: sim_m1_traverse
+window_traverse:
+  stop_stage: approach

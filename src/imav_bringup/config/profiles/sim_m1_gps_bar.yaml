@@ -1,0 +1,17 @@
+# Missao 1 em sequencia: atravessa a janela azul e passa por cima da barra
+# vermelha. A janela entrega o veiculo (`handover`) e o `bar_cross` assume
+# quando ve no status que a travessia terminou — condicao observavel, nao
+# tempo. `bar_cross.stop_stage` sobe um degrau por ensaio, como a janela fez.
+extends: sim_m1_gps_full_attempt
+launch:
+  bar_cross: true
+window_traverse:
+  handover: true
+bar_cross:
+  # A escada do ADR 0012 continua valendo: `waiting` e o padrao do base, e
+  # cada degrau so se abre com numero medido. Este perfil existe para voar a
+  # sequencia inteira, entao ele vai ate o fim; para medir um degrau por vez,
+  # sobrescreva com approach, climb, over ou descend.
+  stop_stage: done
+perception:
+  bars_after_gate: true

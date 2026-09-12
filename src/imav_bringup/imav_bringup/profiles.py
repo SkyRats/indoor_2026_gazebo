@@ -179,6 +179,9 @@ def validate(profile, schema):
             if key not in profile[section]:
                 errors.append(f'{section}.{key}: parametro obrigatorio ausente')
     if not errors:
+        if profile['launch']['localization_provider'] == 'sitl_gps':
+            if target != 'sim' or profile['launch']['localization_mode'] != 'local':
+                errors.append('sitl_gps permitido somente em simulacao local, nunca hardware/mapping')
         for section, pairs in [('sensors', [('lidar_min','lidar_max'),('range_min','range_max')]),
                                ('health_supervisor', [('degraded_covariance','max_covariance')])]:
             for low, high in pairs:
@@ -188,6 +191,20 @@ def validate(profile, schema):
             errors.append('safety_shield.radius menor que envelope/2')
         if profile['launch']['use_sim_time'] != (target == 'sim'):
             errors.append('use_sim_time deve corresponder ao target')
+        if profile['perception']['blue_h_min'] >= profile['perception']['blue_h_max']:
+            errors.append('perception.blue_h_min deve ser menor que blue_h_max')
+        if profile['perception']['min_depth'] >= profile['perception']['max_depth']:
+            errors.append('perception.min_depth deve ser menor que max_depth')
+        if not (profile['perception']['min_depth'] < profile['perception']['gate_depth']
+                <= profile['perception']['max_depth']):
+            errors.append('perception.gate_depth deve ficar entre min_depth e max_depth')
+        if profile['perception']['red_h_low_max'] >= profile['perception']['red_h_high_min']:
+            errors.append('perception.red_h_low_max deve ser menor que red_h_high_min')
+        if target == 'sim':
+            if profile['stereo_depth']['disparities'] % 16:
+                errors.append('stereo_depth.disparities deve ser multiplo de 16')
+            if profile['stereo_depth']['block_size'] % 2 != 1:
+                errors.append('stereo_depth.block_size deve ser impar')
     return errors
 
 

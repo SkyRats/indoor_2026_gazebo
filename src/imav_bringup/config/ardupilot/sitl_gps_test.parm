@@ -1,0 +1,11 @@
+# SOMENTE SITL: isola o controle da VIO. Override registrado no run.
+VISO_TYPE         0
+GPS1_TYPE         1
+GPS2_TYPE         0
+EK3_SRC1_POSXY    3
+EK3_SRC1_VELXY    3
+EK3_SRC1_YAW      1
+# GPS nao deve trocar stamps DDS de tempo simulado por epoch UTC.
+# AP_DDS usa RTC quando disponivel; BRD_RTC_TYPES=0 conserva AP_HAL::micros64.
+BRD_RTC_TYPES    0
+# Mantem POSZ=2 e VELZ=0: isola a variavel horizontal, sem mudar o telemetro.

@@ -57,3 +57,30 @@ def test_silent_launch_still_times_out(tmp_path,monkeypatch):
     assert time.monotonic()-start < 5
     import json
     assert json.loads((tmp_path/'run.json').read_text())['leftover_processes'] == []
+
+
+def test_orphan_token_ignores_another_persons_session():
+    """A varredura filtra por IMAV_ROOT, entao a pilha de outra sessao — com
+    outro root — nunca e alcancada. Nao ha busca por nome de processo."""
+    mine = [b'IMAV_ROOT=/repo/meu', b'IMAV_RUN_TOKEN=abc123', b'PATH=/usr/bin']
+    theirs = [b'IMAV_ROOT=/repo/dela', b'IMAV_RUN_TOKEN=xyz789']
+    assert cli.orphan_token(mine, '/repo/meu') == 'abc123'
+    assert cli.orphan_token(theirs, '/repo/meu') is None
+    assert cli.orphan_token([b'IMAV_ROOT=/repo/meu'], '/repo/meu') is None
+    assert cli.orphan_token([b'IMAV_ROOT=/repo/meu', b'IMAV_RUN_TOKEN='], '/repo/meu') is None
+
+
+def test_down_never_searches_processes_by_name():
+    """Invariante 18: encerramento por token e grupo, nunca por nome.
+
+    Comentarios e docstrings citam `pkill` justamente para explicar por que
+    ele nao e usado, entao a checagem olha so o codigo executavel.
+    """
+    import io
+    import tokenize
+    source = (ROOT/'tools/imav_cli.py').read_text()
+    code = ''.join(
+        token.string for token in tokenize.generate_tokens(io.StringIO(source).readline)
+        if token.type not in (tokenize.COMMENT, tokenize.STRING))
+    for forbidden in ('pkill', 'killall', 'pgrep'):
+        assert forbidden not in code, forbidden

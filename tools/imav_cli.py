@@ -280,6 +280,54 @@ def owned_processes(token):
     return result
 
 
+def orphan_token(environ, root):
+    """Token de execucao deste repo carregado por um processo, ou None.
+
+    Filtra por IMAV_ROOT: a sessao de outra pessoa tem outro root, entao esta
+    varredura nunca a alcanca. Nao ha busca por nome de processo.
+    """
+    if ('IMAV_ROOT='+str(root)).encode() not in environ:
+        return None
+    for entry in environ:
+        if entry.startswith(b'IMAV_RUN_TOKEN='):
+            return entry.split(b'=', 1)[1].decode() or None
+    return None
+
+
+def orphan_tokens(known):
+    """Execucoes vivas deste repo que nenhum run.json registra mais.
+
+    Apagar o diretorio de um run com a pilha no ar tornava aquela pilha
+    inalcancavel pelo `down`, que trabalha a partir do run.json de dentro
+    dele. Duas pilhas no mesmo dominio duplicam todo no, o supervisor fica em
+    HOLD e o ensaio seguinte morre esperando saude — sem nada apontar a causa.
+    """
+    found = set()
+    for path in Path('/proc').glob('[0-9]*'):
+        try:
+            if (path/'stat').read_text().split(') ', 1)[1].split()[0] == 'Z':
+                continue
+            token = orphan_token((path/'environ').read_bytes().split(b'\0'), ROOT)
+        except (OSError, ValueError, IndexError):
+            continue
+        if token and token not in known:
+            found.add(token)
+    return sorted(found)
+
+
+def registered_tokens():
+    tokens = set()
+    if not RUNS.is_dir():
+        return tokens
+    for directory in RUNS.iterdir():
+        state_file = directory / 'run.json'
+        try:
+            tokens.add(json.loads(state_file.read_text()).get('token'))
+        except (OSError, ValueError):
+            continue
+    return tokens
+
+
 def signal_owned(token, number, only=None):
     for pid in owned_processes(token):
         if only is not None and pid != only:
@@ -706,9 +754,13 @@ def cmd_benchmark(args):
         raise RuntimeError(f'{run_dir.name} is not active')
     profile = yaml.safe_load((run_dir / 'profile_resolved.yaml').read_text())
     num_cameras = int(profile['cuvslam']['num_cameras'])
+    expected_hz = profile['sensors']['camera_hz']
+    if num_cameras == 3:
+        expected_hz = min(expected_hz, profile['sensors']['down_camera_hz'])
     output = run_dir / 'cuvslam_quality.json'
     command = [sys.executable, str(ROOT / 'tools' / 'measure_cuvslam.py'),
                '--duration', str(args.duration), '--num-cameras', str(num_cameras),
+               '--expected-hz', str(expected_hz),
                '--output', str(output)]
     return subprocess.call(command, cwd=str(ROOT))
 
@@ -793,6 +845,16 @@ def cmd_down(args):
         else:
             say('x', RED, f'{run_dir.name}: sobrou {group_members(pgid)}')
             return 1
+    if args.all:
+        for token in orphan_tokens(registered_tokens()):
+            say('>', YELLOW, f'encerrando execucao orfa (token {token[:8]}...): '
+                             'o diretorio do run sumiu com a pilha no ar')
+            if stop_owned(token):
+                stopped += 1
+                say('v', GREEN, 'orfa encerrada')
+            else:
+                say('x', RED, 'orfa nao encerrou')
+                return 1
     if not stopped:
         say('v', GREEN, 'nada em execucao registrado por este CLI')
     return 0

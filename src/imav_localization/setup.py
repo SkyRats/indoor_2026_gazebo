@@ -34,6 +34,7 @@ setup(
     license='Apache-2.0',
     entry_points={'console_scripts': [
         'odometry_adapter = imav_localization.odometry_adapter:main',
+        'sitl_gps_reference = imav_localization.sitl_gps_reference:main',
         'external_nav_bridge = imav_localization.external_nav_bridge:main',
     ]},
 )

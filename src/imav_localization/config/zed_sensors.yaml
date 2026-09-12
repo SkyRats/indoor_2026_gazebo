@@ -9,6 +9,12 @@
       pub_frame_rate: 60.0
     depth:
       depth_mode: PERFORMANCE
+      # O detector de janelas consome depth registrado + confianca, nunca a
+      # nuvem: 1280x720 sao 3,7 MB por quadro de depth contra 14,7 MB de
+      # PointCloud2, e x/y saem de (u,v) com o CameraInfo (ADR 0008).
+      publish_depth_map: true
+      publish_depth_confidence: true
+      publish_point_cloud: false
     pos_tracking:
       pos_tracking_enabled: false
       publish_tf: false

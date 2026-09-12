@@ -13,6 +13,7 @@ PROVIDERS = {
     'cuvslam': 'cuvslam.launch.py',
     'zed_sdk': 'zed_sdk.launch.py',
     'rtabmap_legacy': 'rtabmap_legacy.launch.py',
+    'sitl_gps': None,
 }
 
 
@@ -46,7 +47,16 @@ def _setup(context, *args, **kwargs):
     actions = []
     if profile['target'] == 'hardware' and provider == 'cuvslam':
         actions.append(_include('zed_sensors.launch.py', {}))
-    actions.append(_include(PROVIDERS[provider], provider_args))
+    if provider == 'sitl_gps':
+        if profile['target'] != 'sim':
+            raise RuntimeError('sitl_gps is simulation-only')
+        actions.append(Node(package='imav_localization', executable='sitl_gps_reference',
+                            name='sitl_gps_reference', output='screen',
+                            parameters=[{'use_sim_time': use_sim_time}, profile['sitl_gps_reference']]))
+        actions.append(_include('cuvslam.launch.py', {
+            'profile_file': profile_file, 'output_odom': '/localization/observer/odom'}))
+    else:
+        actions.append(_include(PROVIDERS[provider], provider_args))
     adapter_remaps = []
     if provider == 'zed_sdk':
         adapter_remaps.append(('/localization/backend/odom', backend_output))
@@ -58,10 +68,11 @@ def _setup(context, *args, **kwargs):
                                              else 'base_link')},
                     profile['odometry_adapter']],
         remappings=adapter_remaps))
-    actions.append(Node(
-        package='imav_localization', executable='external_nav_bridge',
-        name='external_nav_bridge', output='screen',
-        parameters=[{'use_sim_time': use_sim_time}, profile['external_nav_bridge']]))
+    if provider != 'sitl_gps':
+        actions.append(Node(
+            package='imav_localization', executable='external_nav_bridge',
+            name='external_nav_bridge', output='screen',
+            parameters=[{'use_sim_time': use_sim_time}, profile['external_nav_bridge']]))
     actions.append(_include('frames.launch.py', {'use_sim_time': str(use_sim_time).lower()}))
     if profile['launch']['localization_mode'] == 'mapping':
         actions.append(_include('rtabmap_mapping.launch.py', {'profile_file': profile_file}))

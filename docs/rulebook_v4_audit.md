@@ -79,7 +79,25 @@ texto. O que está no simulador veio das Figs. 12–13 e é aproximação de lei
 de figura. A altura escolhida muda a pontuação (0,25 / 0,5 / 0,75 pt), então
 vale confirmar antes de otimizar por ela.
 
-### 4. Missões 2, 3 e 4 não estão modeladas
+### 4. A moldura pintada invade o vão em 15 mm por lado
+
+O vão azul da arena mede 600 × 500 mm — é o painel OSB que define a passagem,
+e nisso o asset confere com o V3. Mas as barras coloridas de 30 mm estão
+**centradas na borda do vão**, então a borda interna visível mede 570 × 470 mm:
+o que uma câmera mede não é o que o drone atravessa.
+
+Isso importa duas vezes. Para a percepção, já custou 19 cm de erro de pose até
+a distinção virar dois parâmetros separados
+([docs/mission1_perception.md](mission1_perception.md)). Para a folga, a conta
+da seção 2 continua valendo, porque o envelope passa pelo vão do painel e não
+pela tinta.
+
+**O V3 não diz se a moldura real fica dentro, em cima ou fora da borda.** A
+escolha do asset é uma leitura de figura. Quando houver a arena real, medir a
+borda interna colorida é medição de campo obrigatória: é dela que sai
+`perception.frame_inner_*`, e errá-la escala toda pose estimada.
+
+### 5. Missões 2, 3 e 4 não estão modeladas
 
 Sala escura (M2), lançamento em ponto quente (M3) e inspeção de turbina (M4)
 não têm cenário. A arena reproduz a Missão 1 e o pouso de precisão.
@@ -90,7 +108,8 @@ Ordem de impacto no que já está construído:
 
 1. **Dimensões da arena** (14 × 7 × 4). Mudou → `imav2026_arena` e o hall.
 2. **Tamanhos das janelas.** É a cota que decide se o drone cabe; qualquer
-   mudança refaz a conta de folga acima.
+   mudança refaz a conta de folga acima — e move `perception.aperture_*` e
+   `perception.frame_inner_*` junto, que são cotas diferentes (seção 4).
 3. **Pitch da plataforma** — resolver os 10° contra os ±15°.
 4. **Massa máxima indoor** (3 kg no V3) e restrições de hardware.
 5. **Fórmula de pontuação e fator de autonomia** — o V3 dá

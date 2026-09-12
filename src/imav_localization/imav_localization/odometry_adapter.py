@@ -70,7 +70,7 @@ class OdometryAdapter(Node):
                     floating_point_range=[FloatingPointRange(
                         from_value=0.0001, to_value=100000.0, step=0.0)]))
             self.settings[key] = float(self.get_parameter(key).value)
-        if self.provider not in ('cuvslam', 'zed_sdk', 'rtabmap_legacy'):
+        if self.provider not in ('cuvslam', 'zed_sdk', 'rtabmap_legacy', 'sitl_gps'):
             raise ValueError('unsupported localization provider: ' + self.provider)
         if not all(math.isfinite(value) and value > 0 for value in self.settings.values()):
             raise ValueError('odometry adapter limits must be finite and positive')

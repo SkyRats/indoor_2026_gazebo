@@ -47,7 +47,7 @@ def test_every_expected_launch_file_exists():
                              'localization.launch.py', 'cuvslam.launch.py',
                              'zed_sdk.launch.py', 'zed_sensors.launch.py',
                              'rtabmap_legacy.launch.py', 'rtabmap_mapping.launch.py',
-                             'autonomy.launch.py', 'frames.launch.py'}
+                             'autonomy.launch.py', 'frames.launch.py', 'perception.launch.py'}
 
 
 def test_top_level_launch_exposes_only_high_level_arguments():
@@ -74,15 +74,56 @@ def test_no_launch_file_hardcodes_an_algorithm_default(name):
     assert literals == [], literals
 
 
+#: A cadeia de comando. Quem esta aqui decide o que vai para o veiculo.
+CHAIN = {'command_arbiter', 'safety_shield', 'vehicle_command_bridge', 'health_supervisor'}
+#: Comportamentos: propoem em /autonomy/proposals/*, nunca comandam. Entrar
+#: nesta lista e ato deliberado, para que um no de cadeia novo nao se esconda
+#: como comportamento e escape das checagens acima.
+BEHAVIOURS = {'window_traverse', 'bar_cross'}
+
+
 def test_the_command_chain_starts_exactly_once():
     started = started_executables(LAUNCHES['autonomy.launch.py'])
     tree = ast.parse(LAUNCHES['autonomy.launch.py'].read_text())
     nodes = next(n for n in ast.walk(tree)
                  if isinstance(n, ast.Assign) and getattr(n.targets[0], 'id', '') == 'NODES')
-    assert [e.value for e in nodes.value.elts] == [
-        'command_arbiter', 'safety_shield', 'vehicle_command_bridge', 'health_supervisor']
-    assert not started - {'command_arbiter', 'safety_shield',
-                          'vehicle_command_bridge', 'health_supervisor'}
+    assert [e.value for e in nodes.value.elts] == sorted(CHAIN, key=[
+        'command_arbiter', 'safety_shield', 'vehicle_command_bridge',
+        'health_supervisor'].index)
+    assert not CHAIN & BEHAVIOURS
+    assert not started - CHAIN - BEHAVIOURS
+
+
+@pytest.mark.parametrize('name', sorted(BEHAVIOURS))
+def test_a_behaviour_proposes_and_never_impersonates_the_chain(name):
+    """Comportamento publica proposta. Se publicasse comando selecionado ou
+    seguro, estaria pulando o arbitro e o escudo sem aparecer como cadeia."""
+    source = next(ROOT.glob(f'src/imav_autonomy/imav_autonomy/**/{name}.py'))
+    text = source.read_text()
+    assert '/autonomy/proposals/' in text
+    for forbidden in ('/ap/cmd_vel', '/autonomy/cmd_selected', '/autonomy/cmd_safe',
+                      '/autonomy/state'):
+        assert f"create_publisher(String, '{forbidden}'" not in text, forbidden
+
+
+def test_only_one_behaviour_can_hold_the_vehicle_at_a_time():
+    """Dois comportamentos publicam a mesma fonte `precision`, e o arbitro
+    escolhe pelo carimbo mais novo — entao publicar juntos alternaria entre os
+    dois a cada tick. O `bar_cross` espera calado ate ver o bastao, e a janela
+    so cala com `handover`; sem esse par, a sequencia nao e determinada."""
+    window = (ROOT/'src/imav_autonomy/imav_autonomy/precision/window_traverse.py').read_text()
+    bar = (ROOT/'src/imav_autonomy/imav_autonomy/precision/bar_cross.py').read_text()
+    assert "'/autonomy/proposals/precision'" in window
+    assert "'/autonomy/proposals/precision'" in bar
+    # A janela precisa saber calar, e o bastao precisa sair do status dela.
+    assert 'handover' in window and "return None, 'ENTREGUE'" in window
+    assert "'/autonomy/precision/status'" in bar and 'completed_stages' in bar
+    # E o perfil que liga os dois tem de ligar os dois lados do bastao.
+    import yaml
+    profile = yaml.safe_load((ROOT/'src/imav_bringup/config/profiles'
+                              /'sim_m1_gps_bar.yaml').read_text())
+    assert profile['launch']['bar_cross'] is True
+    assert profile['window_traverse']['handover'] is True
 
 
 def test_smoke_launch_reuses_sim_launch_instead_of_recomposing():

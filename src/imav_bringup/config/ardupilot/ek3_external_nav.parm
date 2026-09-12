@@ -71,6 +71,10 @@ EK3_ALT_M_NSE     0.5
 # a distancia. /range/down continua sendo o RaySensor independente usado pelo
 # safety shield e pelo smoke test.
 SIM_SONAR_SCALE   10
+# A arena e plana. Nao subtrair o relevo geografico de Canberra do sonar
+# sintetico: SIM_TERRAIN=1 fez Alt=1.59 m com BAlt=3.18 m no ensaio
+# 20260912T045710.927789Z (RFND=1.70 m). O piso real vem do Gazebo.
+SIM_TERRAIN       0
 RNGFND1_TYPE      1
 RNGFND1_ORIENT    25
 RNGFND1_PIN       0

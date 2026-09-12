@@ -15,8 +15,14 @@ def test_every_shipped_profile_validates():
 
 
 def test_inheritance_keeps_the_parent_value_when_the_child_is_silent():
-    base = profiles.load('sim_precision', CONFIG)
-    assert base['safety_shield']['max_speed'] == 0.35
+    """Compara filho com pai, e nao com um literal: o valor pode mudar por
+    decisao de engenharia sem que a heranca tenha deixado de funcionar."""
+    import yaml
+    parent = yaml.safe_load((CONFIG/'profiles'/'base.yaml').read_text())
+    child = yaml.safe_load((CONFIG/'profiles'/'sim_precision.yaml').read_text())
+    assert 'max_speed' not in child.get('safety_shield', {}), 'filho declara; use outra chave'
+    resolved = profiles.load('sim_precision', CONFIG)
+    assert resolved['safety_shield']['max_speed'] == parent['safety_shield']['max_speed']
 
 
 def test_child_overrides_only_what_it_declares():

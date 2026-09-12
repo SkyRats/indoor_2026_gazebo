@@ -12,9 +12,12 @@ Nenhum outro no deste repositorio publica em /ap/cmd_vel (AGENTS.md), e o
 proprio vehicle_command_bridge se recusa a publicar se detectar mais de um
 publisher no topico.
 """
+from pathlib import Path
 import yaml
+from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, OpaqueFunction
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
+from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
@@ -25,9 +28,25 @@ def _setup(context, *args, **kwargs):
     with open(LaunchConfiguration('profile_file').perform(context)) as handle:
         profile = yaml.safe_load(handle)
     use_sim_time = bool(profile['launch']['use_sim_time'])
-    return [Node(package='imav_autonomy', executable=name, name=name, output='screen',
-                 parameters=[{'use_sim_time': use_sim_time}, profile[name]])
+    nodes = [Node(package='imav_autonomy', executable=name, name=name, output='screen',
+                 parameters=[{'use_sim_time': use_sim_time}, profile[name],
+                             {'localization_provider': profile['launch']['localization_provider']}])
             for name in NODES]
+    if profile['launch']['window_traverse']:
+        nodes.append(Node(package='imav_autonomy', executable='window_traverse',
+                          name='window_traverse', output='screen',
+                          parameters=[{'use_sim_time': use_sim_time},
+                                      profile['window_traverse']]))
+    if profile['launch']['bar_cross']:
+        nodes.append(Node(package='imav_autonomy', executable='bar_cross',
+                          name='bar_cross', output='screen',
+                          parameters=[{'use_sim_time': use_sim_time},
+                                      profile['bar_cross']]))
+    if profile['launch']['perception']:
+        nodes.append(IncludeLaunchDescription(PythonLaunchDescriptionSource(str(
+            Path(get_package_share_directory('imav_autonomy')) / 'launch' / 'perception.launch.py')),
+            launch_arguments={'profile_file': LaunchConfiguration('profile_file').perform(context)}.items()))
+    return nodes
 
 
 def generate_launch_description():

@@ -1,0 +1,5 @@
+# Voo estagiado pela janela azul. Cada estagio so e liberado quando o
+# anterior produziu numero medido; ver docs/mission1_perception.md.
+extends: sim_m1_perception
+launch:
+  window_traverse: true

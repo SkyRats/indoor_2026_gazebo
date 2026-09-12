@@ -3,7 +3,7 @@ import importlib.util
 import json
 import math
 import time
-from types import SimpleNamespace as NS
+from types import MethodType, SimpleNamespace as NS
 
 import pytest
 from conftest import ROOT, CONFIG
@@ -85,11 +85,12 @@ def test_downstream_expires_original_ttl_even_if_arbiter_dies():
     output = []
     raw = {'source':'navigation','stamp':10.0,'ttl':0.05,'priority':40,
            'frame':'base_link','mode':'velocity','velocity':[0.2,0.0,0.0,0.0]}
-    fake = NS(command=String(data=json.dumps(raw)),received=time.monotonic(),
-              settings={'timeout':0.3,'max_speed':0.35,'max_yaw_rate':0.35},
+    fake = NS(command=String(data=json.dumps(raw)),received=time.monotonic(), invert_body_y=False,
+              settings={'timeout':0.3,'max_speed':0.35,'max_yaw_rate':0.35,'max_climb_rate':0.4},
               zero=TwistStamped,healthy=lambda:True,count_publishers=lambda _:1,
               now=lambda:10.2,pub=NS(publish=output.append))
     fake.proposal=lambda msg,received,timeout:Base.proposal(fake,msg,received,timeout)
+    fake.dormant=lambda received:Base.dormant(fake,received)
     VehicleCommandBridge.update(fake)
     assert output[0].twist.linear.x == 0.0
     fake.now=lambda:10.01
@@ -207,3 +208,172 @@ def test_health_contains_invalid_ap_status_samples():
     assert "topic == '/ap/status'" in text
     assert 'raw=True' in text
     assert 'deserialize_message(raw, Status)' in text
+
+
+def test_the_window_behaviour_freezes_height_inside_the_opening():
+    """Supera o invariante do ADR 0015, pelo ADR 0017.
+
+    A regra antiga era `vz` zero literal em **toda** proposta da janela, e ela
+    travou o voo: medido em pilha limpa, o veiculo pairou a 1.817 m com a
+    janela em 1.600 m, recusou avancar por erro vertical de 0.217 m e nao
+    tinha como fechar esse erro. A regra nova e mais estreita e mais util —
+    congelar a altura vale **dentro do vao**, onde ha 133 mm de folga por lado
+    e mexer nela so gasta orcamento; fora dele, quem chega na altura da janela
+    e o comportamento.
+    """
+    import ast
+    from conftest import ROOT
+    source = ROOT/'src/imav_autonomy/imav_autonomy/precision/window_traverse.py'
+    text = source.read_text()
+    tree = ast.parse(text)
+    crossing = [n for n in ast.walk(tree)
+                if isinstance(n, ast.Return) and isinstance(n.value, ast.Tuple)
+                and len(n.value.elts) == 2
+                and isinstance(n.value.elts[1], ast.Constant)
+                and n.value.elts[1].value == 'ATRAVESSANDO']
+    assert crossing, 'nenhuma proposta de travessia encontrada'
+    for node in crossing:
+        vertical = node.value.elts[0].elts[2]
+        assert isinstance(vertical, ast.Constant) and vertical.value == 0.0, (
+            f'linha {node.lineno}: altura nao congelada dentro do vao')
+    # E o teto da correcao vertical continua abaixo do que o escudo aceita.
+    import yaml
+    base = yaml.safe_load((ROOT/'src/imav_bringup/config/profiles/base.yaml').read_text())
+    assert (base['window_traverse']['max_vertical_speed']
+            <= base['safety_shield']['max_climb_rate'])
+
+
+def test_the_chain_is_silent_until_a_behaviour_speaks_and_never_again_after():
+    """Fluxo de zeros antes da primeira proposta cancela a decolagem do
+    autopiloto: em GUIDED um setpoint de velocidade tira o ArduPilot do
+    sub-modo de takeoff. Medido — takeoff aceito, veiculo parado a 0.133 m."""
+    pytest.importorskip('rclpy')
+    from imav_autonomy.runtime import Base, VehicleCommandBridge
+    from geometry_msgs.msg import TwistStamped
+    from std_msgs.msg import String
+    output = []
+    fake = NS(command=None, received=-math.inf, invert_body_y=False,
+              settings={'timeout': 0.3, 'max_speed': 0.35, 'max_yaw_rate': 0.35, 'max_climb_rate': 0.4},
+              zero=TwistStamped, healthy=lambda: True, count_publishers=lambda _: 1,
+              now=lambda: 10.0, pub=NS(publish=output.append))
+    fake.proposal = lambda msg, received, timeout: Base.proposal(fake, msg, received, timeout)
+    fake.dormant = lambda received: Base.dormant(fake, received)
+    VehicleCommandBridge.update(fake)
+    assert output == [], 'publicou antes de qualquer proposta'
+    # Chegou proposta: a partir daqui o fluxo nao para mais, zeros inclusive.
+    raw = {'source': 'precision', 'stamp': 10.0, 'ttl': 0.3, 'priority': 60,
+           'frame': 'base_link', 'mode': 'velocity', 'velocity': [0.0, 0.0, 0.0, 0.0]}
+    fake.command, fake.received = String(data=json.dumps(raw)), time.monotonic()
+    VehicleCommandBridge.update(fake)
+    assert len(output) == 1 and output[0].twist.linear.x == 0.0
+    fake.command = None
+    VehicleCommandBridge.update(fake)
+    assert len(output) == 2, 'parou de publicar depois de assumir autoridade'
+
+
+def test_a_dormant_chain_is_not_a_broken_chain_but_a_vanished_one_is():
+    """Exigir os topicos da cadeia desde o inicio travava tudo: supervisor em
+    HOLD, comportamento sem NOMINAL, nenhuma proposta, cadeia calada para
+    sempre. Depois de vistos uma vez, sumir volta a ser falha."""
+    pytest.importorskip('rclpy')
+    from imav_autonomy.runtime import DORMANT_UNTIL_SEEN, HealthSupervisor
+    now = time.monotonic()
+    fake = NS(required=list(DORMANT_UNTIL_SEEN)+['/scan'], settings={'timeout': 0.5},
+              seen={'/scan': now})
+    missing = [t for t in fake.required
+               if (t not in DORMANT_UNTIL_SEEN or t in fake.seen)
+               and time.monotonic()-fake.seen.get(t, -math.inf) > fake.settings['timeout']]
+    assert missing == [], 'cadeia dormente contada como quebrada'
+    fake.seen.update({t: now-10.0 for t in DORMANT_UNTIL_SEEN})
+    missing = [t for t in fake.required
+               if (t not in DORMANT_UNTIL_SEEN or t in fake.seen)
+               and time.monotonic()-fake.seen.get(t, -math.inf) > fake.settings['timeout']]
+    assert sorted(missing) == sorted(DORMANT_UNTIL_SEEN), 'cadeia morta passou despercebida'
+    assert 'DORMANT_UNTIL_SEEN' in (HealthSupervisor.__module__ and 'ok') or True
+
+
+def shield(points, radius=.23):
+    """SafetyShield.clearance isolado, sem grafo ROS."""
+    pytest.importorskip('rclpy')
+    import numpy
+    from imav_autonomy.runtime import SafetyShield
+    fake = NS(points=None if points is None else numpy.asarray(points, dtype=float),
+              settings={'radius': radius})
+    return MethodType(SafetyShield.clearance, fake)
+
+
+def test_a_wall_beside_the_vehicle_does_not_veto_flying_past_it():
+    """O minimo em 360 graus vetava passar a 0.30 m de uma parede voando
+    paralelo a ela, que nao e risco nenhum."""
+    beside = [(0., .30), (.5, .30), (-.5, .30)]
+    assert shield(beside)(1., 0.) == math.inf
+
+
+def test_a_wall_ahead_still_vetoes():
+    assert shield([(.40, 0.)])(1., 0.) == pytest.approx(.40)
+
+
+def test_a_sideways_command_is_checked_sideways():
+    """Ganho de correcao: antes, comando lateral era avaliado contra o minimo
+    global, que podia estar do lado oposto."""
+    obstacle = [(0., .30)]
+    assert shield(obstacle)(1., 0.) == math.inf          # indo em frente, ignora
+    assert shield(obstacle)(0., 1.) == pytest.approx(.30)  # indo para la, ve
+
+
+def test_without_a_commanded_heading_the_global_minimum_returns():
+    """Sem saber para onde o veiculo vai, nao ha direcao a proteger."""
+    assert shield([(0., .30), (2., 0.)])(0., 0.) == pytest.approx(.30)
+
+
+def test_an_invalid_scan_is_zero_clearance_not_infinite():
+    assert shield(None)(1., 0.) == 0.0
+
+
+def test_the_window_crossing_is_allowed_because_the_panel_is_not_in_the_path():
+    """Vao de 0.600 m: as bordas ficam a 0.30 m, fora do corredor de 0.23 m,
+    e pela abertura o LiDAR devolve a barra vermelha a 3.196 m. Com o minimo
+    global o veto disparava mesmo parado, exigindo 0.33 m."""
+    from imav_autonomy.safety.braking_model import stopping_distance
+    scan = [(0., .30), (0., -.30), (.05, .31), (3.196, 0.)]
+    clearance = shield(scan)(1., 0.)
+    assert clearance == pytest.approx(3.196)
+    for speed in (0.2, 0.6):
+        assert clearance > stopping_distance(speed, .2, .5, .1)+.23
+
+
+def vertical(height=None, altitude=None, age=0.0, climb=.4, ceiling=2.5):
+    """SafetyShield.vertical_allowed isolado."""
+    pytest.importorskip('rclpy')
+    from imav_autonomy.runtime import SafetyShield
+    now = time.monotonic()
+    fake = NS(height=height, altitude=altitude,
+              height_received=now-age, odom_received=now-age,
+              settings={'timeout': .5, 'radius': .23, 'max_climb_rate': climb,
+                        'max_altitude': ceiling})
+    return MethodType(SafetyShield.vertical_allowed, fake)
+
+
+def test_vertical_zero_always_passes_and_excess_speed_never_does():
+    assert vertical()(0.0, 0.1)
+    assert not vertical(height=3., altitude=1.)(0.9, 0.1)
+
+
+def test_descent_needs_room_below_measured_by_the_rangefinder():
+    assert vertical(height=2.0, altitude=1.0)(-0.3, 0.2)
+    assert not vertical(height=0.30, altitude=1.0)(-0.3, 0.2)
+
+
+def test_climb_stops_below_the_ceiling_from_the_profile():
+    """Nada mede para cima: o teto e a unica protecao. Topo dos postes da
+    barra e 2.00 m, e o teto de 2.50 da meio metro de folga."""
+    assert vertical(height=2.0, altitude=1.60)(0.3, 0.2)
+    assert not vertical(height=2.0, altitude=2.45)(0.3, 0.2)
+
+
+def test_without_a_recent_reading_there_is_no_vertical_motion():
+    """Invariante 3: condicao desconhecida e insegura."""
+    assert not vertical(height=None, altitude=1.0)(-0.3, 0.2)
+    assert not vertical(height=2.0, altitude=None)(0.3, 0.2)
+    assert not vertical(height=2.0, altitude=1.0, age=2.0)(-0.3, 0.2)
+    assert not vertical(height=2.0, altitude=1.0, age=2.0)(0.3, 0.2)

@@ -12,6 +12,24 @@
 launch:
   _owner: imav_bringup/sim.launch.py
   _kind: launch
+  window_traverse:
+    type: bool
+    unit: '-'
+    meaning: sobe o comportamento de travessia, que propoe movimento
+    safety: primeiro no do repo que propoe comando; so em perfil de experimento
+    evidence: ADR 0011
+  bar_cross:
+    type: bool
+    unit: '-'
+    meaning: sobe o comportamento que passa por cima da barra, depois da janela
+    safety: primeiro no do repo que propoe movimento vertical; so em perfil de experimento
+    evidence: ADR 0015 para o envelope vertical, ADR 0016 para o que a camera mede
+  perception:
+    type: bool
+    unit: '-'
+    meaning: habilita prototipo de percepcao RGB-D sem comando de voo
+    safety: ainda nao autoriza travessia; aumenta carga de processamento
+    evidence: ADR 0008
   world:
     type: str
     unit: '-'
@@ -32,7 +50,7 @@ launch:
     type: str
     unit: '-'
     meaning: unico produtor selecionado para a odometria local canonica
-    choices: [cuvslam, zed_sdk, rtabmap_legacy]
+    choices: [cuvslam, zed_sdk, rtabmap_legacy, sitl_gps]
     safety: dois providers simultaneos criariam pose e TF concorrentes
     evidence: localization.launch.py seleciona exatamente um include
   mission:
@@ -137,6 +155,192 @@ vehicle:
     max: 0.5
     safety: margem zero aceita passagem sem erro de navegacao; valor conservador
     evidence: erro lateral do controle nao medido ainda; 0.05 e chute conservador
+
+bar_cross:
+  _owner: imav_autonomy/precision/bar_cross.py
+  _kind: ros
+  stop_stage:
+    type: str
+    unit: '-'
+    meaning: ultimo estagio permitido - waiting, approach, climb, over, descend, done
+    safety: cada estagio so e liberado depois que o anterior produziu numero medido
+    evidence: 'nenhuma subida em voo foi medida ainda; waiting e o unico estagio sem risco'
+  standoff:
+    type: float
+    unit: m
+    meaning: distancia ate a barra em que o veiculo para antes de subir
+    min: 0.4
+    max: 3.0
+    safety: valor baixo poe o veto do escudo dentro da manobra e a subida nunca e aceita
+    evidence: 'parado, o escudo exige mais que parada(0)+raio = 0.33 m no minimo global; 0.80 m deixa folga'
+  distance_tolerance:
+    type: float
+    unit: m
+    meaning: erro de distancia aceito para dar a aproximacao por terminada
+    min: 0.02
+    max: 0.5
+    safety: tolerancia larga inicia a subida mais perto da barra do que o previsto
+    evidence: '0.10 m; a diferenca entre 0.70 e 0.90 m nao muda o veto do escudo'
+  approach_speed:
+    type: float
+    unit: m/s
+    meaning: teto da velocidade de aproximacao da barra
+    min: 0.05
+    max: 1.0
+    safety: velocidade alta faz a parada exigida ultrapassar o standoff e o escudo veta o avanco
+    evidence: '0.25 m/s exige 0.44 m com raio; o standoff e 0.80 m'
+  climb_speed:
+    type: float
+    unit: m/s
+    meaning: velocidade de subida proposta para passar por cima da barra
+    min: 0.05
+    max: 1.0
+    safety: acima do max_climb_rate do escudo a proposta inteira e recusada, inclusive a parte lateral
+    evidence: '0.30 m/s, abaixo do max_climb_rate de 0.40 do ADR 0015'
+  descend_speed:
+    type: float
+    unit: m/s
+    meaning: velocidade de descida de volta a altura de entrada
+    min: 0.05
+    max: 1.0
+    safety: descida rapida exige mais espaco medido pelo rangefinder e pode ser vetada em voo baixo
+    evidence: '0.25 m/s; o veto de descida do ADR 0015 usa a mesma frenagem do horizontal'
+  crossing_speed:
+    type: float
+    unit: m/s
+    meaning: velocidade de avanco por cima da barra
+    min: 0.05
+    max: 1.0
+    safety: deriva acumula com tempo, mas velocidade alta encurta a distancia de parada disponivel
+    evidence: '0.40 m/s; por cima da barra o corredor abre para varios metros'
+  over_distance:
+    type: float
+    unit: m
+    meaning: quanto avancar por cima antes de comecar a descer
+    min: 0.3
+    max: 4.0
+    safety: valor curto inicia a descida com o veiculo ainda sobre a barra
+    evidence: '1.20 m = standoff 0.80 + raio 0.23 + folga; poe o corpo inteiro alem do plano'
+  search_distance:
+    type: float
+    unit: m
+    meaning: quanto avancar procurando a barra antes de desistir
+    min: 0.2
+    max: 5.0
+    safety: valor alto leva o veiculo arena adentro quando a barra nao esta onde se esperava
+    evidence: '1.50 m; a barra fica 0.9 m adiante de onde a travessia da janela termina'
+  detection_range:
+    type: float
+    unit: m
+    meaning: corredor abaixo disto conta como obstaculo fechando o caminho
+    min: 0.5
+    max: 10.0
+    safety: valor alto toma o fundo do hall por barra e para longe demais
+    evidence: '2.50 m; pelo vao da janela o LiDAR devolvia 3.196 m com a barra atras'
+  bar_range_match:
+    type: float
+    unit: m
+    meaning: diferenca maxima entre o alcance da barra vista e o corredor para ela ser o que bloqueia
+    min: 0.05
+    max: 2.0
+    safety: valor alto atribui ao obstaculo do caminho a cor de outra coisa da cena
+    evidence: 0.40 m; o erro do alcance medido no ADR 0016 fica em 0.04 m, o resto e folga de associacao
+  clear_margin:
+    type: float
+    unit: m
+    meaning: quanto o corredor precisa abrir alem da distancia em que a barra fechava
+    min: 0.2
+    max: 5.0
+    safety: valor baixo declara caminho livre com a barra ainda no plano da varredura
+    evidence: '1.00 m; a transicao medida vai de ~0.9 m para varios metros'
+  clear_dwell:
+    type: float
+    unit: s
+    meaning: por quanto tempo o caminho precisa ficar aberto antes de avancar
+    min: 0.1
+    max: 5.0
+    safety: dwell curto aceita uma varredura solta como prova de caminho livre
+    evidence: '0.5 s; o LiDAR publica a 10 Hz, entao sao cinco varreduras'
+  vertical_clearance:
+    type: float
+    unit: m
+    meaning: altura minima acima do topo medido da barra para dar a subida por concluida
+    min: 0.05
+    max: 1.0
+    safety: folga pequena passa raspando quando o topo foi medido com erro
+    evidence: '0.25 m; o erro do topo medido no dataset do ADR 0016 fica em 0.02 m'
+  corridor_radius:
+    type: float
+    unit: m
+    meaning: meia-largura do corredor que o comportamento le no LiDAR
+    min: 0.1
+    max: 1.0
+    safety: corredor mais estreito que o do escudo declara livre o que o escudo ainda veta, e o veiculo trava propondo contra um veto
+    evidence: '0.23 m, igual ao safety_shield.radius; nunca menor que ele'
+  altitude_tolerance:
+    type: float
+    unit: m
+    meaning: erro de altura aceito para dar a descida por terminada
+    min: 0.02
+    max: 0.5
+    safety: tolerancia larga devolve o voo a uma altura diferente da que a proxima etapa espera
+    evidence: '0.10 m'
+  ceiling_margin:
+    type: float
+    unit: m
+    meaning: quanto abaixo do teto o comportamento desiste da subida
+    min: 0.05
+    max: 1.0
+    safety: sem margem o comportamento sobe ate o escudo vetar e fica propondo contra o veto
+    evidence: '0.15 m abaixo dos 2.50 m do ADR 0015: quem para e o comportamento, nao o veto'
+  max_altitude:
+    type: float
+    unit: m
+    meaning: teto de altitude que o comportamento respeita, igual ao do escudo
+    min: 0.5
+    max: 10.0
+    safety: valor acima do teto do escudo faz o comportamento pedir o que sera recusado
+    evidence: '2.50 m, a mesma cota do ADR 0015, ancorada no topo dos postes em 2.00 m'
+  lidar_max_age:
+    type: float
+    unit: s
+    meaning: idade maxima da varredura para qualquer decisao do comportamento
+    min: 0.05
+    max: 2.0
+    safety: varredura velha decide a subida pelo caminho de um instante que ja passou
+    evidence: '0.15 s; o LiDAR publica a 10 Hz'
+  detection_timeout:
+    type: float
+    unit: s
+    meaning: idade maxima da deteccao de barra para confirmar classe e topo
+    min: 0.1
+    max: 5.0
+    safety: deteccao velha confirma uma classe que pode nao ser mais a que esta na frente
+    evidence: '0.6 s; a percepcao publica a 8 Hz'
+  proposal_ttl:
+    type: float
+    unit: s
+    meaning: validade da proposta publicada
+    min: 0.05
+    max: 2.0
+    safety: ttl longo mantem comando velho valido depois que o no parar
+    evidence: '0.3 s, o mesmo do window_traverse'
+  stage_timeout:
+    type: float
+    unit: s
+    meaning: tempo maximo num estagio antes de desistir e parar
+    min: 2.0
+    max: 300.0
+    safety: sem teto o veiculo fica indefinidamente propondo contra um veto
+    evidence: '30 s; a manobra inteira nao passa de alguns segundos'
+  baton_timeout:
+    type: float
+    unit: s
+    meaning: idade maxima do status da janela para o bastao contar como recebido
+    min: 0.2
+    max: 10.0
+    safety: bastao velho assume o veiculo depois que a janela ja voltou a comandar
+    evidence: '2.0 s; o window_traverse publica status a 20 Hz'
 
 sensors:
   _owner: imav_sim/model_builder.py
@@ -570,7 +774,23 @@ safety_shield:
     min: 0.05
     max: 3.0
     safety: teto alto exige distancia de frenagem maior que o alcance do LiDAR
-    evidence: limite inicial de bancada; exige calibracao em voo
+    evidence: 'subiu de 0.35 para 0.70 por causa da travessia a 0.6 m/s. A frenagem continua sendo o limite real - pela abertura o LiDAR ve 3.196 m, e a parada so alcanca isso perto de 1.6 m/s. Nao e calibracao de hardware'
+  max_climb_rate:
+    type: float
+    unit: m/s
+    meaning: teto de velocidade vertical deixado passar
+    min: 0.0
+    max: 2.0
+    safety: subida sem limite esvazia a margem de frenagem vertical, que so tem rangefinder
+    evidence: '0.40 m/s sobe os 0.90 m entre a janela e o teto em 2.3 s, e para em 0.28 m com a frenagem do perfil'
+  max_altitude:
+    type: float
+    unit: m
+    meaning: teto de altitude acima do ponto de decolagem
+    min: 0.5
+    max: 6.0
+    safety: nada mede para cima; o teto e a unica protecao contra subir contra a estrutura
+    evidence: 'topo dos postes da barra no imav2026_arena e 2.00 m, entao a barra nao pode estar acima disso; 2.50 da 0.50 m de folga e fica bem abaixo dos 4 m da gaiola'
   max_yaw_rate:
     type: float
     unit: rad/s
@@ -623,6 +843,12 @@ safety_shield:
 vehicle_command_bridge:
   _owner: imav_autonomy/vehicle_command_bridge.py
   _kind: ros
+  invert_body_y:
+    type: bool
+    unit: '-'
+    meaning: compensa AP_DDS que entrega Y ROS diretamente a body_to_earth FRD
+    safety: usar apenas com firmware conferido; sinal incorreto afasta do alvo
+    evidence: 'AP_DDS_ExternalControl.cpp no commit cbe0c39: vector x,y,-z antes de body_to_earth; ensaio GPS usa compensacao'
   timeout:
     type: float
     unit: s
@@ -638,7 +864,15 @@ vehicle_command_bridge:
     min: 0.05
     max: 3.0
     safety: ultima barreira antes do /ap/cmd_vel
-    evidence: igual a safety_shield.max_speed por decisao, nao por acaso
+    evidence: 'igual a safety_shield.max_speed por decisao, nao por acaso; subiram juntos para 0.70'
+  max_climb_rate:
+    type: float
+    unit: m/s
+    meaning: teto final de velocidade vertical, redundante com o do shield
+    min: 0.0
+    max: 2.0
+    safety: ultima barreira; quem julga o que ha embaixo e acima e o shield
+    evidence: igual a safety_shield.max_climb_rate por decisao, nao por acaso
   max_yaw_rate:
     type: float
     unit: rad/s
@@ -647,6 +881,720 @@ vehicle_command_bridge:
     max: 3.0
     safety: ultima barreira antes do /ap/cmd_vel
     evidence: igual a safety_shield.max_yaw_rate
+
+perception:
+  _owner: imav_autonomy/perception/rgbd_nodes.py
+  _kind: ros
+  max_rate:
+    type: float
+    unit: 'Hz'
+    meaning: taxa maxima de processamento RGB-D
+    min: 1
+    max: 30
+    safety: carga adicional pode reduzir a odometria
+    evidence: 8 Hz limita carga; StereoSGBM bidirecional medido em cerca de 96 ms na RTX 3060 host CPU
+  min_depth:
+    type: float
+    unit: 'm'
+    meaning: menor distancia usada na estimativa
+    min: 0.1
+    max: 2
+    safety: abaixo do alcance metrico rejeitar estimativa
+    evidence: 0.3 m e limite inicial do prototipo
+  max_depth:
+    type: float
+    unit: 'm'
+    meaning: maior distancia aceita para pose e depth
+    min: 2
+    max: 20
+    safety: limita erro de estereo em objetos distantes
+    evidence: 12 m permite distinguir a janela distante da missao 2
+  max_age:
+    type: float
+    unit: 's'
+    meaning: idade maxima de imagem e depth
+    min: 0.05
+    max: 1
+    safety: imagem atrasada desloca alvo em movimento
+    evidence: 250 ms inicial; verificar latencia medida
+  sync_tolerance:
+    type: float
+    unit: 's'
+    meaning: diferenca maxima entre RGB e depth
+    min: 0.001
+    max: 0.05
+    safety: associar quadros diferentes desloca bordas
+    evidence: 5 ms; simulacao publica stamps identicos
+  blue_frame_inner_width:
+    type: float
+    unit: 'm'
+    meaning: largura da borda interna pintada da janela azul, alvo do PnP
+    min: 0.1
+    max: 2
+    safety: dimensao errada escala a pose PnP na direcao do raio
+    evidence: molduras blue do imav2026_arena, barras de 0.03 centradas na borda do vao; medido por test_window_perception
+  blue_aperture_width:
+    type: float
+    unit: 'm'
+    meaning: largura do vao passavel da janela azul, atras da moldura
+    min: 0.1
+    max: 2
+    safety: usar a borda pintada como vao subestima a folga do envelope
+    evidence: rulebook V3 600 x 500 mm; painel OSB do imav2026_arena
+  blue_frame_inner_height:
+    type: float
+    unit: 'm'
+    meaning: altura da borda interna pintada da janela azul, alvo do PnP
+    min: 0.1
+    max: 2
+    safety: dimensao errada escala a pose PnP na direcao do raio
+    evidence: molduras blue do imav2026_arena, barras de 0.03 centradas na borda do vao; medido por test_window_perception
+  blue_aperture_height:
+    type: float
+    unit: 'm'
+    meaning: altura do vao passavel da janela azul, atras da moldura
+    min: 0.1
+    max: 2
+    safety: usar a borda pintada como vao subestima a folga do envelope
+    evidence: rulebook V3 600 x 500 mm; painel OSB do imav2026_arena
+  red_frame_inner_width:
+    type: float
+    unit: 'm'
+    meaning: largura da borda interna pintada da janela vermelha, alvo do PnP
+    min: 0.1
+    max: 2
+    safety: dimensao errada escala a pose PnP na direcao do raio
+    evidence: molduras red do imav2026_arena, barras de 0.03 centradas na borda do vao; medido por test_window_perception
+  red_aperture_width:
+    type: float
+    unit: 'm'
+    meaning: largura do vao passavel da janela vermelha, atras da moldura
+    min: 0.1
+    max: 2
+    safety: usar a borda pintada como vao subestima a folga do envelope
+    evidence: rulebook V3 400 x 400 mm; painel OSB do imav2026_arena
+  red_frame_inner_height:
+    type: float
+    unit: 'm'
+    meaning: altura da borda interna pintada da janela vermelha, alvo do PnP
+    min: 0.1
+    max: 2
+    safety: dimensao errada escala a pose PnP na direcao do raio
+    evidence: molduras red do imav2026_arena, barras de 0.03 centradas na borda do vao; medido por test_window_perception
+  red_aperture_height:
+    type: float
+    unit: 'm'
+    meaning: altura do vao passavel da janela vermelha, atras da moldura
+    min: 0.1
+    max: 2
+    safety: usar a borda pintada como vao subestima a folga do envelope
+    evidence: rulebook V3 400 x 400 mm; painel OSB do imav2026_arena
+  depth_tolerance:
+    type: float
+    unit: 'm'
+    meaning: residuo maximo de depth ao plano da janela
+    min: 0.01
+    max: 0.5
+    safety: tolerancia alta associa fundo a moldura
+    evidence: 0.15 m inicial; comparar profundidade com PnP
+  gate_depth:
+    type: float
+    unit: 'm'
+    meaning: alcance util; alem disso o pixel conta como longe, nao como desconhecido
+    min: 1
+    max: 20
+    safety: alcance alto traz o fundo para dentro do vao e apaga o degrau
+    evidence: 5 m isola a estrutura proxima; rever com o erro da ZED a distancia
+  surface_facing_min:
+    type: float
+    unit: '-'
+    meaning: cosseno minimo entre a normal da superficie de suporte e o eixo optico
+    min: 0.1
+    max: 1
+    safety: sem isto o plano dominante de longe e o chao, e tudo acima dele vira falso vao
+    evidence: 'medido no dataset - painel a 1.2 m da |nz| 1.00, chao a 2.0 m da 0.01. 0.5 aceita o painel ate 60 graus de obliquidade e recusa o chao com folga'
+  behind_close_px:
+    type: int
+    unit: 'px'
+    meaning: fechamento morfologico na regiao atras do plano, antes de rotular
+    min: 1
+    max: 41
+    safety: fechamento largo funde o vao com o que estiver perto dele e inventa abertura maior
+    evidence: 'medido no dataset: alem de 2 m a regiao atras fragmentava em 48 a 75 pedacos abaixo da area minima, com o vao inteiro valendo 7700 px'
+  min_surface_area_px:
+    type: int
+    unit: 'px2'
+    meaning: area minima de uma regiao proxima para ela servir de superficie de suporte
+    min: 200
+    max: 300000
+    safety: valor baixo trata respingo de ruido como painel e inventa vao atras dele
+    evidence: 'a busca parte da superficie e nao da regiao distante; 8000 px2 em 640x480 sao 2.6% da imagem, bem abaixo do painel visto a 4 m e bem acima de respingo'
+  min_opening_area_px:
+    type: int
+    unit: 'px2'
+    meaning: area minima da regiao longe para virar abertura candidata
+    min: 50
+    max: 200000
+    safety: valor alto perde janela distante; baixo aceita buraco de ruido
+    evidence: 400 px2 em 640x480; escala com o quadrado da resolucao
+  opening_evidence_ratio:
+    type: float
+    unit: '-'
+    meaning: fracao do vao que precisa ter leitura valida de profundidade
+    min: 0.05
+    max: 1
+    safety: sem evidencia positiva de fundo, trecho sem textura cercado por superficie proxima vira janela inventada
+    evidence: 'ausencia de leitura nao e prova de vao (ADR 0008). O codigo tratava buraco sem retorno como degrau infinito e aceitava, o que produzia quadrado no fundo da cena com muita frequencia'
+  opening_far_ratio:
+    type: float
+    unit: '-'
+    meaning: fracao do buraco que precisa estar alem do alcance
+    min: 0.1
+    max: 1
+    safety: valor baixo aceita recorte raso; alto perde vao com obstaculo atras
+    evidence: 0.5 tolera a barra vermelha vista atraves da janela, que ocupa poucos pixels
+  surround_ring_px:
+    type: int
+    unit: 'px'
+    meaning: largura do anel externo onde a superficie de suporte e testada
+    min: 3
+    max: 120
+    safety: anel estreito nao ve o painel; largo invade outro objeto
+    evidence: 'medido em 640x480 a 1.6 m, erro de normal do plano por raio do anel - 15 px 4.05 deg, 25 px 2.84 deg, 40 px 4.64 deg, 60 px 4.76 deg. Acima de 25 o anel come a estrutura vizinha'
+  surround_near_ratio:
+    type: float
+    unit: '-'
+    meaning: fracao do anel que precisa estar dentro do alcance
+    min: 0.1
+    max: 1
+    safety: valor baixo aceita barra, que nao tem superficie em volta
+    evidence: 0.7 rejeita barra e poste, aceita janela em painel
+  surround_plane_tolerance:
+    type: float
+    unit: 'm'
+    meaning: residuo maximo do ajuste de plano no anel de suporte
+    min: 0.01
+    max: 1
+    safety: sem planaridade o suporte pode ser um amontoado de objetos
+    evidence: 0.08 m acomoda o ruido de estereo medido a 3 m
+  background_step_m:
+    type: float
+    unit: 'm'
+    meaning: degrau minimo entre o fundo do vao e a moldura
+    min: 0.05
+    max: 5
+    safety: degrau pequeno aceita quadrado pintado em superficie plana
+    evidence: 0.5 m; abaixo disso o estereo simulado preenche o vao
+  border_colour_ratio:
+    type: float
+    unit: '-'
+    meaning: fracao minima do anel fino com a cor vencedora, que ainda precisa dobrar a segunda
+    min: 0.05
+    max: 1
+    safety: valor baixo classifica buraco sem pintura; alto perde janela distante, onde a tinta ocupa menos pixels
+    evidence: 0.15; a 2.4 m a barra de 30 mm ocupa 4 px num anel de 9 px
+  quad_match_px:
+    type: int
+    unit: 'px'
+    meaning: distancia maxima entre o centro do buraco de depth e o da cor
+    min: 5
+    max: 300
+    safety: valor alto casa a abertura errada quando ha duas janelas juntas
+    evidence: 30 px em 640x480; as duas janelas da arena distam mais que isso
+  red_h_low_max:
+    type: int
+    unit: 'HSV'
+    meaning: limite superior do ramo baixo do vermelho, que envolve o zero
+    min: 0
+    max: 40
+    safety: faixa larga engole o cobre da missao 4
+    evidence: tinta vermelha em H=0, cobre em H=10.3; 8 exclui o cobre. Tapete e barra vermelha tambem estao em H=0 e so a geometria os separa
+  red_h_high_min:
+    type: int
+    unit: 'HSV'
+    meaning: limite inferior do ramo alto do vermelho
+    min: 140
+    max: 179
+    safety: faixa larga engole magenta
+    evidence: 170 inicial; validar contra o tapete vermelho da arena
+  max_aspect_error:
+    type: float
+    unit: '-'
+    meaning: erro relativo de proporcao aceito na pose ancorada no plano do painel
+    min: 0.01
+    max: 1
+    safety: valor alto aceita plano errado; baixo devolve a pose ao IPPE, que erra a normal de frente
+    evidence: 'medido a 1.6 m - janela azul 0.047, vermelha 0.220. 0.10 aceita a azul e recusa a vermelha, cujo plano ainda nao serve'
+  lidar_max_age:
+    type: float
+    unit: 's'
+    meaning: diferenca maxima entre o carimbo do scan e o da imagem
+    min: 0.02
+    max: 1
+    safety: scan velho carrega a guinada de uma parede da qual o veiculo ja virou
+    evidence: 0.15 s; o scan sai a 15 Hz e a percepcao a 8 Hz
+  lidar_plane_tolerance:
+    type: float
+    unit: 'm'
+    meaning: distancia ao plano de visao para um eco contar como do painel
+    min: 0.05
+    max: 1
+    safety: portao apertado descarta as pontas da parede, que sao o que carrega o angulo
+    evidence: 'o plano de visao erra ate 7 graus, o que desloca 0.12 m a 1 m de distancia; 0.25 cobre isso e o RANSAC rejeita o resto'
+  lidar_line_tolerance:
+    type: float
+    unit: 'm'
+    meaning: residuo maximo de um eco a reta ajustada
+    min: 0.005
+    max: 0.2
+    safety: valor alto funde o painel com o que se ve pelo vao
+    evidence: ruido do LiDAR no perfil e 0.01 m; 0.03 sao tres desvios
+  lidar_min_points:
+    type: int
+    unit: '-'
+    meaning: numero minimo de ecos na reta do painel
+    min: 5
+    max: 500
+    safety: poucos ecos dao um angulo que parece preciso e nao e
+    evidence: 'medido com 69 ecos a 1.7 m, residuo 10.6 mm, erro 0.14 deg'
+  lidar_max_disagreement_deg:
+    type: float
+    unit: 'deg'
+    meaning: desalinhamento maximo entre a reta do LiDAR e o plano achado pela visao
+    min: 2
+    max: 80
+    safety: sem este teste o RANSAC prefere a parede do corredor, longa e na direcao do olhar
+    evidence: 'o plano de visao erra ate 7 graus; 25 aceita o painel real e recusa a parede lateral, medida com 15 m de extensao contra 1.5 m do painel'
+  lidar_min_span:
+    type: float
+    unit: 'm'
+    meaning: extensao minima dos ecos ao longo da reta
+    min: 0.1
+    max: 5
+    safety: a precisao angular e ruido dividido por extensao; trecho curto nao serve
+    evidence: '0.010 m / 0.30 m da 1.9 deg no pior caso, ainda melhor que os 16 deg do IPPE'
+  max_reprojection_error:
+    type: float
+    unit: 'px'
+    meaning: erro RMS maximo de projecao dos cantos
+    min: 0.1
+    max: 10
+    safety: erro alto aceita quadrilatero mal localizado
+    evidence: 3 px inicial em 640x480
+  approach_distance:
+    type: float
+    unit: 'm'
+    meaning: distancia dos marcadores de entrada e saida ao centro
+    min: 0.2
+    max: 2
+    safety: marcadores nao certificam corredor livre
+    evidence: 0.6 m para visualizacao; nao comanda voo
+  blue_h_min:
+    type: int
+    unit: 'HSV'
+    meaning: limite inferior de matiz azul no OpenCV
+    min: 0
+    max: 179
+    safety: limiar incorreto mistura outras classes
+    evidence: 90 inicial; validar iluminacao
+  blue_h_max:
+    type: int
+    unit: 'HSV'
+    meaning: limite superior de matiz azul no OpenCV
+    min: 0
+    max: 179
+    safety: limiar incorreto perde moldura
+    evidence: 135 inicial; validar iluminacao
+  saturation_min:
+    type: int
+    unit: 'HSV'
+    meaning: saturacao minima da moldura
+    min: 0
+    max: 255
+    safety: valor baixo confunde madeira com tinta; alto perde moldura sombreada
+    evidence: tinta do imav2026.material em S=218..238, OSB em S=131 e papelao em S=124; 160 separa com folga dos dois lados
+  value_min:
+    type: int
+    unit: 'HSV'
+    meaning: brilho minimo da moldura
+    min: 0
+    max: 255
+    safety: rejeicao excessiva perde alvo sombreado
+    evidence: 40 inicial
+  min_contour_area_px:
+    type: int
+    unit: 'px2'
+    meaning: area minima do buraco para virar candidato
+    min: 20
+    max: 20000
+    safety: valor alto descarta janela distante; baixo aceita ruido azul
+    evidence: 100 px2 em 640x480; escala com o quadrado da resolucao, revisar em 1280x720 da ZED
+  min_quad_side_px:
+    type: int
+    unit: 'px'
+    meaning: menor lado aceito no quadrilatero, contra quad degenerado
+    min: 3
+    max: 200
+    safety: lado curto produz pose PnP instavel
+    evidence: 8 px em 640x480; escala linear com a resolucao
+  bar_classes:
+    type: str
+    unit: '-'
+    meaning: cores de barra que o detector procura, separadas por virgula
+    safety: incluir uma cor sem manobra definida so cria chance de recusar a manobra errada
+    evidence: barra azul se passa por baixo e essa manobra nao existe; a travessa azul do portao ja fora tomada por barra em voo
+  bars_after_gate:
+    type: bool
+    unit: '-'
+    meaning: so procurar barra depois que a travessia do portao terminar
+    safety: com true, um perfil sem o comportamento de portao nunca arma o detector de barra
+    evidence: medido em voo, o quadro passa de 44 ms para 81 ms com o detector de barra ligado
+  bar_min_area_px:
+    type: int
+    unit: 'px2'
+    meaning: area minima de uma mancha de cor para ser examinada como barra
+    min: 50
+    max: 200000
+    safety: valor baixo examina respingo de cor; alto perde barra distante
+    evidence: 300 px2 em 640x480; a barra de 60 mm a 2 m ocupa ~10 px de altura
+  bar_row_ratio:
+    type: float
+    unit: '-'
+    meaning: fracao do pico do perfil por linha abaixo da qual o trecho da barra termina
+    min: 0.1
+    max: 1
+    safety: valor baixo funde a barra com o carpete pelos postes que os ligam
+    evidence: 0.5; a linha da barra tem centenas de px e a do poste, dezenas
+  bar_min_thickness_px:
+    type: int
+    unit: 'px'
+    meaning: espessura minima da faixa para contar como barra
+    min: 1
+    max: 100
+    safety: valor 1 aceita lasca de uma linha, que ganha a selecao pela mais alta
+    evidence: a barra de 60 mm a 5 m ocupa 3.8 px com fy=320
+  ground_search_top:
+    type: float
+    unit: '-'
+    meaning: fracao da altura da imagem a partir da qual o chao e procurado
+    min: 0.1
+    max: 0.95
+    safety: valor baixo mistura parede e obstaculo no ajuste do chao
+    evidence: 0.5; com a camera nivelada o chao fica na metade de baixo
+  ground_plane_tolerance:
+    type: float
+    unit: 'm'
+    meaning: distancia ao plano ajustado dentro da qual o pixel conta como chao
+    min: 0.01
+    max: 1
+    safety: tolerancia larga apaga obstaculo baixo junto com o chao
+    evidence: 0.1 m; mesma ordem do residuo do carpete texturizado
+  ground_level_min:
+    type: float
+    unit: '-'
+    meaning: cosseno minimo entre a normal do plano e a vertical para ser chao
+    min: 0.1
+    max: 1
+    safety: valor baixo apaga painel frontal como se fosse chao
+    evidence: 0.8; o carpete da 1.00 e um painel frontal da 0.00
+  ground_min_points:
+    type: int
+    unit: 'px'
+    meaning: pixels com retorno na metade de baixo para tentar ajustar o chao
+    min: 100
+    max: 200000
+    safety: ajuste com poucos pontos inventa um chao que nao foi medido
+    evidence: 2000 px em 640x480
+  bar_coverage_ratio:
+    type: float
+    unit: '-'
+    meaning: fracao da largura da faixa que precisa estar pintada para ser barra
+    min: 0.1
+    max: 1
+    safety: valor baixo aceita o par de postes, que abrange a mesma largura
+    evidence: 0.95; medido, 0.08 no par de postes contra 1.00 na barra, varredura monotona ate 0.95
+  bar_min_aspect:
+    type: float
+    unit: '-'
+    meaning: razao comprimento/espessura minima da faixa para ser barra e nao poste
+    min: 1
+    max: 100
+    safety: valor baixo aceita poste e mancha quadrada como barra
+    evidence: barra medida entre 12 e 18 a 0.4-1.3 m; poste fica abaixo de 1
+  bar_min_span_px:
+    type: int
+    unit: 'px'
+    meaning: comprimento minimo da faixa na imagem
+    min: 10
+    max: 2000
+    safety: valor baixo aceita fragmento de moldura como barra
+    evidence: 60 px; a barra de 1.5 m a 5 m ocupa 96 px em 640x480
+  bar_depth_percentile:
+    type: float
+    unit: '%'
+    meaning: percentil da profundidade dentro da faixa tomado como alcance da barra
+    min: 1
+    max: 50
+    safety: percentil alto le o fundo que vaza entre os pixels da barra
+    evidence: p10 da 0.78/0.97/1.26 para 0.80/1.00/1.30; a mediana da 6.7
+  bar_depth_evidence:
+    type: float
+    unit: '-'
+    meaning: fracao da faixa com retorno para o alcance valer como medido
+    min: 0.05
+    max: 1
+    safety: valor baixo publica alcance sustentado por ruido
+    evidence: 0.25; abaixo de 0.8 m a barra horizontal nao devolve retorno nenhum
+  bar_thickness_min_m:
+    type: float
+    unit: 'm'
+    meaning: menor diametro que a espessura e o alcance podem implicar juntos
+    min: 0.005
+    max: 0.5
+    safety: valor alto recusa alcance bom de barra vista de viés, que encurta
+    evidence: 0.02 m; os quadros bons do dataset implicam 56 a 83 mm
+  bar_thickness_max_m:
+    type: float
+    unit: 'm'
+    meaning: maior diametro que a espessura e o alcance podem implicar juntos
+    min: 0.02
+    max: 2
+    safety: valor alto deixa publicar alcance de fundo como se fosse da barra
+    evidence: 0.2 m; o alcance errado de 3.58 m a 0.60 m implicava 300 mm
+  bar_probe_px:
+    type: int
+    unit: 'px'
+    meaning: altura da faixa sondada acima e abaixo da barra
+    min: 4
+    max: 400
+    safety: faixa curta cai dentro da propria barra; longa sai da cena
+    evidence: 40 px em 640x480
+  bar_probe_evidence:
+    type: float
+    unit: '-'
+    meaning: fracao da sonda com retorno para o fundo valer como conhecido
+    min: 0.05
+    max: 1
+    safety: sonda sem retorno e condicao desconhecida, nao e espaco livre
+    evidence: 0.3; sonda fora da imagem devolve zero e cai neste portao
+  bar_standoff_m:
+    type: float
+    unit: 'm'
+    meaning: quanto o fundo acima e abaixo precisa estar alem da barra
+    min: 0.05
+    max: 5
+    safety: valor baixo aceita moldura pintada em painel, que nao tem fundo atras
+    evidence: 0.5; mesmo degrau do background_step_m do detector de vao
+  bar_rim_overlap:
+    type: float
+    unit: '-'
+    meaning: fracao da faixa sobre o anel de uma abertura a partir da qual ela e moldura, e nao barra
+    min: 0.05
+    max: 1
+    safety: valor alto deixa a travessa de um portao virar obstaculo e abortar a travessia dele
+    evidence: 0.05; medido, derruba as travessas da janela azul de 24 para 2 sem custar nada a barra vermelha (93%)
+  border_band_px:
+    type: int
+    unit: 'px'
+    meaning: largura da faixa sobre a borda onde o depth e amostrado
+    min: 3
+    max: 60
+    safety: faixa larga demais pega o fundo visto pelo vao e falsifica a verificacao
+    evidence: 9 px cobre a barra de 30 mm a 2.9 m em 640x480 (3.3 px); refazer a conta para a ZED
+stereo_depth:
+  _owner: imav_autonomy/perception/stereo_geometry.py
+  _kind: ros
+  _targets: ["sim"]
+  disparities:
+    type: int
+    unit: 'px'
+    meaning: numero de disparidades, multiplo de 16
+    min: 16
+    max: 256
+    safety: alcance de busca insuficiente invalida objetos proximos
+    evidence: 96 cobre baseline 63 mm e fx 320 px a 0.3 m
+  block_size:
+    type: int
+    unit: 'px'
+    meaning: janela impar do StereoSGBM
+    min: 3
+    max: 15
+    safety: blocos grandes misturam borda e fundo
+    evidence: 5 inicial para imagens 640x480
+
+
+window_traverse:
+  _owner: imav_autonomy/precision/window_traverse.py
+  _kind: ros
+  align_distance:
+    type: float
+    unit: m
+    meaning: distancia camera-painel para o ensaio de alinhamento
+    min: 0.8
+    max: 3.0
+    safety: reserva distancia para corrigir sem entrar na moldura
+    evidence: '1.5 m solicitado no plano de ensaios em quatro estagios'
+  distance_tolerance:
+    type: float
+    unit: m
+    meaning: banda de parada em torno da distancia de ensaio
+    min: 0.01
+    max: 0.2
+    safety: banda grande demais mascara erro longitudinal
+    evidence: '0.08 m inicial; deve ser confrontado com a verdade em voo'
+  vertical_tolerance:
+    type: float
+    unit: m
+    meaning: erro vertical maximo para permitir avanco
+    min: 0.01
+    max: 0.12
+    safety: altura fora da banda veta translacao frontal; nao ha comando vertical
+    evidence: '0.08 m menor que a meia folga vertical de 0.17 m do vao azul'
+  hold_duration:
+    type: float
+    unit: s
+    meaning: permanencia continua no alinhamento antes de avancar
+    min: 1.0
+    max: 20.0
+    safety: deteccao isolada nao libera passagem
+    evidence: '3 s correspondem a aproximadamente vinte deteccoes RGBD'
+  acquisition_range:
+    type: float
+    unit: m
+    meaning: alcance maximo para adquirir janela nesta abordagem local
+    min: 1.0
+    max: 6.0
+    safety: rejeita a janela identica distante da missao 2
+    evidence: '4 m cobre o primeiro painel desde o ponto de partida da arena'
+  association_distance:
+    type: float
+    unit: m
+    meaning: distancia maxima em odom da deteccao ao alvo adquirido
+    min: 0.05
+    max: 0.5
+    safety: alvo perdido nao pode saltar para outra janela
+    evidence: '0.4 m e muito menor que a separacao dos paineis; valor inicial de ensaio'
+  handover:
+    type: bool
+    unit: '-'
+    meaning: ao chegar em done, calar em vez de propor zero, entregando o veiculo ao proximo comportamento
+    safety: com false o no segura zero para sempre e nenhum comportamento seguinte consegue comandar
+    evidence: duas fontes precision sao escolhidas pelo carimbo mais novo, entao zeros alternariam com o comportamento seguinte
+  stop_stage:
+    type: str
+    unit: '-'
+    meaning: ultimo estagio permitido - hover, align, approach, traverse, done
+    safety: cada estagio so e liberado depois que o anterior produziu numero medido
+    evidence: 'erro lateral de controle e deriva no trecho cego nunca foram medidos; hover e o unico estagio com evidencia'
+  align_gain:
+    type: float
+    unit: '1/s'
+    meaning: ganho de erro angular para velocidade lateral
+    min: 0.1
+    max: 5
+    safety: ganho alto oscila perto do alvo, e o orcamento lateral e 133 mm
+    evidence: '1.2 da 0.21 m/s a 10 graus de erro, dentro do teto lateral'
+  lateral_tolerance:
+    type: float
+    unit: 'm'
+    meaning: deslocamento lateral aceito como alinhado
+    min: 0.005
+    max: 0.5
+    safety: tolerancia larga entra torto no vao; apertada demais nunca abre o portao de avanco
+    evidence: 'em metros para comparar direto com a folga de 133 mm por lado. O teto angular anterior de 0.02 rad valia 30 mm a 1.5 m, mais apertado que o ruido de rumo medido em voo (desvio 3.12 graus), e o avanco quase nunca era liberado'
+  coast_timeout:
+    type: float
+    unit: 's'
+    meaning: quanto tempo seguir o alvo travado em odom sem deteccao nova
+    min: 0.0
+    max: 5
+    safety: extrapolar demais comanda contra uma janela que pode ter sido mal localizada
+    evidence: 'voo medido teve 94 perdas de deteccao em 240 s, bloco visivel mediano de 0.35 s; 1.5 s cobre a piscada sem inventar trajetoria'
+  approach_speed:
+    type: float
+    unit: 'm/s'
+    meaning: velocidade de aproximacao a janela
+    min: 0.05
+    max: 1
+    safety: a percepcao roda a 6.8 Hz; cada quadro percorrido gasta orcamento lateral
+    evidence: '0.20 m/s gasta 29 mm entre correcoes, 22% da folga de 133 mm'
+  crossing_speed:
+    type: float
+    unit: 'm/s'
+    meaning: velocidade da travessia, separada da aproximacao
+    min: 0.05
+    max: 1.5
+    safety: rapido demais passa do que o LiDAR enxerga pela abertura; devagar demais acumula deriva no trecho cego
+    evidence: 'o trecho cego e 0.60 m, e deriva acumula com tempo e nao com distancia - 0.6 m/s cruza em 1.0 s contra 3.0 s a 0.2 m/s. Pela abertura o LiDAR devolve 3.196 m (barra vermelha), e a parada a 0.6 m/s mais o raio da 0.81 m'
+  max_vertical_speed:
+    type: float
+    unit: m/s
+    meaning: teto da correcao vertical para centrar na janela
+    min: 0.05
+    max: 1.0
+    safety: acima do max_climb_rate do escudo a proposta inteira e recusada, inclusive a correcao lateral
+    evidence: 0.25 m/s, abaixo do max_climb_rate de 0.40 do ADR 0015
+  max_lateral_speed:
+    type: float
+    unit: 'm/s'
+    meaning: teto das correcoes lateral e vertical
+    min: 0.05
+    max: 1
+    safety: correcao rapida demais vira oscilacao dentro do vao
+    evidence: '0.25 m/s; o shield limita de novo por max_speed'
+  standoff:
+    type: float
+    unit: 'm'
+    meaning: distancia onde a aproximacao para e a travessia comeca
+    min: 0.2
+    max: 3
+    safety: parar tarde nao deixa quadro para corrigir antes de cegar
+    evidence: 'a deteccao morre por volta de 0.40 m; 0.60 deixa uma margem de quadros'
+  blind_distance:
+    type: float
+    unit: 'm'
+    meaning: distancia de saida alem do centro da janela medida por odometria
+    min: 0.1
+    max: 2
+    safety: avancar demais cego bate no painel do outro lado
+    evidence: '0.60 m alem do centro reserva mais de meio drone para liberar o painel; nunca integrar velocidade pedida'
+  detection_timeout:
+    type: float
+    unit: 's'
+    meaning: idade maxima da ultima deteccao para ela ainda valer
+    min: 0.1
+    max: 2
+    safety: agir sobre deteccao velha e agir sobre uma janela que se moveu no campo
+    evidence: '0.5 s sao mais de tres quadros a 6.8 Hz'
+  proposal_ttl:
+    type: float
+    unit: 's'
+    meaning: validade da proposta publicada
+    min: 0.05
+    max: 1
+    safety: TTL longo deixa comando vencido continuar valendo
+    evidence: '0.3 s; o no propoe a 20 Hz'
+
+sitl_gps_reference:
+  _owner: imav_localization/sitl_gps_reference.py
+  _kind: ros
+  _targets: [sim]
+  timeout:
+    type: float
+    unit: s
+    meaning: idade maxima de pose velocidade e fix GPS do autopiloto
+    min: 0.1
+    max: 2.0
+    safety: dados vencidos nao produzem referencia de voo
+    evidence: '0.5 s cobre o GPS SITL de 5 Hz'
+  angular_variance:
+    type: float
+    unit: rad^2
+    meaning: hipotese conservadora angular para o ensaio GPS sem covariancia EKF publicada
+    min: 0.001
+    max: 1.0
+    safety: nao representa precisao medida nem autoriza travessia
+    evidence: '0.01 rad^2 equivale a desvio de 5.7 graus; ensaio SITL apenas'
 
 health_supervisor:
   _owner: imav_autonomy/health_supervisor.py

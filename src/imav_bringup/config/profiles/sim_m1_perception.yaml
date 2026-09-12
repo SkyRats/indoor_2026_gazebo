@@ -1,0 +1,5 @@
+# Observacao RGB-D de janelas; nao habilita comportamento de voo.
+extends: sim_cuvslam
+target: sim
+launch:
+  perception: true

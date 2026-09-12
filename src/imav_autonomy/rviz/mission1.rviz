@@ -1,0 +1,58 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+Visualization Manager:
+  Class: ""
+  Global Options:
+    Fixed Frame: odom
+    Frame Rate: 30
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Name: Grid
+      Enabled: true
+      Cell Size: 1
+    - Class: rviz_default_plugins/TF
+      Name: TF
+      Enabled: true
+    - Class: rviz_default_plugins/MarkerArray
+      Name: Passagens RGB-D
+      Enabled: true
+      Topic:
+        Value: /perception/markers
+        Reliability Policy: Reliable
+        Durability Policy: Volatile
+        Depth: 5
+    - Class: rviz_default_plugins/Image
+      Name: Deteccoes (janela azul, vermelha e barra)
+      Enabled: true
+      Topic:
+        Value: /perception/debug/image
+        Reliability Policy: Best Effort
+        Durability Policy: Volatile
+        Depth: 1
+    - Class: rviz_default_plugins/Image
+      Name: Camera esquerda
+      Enabled: true
+      Topic:
+        Value: /zed_mini/left/image_raw
+        Reliability Policy: Best Effort
+        Durability Policy: Volatile
+        Depth: 1
+    - Class: rviz_default_plugins/Image
+      Name: Profundidade
+      Enabled: true
+      Topic:
+        Value: /perception/depth/image
+        Reliability Policy: Best Effort
+        Durability Policy: Volatile
+        Depth: 1
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Distance: 5
+      Pitch: 0.5
+      Yaw: 0.8
+      Focal Point:
+        X: 2.5
+        Y: -0.35
+        Z: 1.6

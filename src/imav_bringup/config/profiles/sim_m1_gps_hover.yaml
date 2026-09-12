@@ -1,0 +1,6 @@
+extends: sim_m1_traverse
+launch:
+  localization_provider: sitl_gps
+vehicle_command_bridge:
+  invert_body_y: true
+# GPS reports 0.09 m^2 in this SITL. Keep the existing covariance limits.

@@ -73,6 +73,8 @@ def _sitl_parameters(profile, run_dir, config_dir):
     """
     base = Path(config_dir) / 'ardupilot' / 'ek3_external_nav.parm'
     text = base.read_text()
+    if profile['launch']['localization_provider'] == 'sitl_gps':
+        text += '\n' + (Path(config_dir)/'ardupilot'/'sitl_gps_test.parm').read_text()
     text += (
         '\n# ---- acrescentado por sim.launch.py a partir do perfil ----\n'
         'DDS_ENABLE        1\n'

@@ -13,7 +13,8 @@ de cada ciclo. Uma variante com `min_num_images: 2` tolera atraso de uma
 câmera, mas não permite atribuir uma eventual melhora à câmera inferior. O
 perfil `sim_cuvslam` de duas câmeras permanece como referência.
 
-Execute a pilha com a GUI para que o Gazebo use o driver gráfico da máquina:
+Execute a pilha com um `DISPLAY` válido para usar o driver gráfico da máquina.
+A GUI abaixo é opcional; o servidor também usa a GPU sem `gzclient`:
 
 ```bash
 ./tools/imav sim --profile sim_cuvslam_3cam --gui true
@@ -34,6 +35,40 @@ O smoke formal do perfil também pode usar a GUI:
 O relatório fica em `artifacts/runs/<run-id>/cuvslam_quality.json`. A medição
 usa `CameraInfo`, e não cópias das imagens completas, para não alterar a carga
 que está sendo medida.
+
+O alvo de cadência vem do perfil resolvido: 30 Hz em `sim_cuvslam`. O `PASS`
+exige ao menos 95% desse alvo nas câmeras utilizadas, no backend, na odometria
+canônica e em `/ap/tf`, tanto pelo relógio real quanto pelos carimbos. Também
+exige amostras suficientes para cobrir toda a janela e carimbos estritamente
+crescentes. A tolerância de medição não altera os limites de segurança do
+supervisor. Os gaps máximos são informados separadamente; o veredito não
+garante cadência sem interrupções.
+
+### Validação de 30 Hz na RTX 3060 Laptop — 11/set/2026
+
+Run `20260911T235348.048967Z-sim-sim_cuvslam`, Ubuntu/ROS 2 Humble, Gazebo
+Classic 11.10.2, duas câmeras frontais de 640×480, `gui: false`, renderização
+NVIDIA pelo `DISPLAY=:0`. O código cuVSLAM foi recompilado em worktree
+próprio a partir de `564f703`, pois o checkout principal estava na `main`
+legacy e seu overlay continha links para fontes ausentes.
+
+Em 60,006 segundos, com o veículo desarmado e parado:
+
+| fluxo | taxa real | taxa dos carimbos | maior gap real |
+|---|---:|---:|---:|
+| backend cuVSLAM | 30,75 Hz | 30,75 Hz | 72,02 ms |
+| `/localization/odom` | 30,77 Hz | 30,77 Hz | 71,65 ms |
+| `/ap/tf` | 30,76 Hz | 30,77 Hz | 71,53 ms |
+
+Tracking válido em 100% das 1.845 amostras, sincronismo frontal dentro de
+5 ms em 99,95%, nenhum carimbo repetido ou regressivo nos três fluxos de
+odometria. A câmera inferior roda a 15 Hz neste perfil e não participa do
+cuVSLAM. O relatório `cuvslam_quality.json` passou; o verificador de integração
+aplicado à mesma execução passou todas as 19 checagens, incluindo publishers
+únicos, TF recente e supervisor `NOMINAL`. Os 230 testes unitários passaram.
+
+Esta medição valida a taxa média em repouso nesta máquina. Não valida voo,
+precisão em movimento, três câmeras ou uma periodicidade rígida de 33,3 ms.
 
 ### Evidência inicial nesta RTX 4050
 

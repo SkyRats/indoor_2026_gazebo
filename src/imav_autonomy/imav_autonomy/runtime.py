@@ -2,6 +2,7 @@
 import json
 import math
 import time
+import numpy
 import rclpy
 from rclpy.serialization import deserialize_message
 from rclpy.node import Node
@@ -20,6 +21,7 @@ from tf2_ros import Buffer, TransformListener
 from tf2_msgs.msg import TFMessage
 from imav_autonomy.vehicle.contracts import PRIORITIES, select, decode
 from imav_autonomy.safety.braking_model import stopping_distance
+from imav_autonomy.safety.corridor import clearance as corridor_clearance
 from imav_autonomy.safety.temporal_obstacle_filter import TemporalObstacleFilter
 
 
@@ -85,6 +87,19 @@ class Base(Node):
         self.create_timer(
             0.05, callback, clock=self.wall, callback_group=callback_group)
 
+    def dormant(self, received):
+        """A cadeia so assume autoridade depois da primeira entrada real.
+
+        Antes disso quem voa e o autopiloto, e um fluxo de zeros daqui
+        cancelaria a decolagem dele: em GUIDED, um setpoint de velocidade tira
+        o ArduPilot do sub-modo de takeoff. Medido — takeoff aceito, veiculo
+        parado a 0.133 m com /ap/cmd_vel a 20 Hz de zeros.
+
+        Depois da primeira entrada o fluxo nao para mais, e zero volta a
+        significar pare. A regra vale igual nos tres estagios.
+        """
+        return received == -math.inf
+
     def zero(self):
         msg = TwistStamped()
         msg.header.frame_id = 'base_link'
@@ -124,6 +139,8 @@ class CommandArbiter(Base):
         self.received[source] = time.monotonic()
 
     def update(self):
+        if not self.received:
+            return
         p = select({s:raw for s,raw in self.proposals.items()
                     if time.monotonic()-self.received[s] < self.settings['max_ttl']},
                    self.now(), self.settings['max_ttl'])
@@ -133,16 +150,22 @@ class CommandArbiter(Base):
 class SafetyShield(Base):
     def __init__(self):
         super().__init__('safety_shield', ['timeout','max_speed','max_yaw_rate','deceleration',
-                                           'latency','margin','radius','persistence'])
+                                           'latency','margin','radius','persistence',
+                                           'max_climb_rate','max_altitude'])
         self.command = None
         self.command_received = self.scan_received = self.odom_received = -math.inf
         self.scan_stamp = -math.inf
         self.distance = 0.0
+        self.points = None
+        self.height = None
+        self.height_received = -math.inf
+        self.altitude = None
         self.speed = math.inf
         self.filter = TemporalObstacleFilter(self.settings['persistence'])
         self.create_subscription(String,'/autonomy/cmd_selected',self.on_command,10)
         self.create_subscription(LaserScan,'/scan',self.on_scan,qos_profile_sensor_data)
         self.create_subscription(Odometry,'/localization/odom',self.on_odom,qos_profile_sensor_data)
+        self.create_subscription(Range,'/range/down',self.on_range,qos_profile_sensor_data)
         self.pub = self.create_publisher(String,'/autonomy/cmd_safe',10)
         self.tick(self.update)
 
@@ -153,19 +176,77 @@ class SafetyShield(Base):
         values = list(msg.ranges)
         if (not values or msg.header.frame_id != 'lidar_link'
                 or any(math.isnan(x) or x < msg.range_min for x in values)):
-            self.distance = 0.0
+            self.points = None
             return
         self.scan_stamp = stamp_seconds(msg.header.stamp)
         self.scan_received = time.monotonic()
-        self.distance = self.filter.update(min(values),self.scan_received)
+        ranges = numpy.asarray(values, dtype=float)
+        angles = msg.angle_min+numpy.arange(len(ranges))*msg.angle_increment
+        usable = numpy.isfinite(ranges) & (ranges <= msg.range_max)
+        # O frame do LiDAR so difere do base_link em z, entao x e y do eco
+        # sao os do corpo e a projecao no rumo comandado e direta.
+        self.points = numpy.column_stack((ranges[usable]*numpy.cos(angles[usable]),
+                                          ranges[usable]*numpy.sin(angles[usable])))
+
+    def clearance(self,vx,vy):
+        """Distancia ao obstaculo no corredor da direcao comandada.
+
+        Minimo em 360 graus responde 'o que esta mais perto', que nao e a
+        pergunta da frenagem: freia o que esta no caminho. Medido, o modelo
+        antigo proibia a travessia da janela em qualquer velocidade, inclusive
+        parado — a borda do painel fica a 0.13 m do drone e ele exigia 0.33 m.
+        Tambem vetava passar ao lado de uma parede a 0.30 m voando paralelo,
+        que nao e risco nenhum. Ver ADR 0014.
+
+        A conta mora em `safety/corridor.py` porque o `bar_cross` faz a mesma
+        pergunta para decidir se ja subiu o bastante, e duas contas diferentes
+        para a mesma pergunta dariam um comportamento propondo avanco contra
+        um veto, sem que nenhum dos dois dissesse por que.
+        """
+        return corridor_clearance(self.points,vx,vy,self.settings['radius'])
 
     def on_odom(self,msg):
         if finite_odom(msg,1.0):
             v = msg.twist.twist.linear
             self.speed = math.sqrt(v.x*v.x+v.y*v.y+v.z*v.z)
+            self.altitude = msg.pose.pose.position.z
             self.odom_received = time.monotonic()
 
+    def on_range(self,msg):
+        """Altura ate o que estiver embaixo. Leitura fora de faixa e desconhecido."""
+        if math.isfinite(msg.range) and msg.min_range <= msg.range <= msg.max_range:
+            self.height = msg.range
+            self.height_received = time.monotonic()
+
+    def vertical_allowed(self,vz,stop):
+        """Se a componente vertical cabe no que ha embaixo e acima.
+
+        O eixo horizontal sempre teve LiDAR, frenagem e veto; o vertical nao
+        tinha nada, e por isso o envelope simplesmente recusava qualquer vz.
+        Liberar sem medir seria proteger um eixo e ignorar outro.
+
+        Descida: o rangefinder mede direto a distancia ao que esta embaixo, e
+        vale a mesma frenagem do horizontal. Subida: o teto vem do perfil,
+        ancorado no topo dos postes da arena, contra a altitude da odometria.
+        Sem leitura recente nao ha subida nem descida — condicao desconhecida
+        e insegura (invariante 3).
+        """
+        if vz == 0.0:
+            return True
+        if abs(vz) > self.settings['max_climb_rate']:
+            return False
+        now = time.monotonic()
+        if vz < 0:
+            if self.height is None or now-self.height_received >= self.settings['timeout']:
+                return False
+            return self.height > stop+self.settings['radius']
+        if self.altitude is None or now-self.odom_received >= self.settings['timeout']:
+            return False
+        return self.settings['max_altitude']-self.altitude > stop
+
     def update(self):
+        if self.dormant(self.command_received):
+            return
         out = self.envelope()
         t = self.settings['timeout']
         p = self.proposal(self.command,self.command_received,t)
@@ -175,15 +256,25 @@ class SafetyShield(Base):
             vx,vy,vz,yaw = p['velocity']
             speed = max(self.speed,math.hypot(vx,vy))
             stop = stopping_distance(speed,self.settings['latency'],self.settings['deceleration'],self.settings['margin'])
+            # O filtro guarda o minimo recente, entao ele segue conservador
+            # mesmo quando o rumo muda: um eco proximo visto ha pouco continua
+            # vetando ate expirar.
+            self.distance = self.filter.update(self.clearance(vx,vy),time.monotonic())
+            vertical_stop = stopping_distance(abs(vz),self.settings['latency'],
+                                              self.settings['deceleration'],self.settings['margin'])
             if (self.distance > stop+self.settings['radius'] and math.hypot(vx,vy) <= self.settings['max_speed']
-                    and vz == 0.0 and abs(yaw) <= self.settings['max_yaw_rate']):
+                    and self.vertical_allowed(vz,vertical_stop)
+                    and abs(yaw) <= self.settings['max_yaw_rate']):
                 out = p
         self.pub.publish(String(data=json.dumps(out)))
 
 
 class VehicleCommandBridge(Base):
     def __init__(self):
-        super().__init__('vehicle_command_bridge',['timeout','max_speed','max_yaw_rate'])
+        super().__init__('vehicle_command_bridge',['timeout','max_speed','max_yaw_rate',
+                                                   'max_climb_rate'])
+        self.declare_parameter('invert_body_y', rclpy.Parameter.Type.BOOL)
+        self.invert_body_y = self.get_parameter('invert_body_y').value
         self.command = None
         self.received = -math.inf
         self.pub = self.create_publisher(TwistStamped,'/ap/cmd_vel',qos_profile_sensor_data)
@@ -194,19 +285,40 @@ class VehicleCommandBridge(Base):
         self.command,self.received = msg,time.monotonic()
 
     def update(self):
+        if self.dormant(self.received):
+            return
         out = self.zero()
         p = self.proposal(self.command,self.received,self.settings['timeout'])
         if p and self.healthy() and self.count_publishers('/ap/cmd_vel') == 1:
             vx,vy,vz,yaw = p['velocity']
-            if math.hypot(vx,vy) <= self.settings['max_speed'] and vz == 0.0 and abs(yaw) <= self.settings['max_yaw_rate']:
+            # Ultima barreira: so o teto de velocidade. Quem decide se cabe o
+            # que ha embaixo e acima e o shield, que tem rangefinder e
+            # odometria; repetir o julgamento aqui com menos informacao daria
+            # duas respostas para a mesma pergunta.
+            if (math.hypot(vx,vy) <= self.settings['max_speed']
+                    and abs(vz) <= self.settings['max_climb_rate']
+                    and abs(yaw) <= self.settings['max_yaw_rate']):
                 # ROS clock and the monotonic reception bound both enforce the original TTL.
                 out.twist.linear.x,out.twist.linear.y,out.twist.linear.z,out.twist.angular.z = vx,vy,vz,yaw
+                # Pinned AP_DDS version feeds Y directly into FRD body_to_earth.
+                # Compensate only at the wire boundary; proposals remain ROS FLU.
+                if self.invert_body_y:
+                    out.twist.linear.y = -vy
         self.pub.publish(out)
+
+
+#: Topicos produzidos pela propria cadeia de comando. Enquanto nenhum
+#: comportamento pediu nada eles nao existem de proposito.
+DORMANT_UNTIL_SEEN = ('/autonomy/cmd_selected', '/autonomy/cmd_safe', '/ap/cmd_vel')
 
 
 class HealthSupervisor(Base):
     def __init__(self):
         super().__init__('health_supervisor',['timeout','degraded_covariance','max_covariance'])
+        self.declare_parameter('localization_provider', rclpy.Parameter.Type.STRING)
+        self.gps_reference = self.get_parameter('localization_provider').value == 'sitl_gps'
+        if self.gps_reference and not self.get_parameter('use_sim_time').value:
+            raise ValueError('GPS reference is simulation-only')
         self.seen = {}
         self.status = None
         self.odom = None
@@ -233,6 +345,9 @@ class HealthSupervisor(Base):
             '/ap/cmd_vel':TwistStamped}
         if not self.get_parameter('use_sim_time').value:
             topics.pop('/clock')
+        if self.gps_reference:
+            topics.pop('/ap/tf')
+            topics.pop('/localization/external_nav_status')
         self.last_stamps = {}
         for topic,typ in topics.items():
             if topic == '/ap/status':
@@ -318,7 +433,14 @@ class HealthSupervisor(Base):
         self.seen[topic] = time.monotonic()
 
     def update(self):
-        missing = [t for t in self.required if time.monotonic()-self.seen.get(t,-math.inf) > self.settings['timeout']]
+        # Um topico da cadeia so vira obrigatorio depois de ter aparecido uma
+        # vez. Antes disso a cadeia esta dormente e nao quebrada (ADR 0011);
+        # exigi-lo desde o inicio travava tudo — supervisor em HOLD, logo o
+        # comportamento nao propunha, logo a cadeia nunca acordava. Depois de
+        # visto, sumir continua sendo falha, que e o caso que importa.
+        missing = [t for t in self.required
+                   if (t not in DORMANT_UNTIL_SEEN or t in self.seen)
+                   and time.monotonic()-self.seen.get(t,-math.inf) > self.settings['timeout']]
         names = self.get_node_names()
         duplicates = sorted({n for n in names if names.count(n)>1})
         unique = self.count_publishers('/ap/cmd_vel') == 1

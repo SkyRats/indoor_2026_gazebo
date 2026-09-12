@@ -66,13 +66,15 @@ def test_runtime_verdict_requires_down_camera_synchronization():
         'right': [1.0 + i * 0.05 for i in range(40)],
         'down': [1.02 + i * 0.05 for i in range(40)],
         'odom': [1.0 + i * 0.05 for i in range(40)],
+        'canonical_odom': [1.0 + i * 0.05 for i in range(40)],
+        'ap_tf': [1.0 + i * 0.05 for i in range(40)],
     }
     probe.arrivals = {name: list(values) for name, values in probe.stamps.items()}
     probe.status = [(1, 0.001, 0.001)] * 40
     identity = (0.0, 0.0, 0.0, 1.0)
     probe.pairs = [(((i * 0.01, 0.0, 0.0), identity),
                     ((i * 0.01, 0.0, 0.0), identity)) for i in range(40)]
-    report = probe.report(2.0, num_cameras=3)
+    report = probe.report(2.0, expected_hz=20.0, num_cameras=3)
     assert report['synchronization']['left_down']['within_5ms_ratio'] == 0.0
     assert report['verdict'] == 'FAIL'
     assert report['verdict_scope'] == 'runtime_pipeline_only'
@@ -86,11 +88,40 @@ def test_two_camera_runtime_verdict_does_not_require_down_camera():
         'right': [i / 30 for i in range(60)],
         'down': [],
         'odom': [i / 30 for i in range(60)],
+        'canonical_odom': [i / 30 for i in range(60)],
+        'ap_tf': [i / 30 for i in range(60)],
     }
     probe.arrivals = {name: list(values) for name, values in probe.stamps.items()}
     probe.status = [(1, 0.001, 0.001)] * 60
     pose = ((0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0))
     probe.pairs = [(pose, pose)] * 60
-    report = probe.report(2.0, num_cameras=2)
+    report = probe.report(2.0, expected_hz=30.0, num_cameras=2)
     assert report['verdict'] == 'PASS'
     assert report['num_cameras'] == 2
+
+
+@pytest.mark.parametrize('stream', ['left', 'right', 'odom', 'canonical_odom', 'ap_tf'])
+@pytest.mark.parametrize('failure', ['slow', 'silent', 'burst', 'duplicates', 'slow_wall'])
+def test_requested_cadence_must_reach_every_stage(stream, failure):
+    measure = measure_module()
+    probe = object.__new__(measure.Probe)
+    probe.stamps = {name: [i / 30 for i in range(60)]
+                    for name in ('left', 'right', 'odom', 'canonical_odom', 'ap_tf')}
+    probe.stamps['down'] = []
+    if failure == 'slow':
+        probe.stamps[stream] = [i / 10 for i in range(20)]
+    elif failure == 'silent':
+        probe.stamps[stream] = []
+    elif failure == 'burst':
+        probe.stamps[stream] = [i / 30 for i in range(10)]
+    elif failure == 'duplicates':
+        probe.stamps[stream] = [i // 2 / 15 for i in range(60)]
+    probe.arrivals = {name: list(values) for name, values in probe.stamps.items()}
+    if failure == 'slow_wall':
+        probe.arrivals[stream] = [i / 15 for i in range(60)]
+    probe.status = [(1, 0.001, 0.001)] * 60
+    pose = ((0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0))
+    probe.pairs = [(pose, pose)] * 60
+    report = probe.report(2.0, expected_hz=30.0, num_cameras=2)
+    assert report['verdict'] == 'FAIL'
+    assert not report['cadence']['streams_pass'][stream]

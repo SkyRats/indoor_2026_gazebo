@@ -70,7 +70,14 @@ Todo item abaixo tem dono único, entry point ou launch que o inicia, e teste.
 | `vehicle/contracts.py` | — | formato da proposta (JSON v1) | — | — | `test_command_contract.py` (13 casos) |
 | `safety/braking_model.py` | — | distância de parada e folga | — | — | `test_braking_model.py` (7 casos) |
 | `safety/temporal_obstacle_filter.py` | — | persistência de obstáculo fino | — | — | `test_temporal_filter.py` (5 casos) |
-| `perception/`, `navigation/`, `precision/`, `mission/` | — | **vazios de propósito**; contrato no docstring | — | — | — |
+| `perception/stereo_geometry.py` | — | depth métrico do par estéreo simulado, com consistência L/R | — | — | `test_window_perception.py` |
+| `precision/window_traverse.py` | `window_traverse` | **primeiro comportamento**: alinha pelo rumo na imagem e avanca; propoe, nao comanda | `/autonomy/proposals/precision`, `/autonomy/precision/status` | `/perception/passages`, `/autonomy/state` | `test_launch_files.py`, `test_safety_regressions.py`, voo medido |
+| `perception/lidar_geometry.py` | — | reta do painel no scan 2D; a guinada que a camera de frente nao ve (ADR 0010) | — | — | `test_window_perception.py` |
+| `perception/opening_geometry.py` | — | acha buracos na superficie proxima e rotula a borda por cor (ADR 0009) | — | — | `test_window_perception.py` |
+| `perception/window_geometry.py` | — | moldura azul, pose IPPE verificada por depth, associação temporal | — | — | `test_window_perception.py` (8 casos) |
+| `perception/rgbd_nodes.py` | `stereo_depth`, `window_rgbd` | adaptadores ROS da percepção; **não** publica comando | `/perception/depth/*`, `/perception/passages`, `/perception/markers`, `/perception/status` | `rgb`, `depth`, `camera_info`, `confidence`, `scan`, `/tf` | `test_window_perception.py`, run medido |
+| `launch/perception.launch.py` | — | liga sim ou ZED ao mesmo detector | — | — | `test_launch_files.py` |
+| `navigation/`, `precision/`, `mission/` | — | **vazios de propósito**; contrato no docstring | — | — | — |
 
 ### `imav_gazebo_plugins`
 
@@ -92,6 +99,12 @@ mão**; procedimento em `vendor/ardupilot_msgs/UPSTREAM.md`.
 | `tools/make_configuration_doc.py` | gera `docs/configuration.md` do schema |
 | `tools/vio_benchmark.py` | valida resultados comparáveis e aplica a regra de promoção; testado por `test_vio_benchmark.py` |
 | `tools/measure_cuvslam.py` | mede cadência, sincronismo, tracking e erro relativo contra `/model_states`; experimento `sim_cuvslam_3cam` |
+| `tools/measure_window.py` | erro de pose da janela contra a geometria do `imav2026_arena`; ground truth é entrada só do avaliador |
+| `tools/capture_dataset.py` | posiciona o drone em varias poses e salva pares estereo para anotacao; teleporte de bancada, nao validacao de voo |
+| `tools/label_dataset.py` | rotulador interativo das caixas do dataset; a projecao pre-preenche, a pessoa confere |
+| `tools/evaluate_detector.py` | roda o detector sobre o dataset anotado e diz, por quadro, qual portao derrubou; laco de ajuste sem simulacao |
+| `tools/fly_window.py` | ensaio de decolagem/pairado/pouso no SITL; exige saúde inicial, confirmação de voo e altura medida; nunca desarma por temporizador; regressões em `test_fly_window.py` |
+| `imav_localization/sitl_gps_reference.py` | referência de ensaio GPS a partir de pose/velocidade/fix AP; entrada do único adapter; sem ground truth nem realimentação ExternalNav; ADR 0013 |
 
 ## Arquivados
 
@@ -104,7 +117,7 @@ qualidade. Critério e caminho de promoção em
 |---|---|---|---|
 | `indoor_mission/gate_mission.py` | EXPERIMENTAL | publicava direto em `/ap/cmd_vel` | proposta `precision` |
 | `indoor_mission/blue_gate_traverse.py` | EXPERIMENTAL | idem | proposta `precision` |
-| `indoor_mission/blue_gate_detector.py` | EXPERIMENTAL | dezenas de parâmetros sem procedência; percepção sem consumidor | `imav_autonomy/perception` |
+| `indoor_mission/blue_gate_detector.py` | EXPERIMENTAL | dezenas de parâmetros sem procedência; percepção sem consumidor | `imav_autonomy/perception` (substituído, ADR 0008) |
 | `indoor_mission/point_to_point_nav.py` | EXPERIMENTAL | publicava direto em `/ap/cmd_vel`; A* 2D não é a arquitetura final | `imav_autonomy/navigation` |
 | `indoor_mission/mission.launch.py` | LEGACY | subia `vision_pose_bridge` uma segunda vez | `sim.launch.py` |
 | `indoor_mission/vision_bridge.launch.py` | LEGACY | o outro lado da mesma duplicação | `localization.launch.py` |
