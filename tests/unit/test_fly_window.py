@@ -181,3 +181,15 @@ def test_a_terminal_stage_counts_as_reached_even_though_it_never_completes():
     # E desistir tambem encerra a espera, para o relatorio dizer por que.
     assert fly_bar.reached([{'stage': 'climb', 'completed_stages': [],
                              'abort': 'TETO_SEM_LIBERAR'}], 'done')
+
+
+def test_the_verdict_uses_the_same_reached_rule_as_the_wait():
+    """O mesmo erro foi cometido em dois lugares: a espera e o veredito.
+    Corrigir so a espera fez o ensaio aguardar direito e reprovar no fim —
+    um voo que atravessou a janela, passou por cima da barra com 461 mm de
+    folga e pousou saiu como FAIL."""
+    fonte = (ROOT/'tools/fly_bar.py').read_text()
+    veredito = fonte[fonte.index('good = ('):fonte.index("report['verdict'] =")]
+    assert 'reached(' in veredito
+    assert "completed_stages" not in veredito, (
+        'o veredito nao pode voltar a pedir estagio terminal na lista')

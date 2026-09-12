@@ -221,8 +221,12 @@ def main():
             report['lowest_over_bar']['vertical_clearance_m'] = (
                 report['lowest_over_bar']['z']-half_height-BAR['top_z'])
 
+        # `reached` e nao `in completed_stages`: a mesma razao da espera, e
+        # o mesmo erro cometido duas vezes. Um estagio terminal nunca entra na
+        # lista, entao pedir `done` ali reprovava um voo que atravessou a
+        # janela, passou por cima da barra com 461 mm de folga e pousou.
         good = (point is not None and last.get('abort') is None
-                and bar_stage in last.get('completed_stages', [])
+                and reached(node.bar_status, bar_stage)
                 and report['crossing']['vertical_clearance_m'] > 0
                 and report['crossing']['lateral_margin_m'] > 0
                 and report['lowest_over_bar']['vertical_clearance_m'] > 0
