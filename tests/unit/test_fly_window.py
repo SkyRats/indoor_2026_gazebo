@@ -193,3 +193,15 @@ def test_the_verdict_uses_the_same_reached_rule_as_the_wait():
     assert 'reached(' in veredito
     assert "completed_stages" not in veredito, (
         'o veredito nao pode voltar a pedir estagio terminal na lista')
+
+
+def test_the_return_to_entry_height_is_measured_before_landing():
+    """A ultima amostra da verdade e de **depois do pouso**. Medido, uma
+    missao que passou por cima da barra vermelha com 524 mm e por baixo das
+    duas azuis com 30 e 86 mm foi reprovada porque a comparacao usava o
+    veiculo ja no chao."""
+    fonte = (ROOT/'tools/fly_bar.py').read_text()
+    bloco = fonte[fonte.index("if good and bar_stage in ('descend', 'done'):"):
+                  fonte.index("report['verdict'] =")]
+    assert 'after[-1][3]' not in bloco, 'isso e o veiculo depois de pousar'
+    assert "BLUE['planes_x'][1]" in bloco, 'a volta se mede depois das barras'

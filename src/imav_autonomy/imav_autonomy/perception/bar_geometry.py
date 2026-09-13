@@ -301,10 +301,14 @@ def band_of(depth, component, top, bottom, name, camera_matrix, settings,
         reject('bar_thickness_implied_m', implied_m=implied, range_m=near,
                thickness_px=thickness, colour=name)
     top_height_m = (-(top-cy)/fy*range_m) if range_m is not None else None
+    # A borda de baixo importa tanto quanto a de cima: por cima de uma barra
+    # se passa livrando o topo, por baixo se passa livrando a base.
+    bottom_height_m = (-(bottom-cy)/fy*range_m) if range_m is not None else None
     return [{
         'class': name, 'component': strip,
         'box': [float(columns[0]), float(top), float(columns[-1]), float(bottom)],
         'range_m': range_m, 'top_height_m': top_height_m,
+        'bottom_height_m': bottom_height_m,
         'span_px': span, 'thickness_px': int(thickness), 'aspect': aspect,
         'depth_support': support, 'clearance_m': clear,
         'implied_thickness_m': implied, 'coverage': coverage,

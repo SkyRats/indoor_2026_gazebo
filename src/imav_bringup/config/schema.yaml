@@ -221,6 +221,86 @@ bar_cross:
     max: 4.0
     safety: valor curto inicia a descida com o veiculo ainda sobre a barra
     evidence: '1.20 m = standoff 0.80 + raio 0.23 + folga; poe o corpo inteiro alem do plano'
+  under_distance:
+    type: float
+    unit: m
+    meaning: quanto avancar por baixo antes de voltar a subir
+    min: 0.3
+    max: 5.0
+    safety: valor curto comeca a subir com o veiculo ainda sob a segunda barra
+    evidence: '1.50 m; as duas barras azuis ficam a 0.30 m uma da outra, mais standoff 0.80 e raio 0.23'
+  gap_forward_max:
+    type: float
+    unit: m
+    meaning: ate onde olhar a frente para achar os dois lados do vao
+    min: 0.3
+    max: 10.0
+    safety: valor alto mistura obstaculos de outra etapa da arena no calculo do centro
+    evidence: '2.0 m; os postes das barras azuis aparecem a cerca de 1.0 m quando a descida termina'
+  gap_lateral_max:
+    type: float
+    unit: m
+    meaning: ate onde olhar para os lados ao procurar as bordas do vao
+    min: 0.3
+    max: 5.0
+    safety: valor baixo nao enxerga o poste do lado oposto e o centro nao e calculado
+    evidence: '1.5 m; os postes ficam em y = +-0.75 e o veiculo chega deslocado ate 0.45 m'
+  lateral_gain:
+    type: float
+    unit: '1/s'
+    meaning: ganho da manutencao de linha lateral sobre deslocamento em metros
+    min: 0.1
+    max: 5.0
+    safety: ganho alto oscila entre os postes; zero deixa a deriva acumular
+    evidence: '1.2, o mesmo do align_gain da janela; sem correcao a margem medida foi +130, +67 e -89 mm em tres voos'
+  max_lateral_speed:
+    type: float
+    unit: m/s
+    meaning: teto da correcao lateral durante a travessia das barras
+    min: 0.05
+    max: 1.0
+    safety: acima do max_speed do escudo a proposta inteira e recusada
+    evidence: '0.25 m/s, o mesmo da janela'
+  duck_clearance:
+    type: float
+    unit: m
+    meaning: quanto descer abaixo da cota em que a barra azul foi encontrada
+    min: 0.05
+    max: 1.0
+    safety: valor pequeno avanca raspando a base da barra; grande esbarra no piso do escudo
+    evidence: '0.20 m. A camera mede a **borda de baixo**, entao o que falta e a meia altura do veiculo (80 mm) mais margem. Com 0.30 o alvo caia em 0.342 m do chao, abaixo do piso de 0.40, e a manobra era recusada; com 0.20 fica em 0.442 m, com 120 mm de folga sob a barra'
+  floor_guard:
+    type: float
+    unit: m
+    meaning: altura de chao em que o comportamento para de descer e desiste
+    min: 0.2
+    max: 2.0
+    safety: abaixo do piso do escudo o veiculo fica propondo descida contra um veto
+    evidence: '0.40 m, acima dos 0.383 m que o escudo impoe a 0.15 m/s'
+  duck_speed:
+    type: float
+    unit: m/s
+    meaning: velocidade de descida para passar por baixo
+    min: 0.05
+    max: 1.0
+    safety: descida rapida sobe o piso do veto do escudo e impede alcancar duck_height
+    evidence: '0.15 m/s poe o piso do escudo em 0.383 m, abaixo do duck_height de 0.45'
+  range_jump:
+    type: float
+    unit: 'm'
+    meaning: salto do rangefinder que so vira verdade se a leitura seguinte confirmar
+    min: 0.05
+    max: 5.0
+    safety: valor alto aceita leitura isolada de chao que nao existe; baixo ignora descida real
+    evidence: medido em voo, duas leituras de 0.09 m no meio de leituras de 1.30 m
+  range_max_age:
+    type: float
+    unit: s
+    meaning: idade maxima da leitura do rangefinder para decidir a descida
+    min: 0.05
+    max: 2.0
+    safety: leitura velha desce contra uma altura de chao que ja mudou
+    evidence: '0.3 s'
   search_distance:
     type: float
     unit: m
@@ -309,6 +389,14 @@ bar_cross:
     max: 2.0
     safety: varredura velha decide a subida pelo caminho de um instante que ja passou
     evidence: '0.15 s; o LiDAR publica a 10 Hz'
+  stamp_slack:
+    type: float
+    unit: s
+    meaning: quanto o carimbo pode vir a frente do relogio do no sem a leitura ser descartada
+    min: 0.0
+    max: 0.5
+    safety: valor alto aceita leitura de um futuro que nao aconteceu
+    evidence: medido, LIDAR_VELHO em 420 de 802 ticks com 298 amostras seguidas boas no mesmo topico
   detection_timeout:
     type: float
     unit: s

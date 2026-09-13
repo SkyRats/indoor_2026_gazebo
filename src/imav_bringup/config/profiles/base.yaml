@@ -130,6 +130,16 @@ bar_cross:
   descend_speed: 0.25
   crossing_speed: 0.40
   over_distance: 1.20
+  under_distance: 1.50
+  gap_forward_max: 2.0
+  gap_lateral_max: 1.5
+  lateral_gain: 1.2
+  max_lateral_speed: 0.25
+  duck_clearance: 0.20
+  floor_guard: 0.40
+  duck_speed: 0.15
+  range_max_age: 0.3
+  range_jump: 0.5
   search_distance: 1.50
   detection_range: 2.50
   bar_range_match: 0.40
@@ -141,6 +151,7 @@ bar_cross:
   ceiling_margin: 0.15
   max_altitude: 2.50
   lidar_max_age: 0.15
+  stamp_slack: 0.05
   detection_timeout: 0.6
   proposal_ttl: 0.3
   stage_timeout: 30.0

@@ -377,3 +377,42 @@ def test_without_a_recent_reading_there_is_no_vertical_motion():
     assert not vertical(height=2.0, altitude=None)(0.3, 0.2)
     assert not vertical(height=2.0, altitude=1.0, age=2.0)(-0.3, 0.2)
     assert not vertical(height=2.0, altitude=1.0, age=2.0)(0.3, 0.2)
+
+
+def test_a_malformed_scan_cannot_kill_the_nodes_that_read_it():
+    """Medido em voo, duas vezes: uma amostra de `/scan` que o rclpy do Humble
+    nao consegue converter derrubou `safety_shield`, `health_supervisor` e
+    `bar_cross` no mesmo instante — exatamente os tres nos que a assinam. O
+    `command_arbiter` e o `vehicle_command_bridge`, que nao assinam,
+    sobreviveram. Com o escudo morto o veiculo ficou sem veto em pleno voo.
+
+    O projeto ja tinha decidido isto para `/ap/status`; `/scan` carrega os
+    mesmos arrays dinamicos e faltava a mesma rede.
+    """
+    import ast
+    from conftest import ROOT
+    for caminho, quem in (
+            ('src/imav_autonomy/imav_autonomy/runtime.py', 'escudo e supervisor'),
+            ('src/imav_autonomy/imav_autonomy/precision/bar_cross.py', 'bar_cross')):
+        texto = (ROOT/caminho).read_text()
+        for node in ast.walk(ast.parse(texto)):
+            if (isinstance(node, ast.Call)
+                    and getattr(node.func, 'attr', '') == 'create_subscription'):
+                literais = [a.value for a in node.args
+                            if isinstance(a, ast.Constant) and isinstance(a.value, str)]
+                assert '/scan' not in literais, (
+                    f'{quem}: /scan tem de passar por guarded_subscription')
+        if '/scan' in texto:
+            assert 'guarded_subscription' in texto, quem
+
+
+def test_a_discarded_sample_is_missing_data_and_not_a_free_pass():
+    """Descartar a amostra ruim so e seguro porque quem consome ja trata
+    ausencia de leitura como condicao desconhecida."""
+    import inspect
+    from imav_autonomy import runtime
+    corpo = inspect.getsource(runtime.guarded_subscription)
+    assert 'except (RuntimeError, TypeError, ValueError)' in corpo
+    assert 'return' in corpo.split('except')[1]
+    # E o escudo continua vetando quando a varredura nao chega.
+    assert 'self.points = None' in inspect.getsource(runtime.SafetyShield.on_scan)

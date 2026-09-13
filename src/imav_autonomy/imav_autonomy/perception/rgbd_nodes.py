@@ -370,15 +370,18 @@ class WindowRGBDNode(Node):
         published = []
         for bar in bars(depth, masks, matrix, self.cfg, openings=openings):
             x0, top, x1, bottom = bar['box']
-            point = None
+            point = base = None
             if bar['range_m'] is not None:
                 middle = (x0+x1)/2
-                camera = np.array([(middle-cx)/fx*bar['range_m'],
-                                   (top-cy)/fy*bar['range_m'], bar['range_m']])
-                point = (rotation @ camera+translation).tolist()
+                def odom(row):
+                    camera = np.array([(middle-cx)/fx*bar['range_m'],
+                                       (row-cy)/fy*bar['range_m'], bar['range_m']])
+                    return (rotation @ camera+translation).tolist()
+                point, base = odom(top), odom(bottom)
             published.append({
                 'class': bar['class'], 'range_m': bar['range_m'],
                 'top_point': point, 'top_height_m': bar['top_height_m'],
+                'bottom_point': base, 'bottom_height_m': bar['bottom_height_m'],
                 'box': [float(v) for v in bar['box']],
                 'width_m': bar['width_m'], 'span_px': bar['span_px'],
                 'thickness_px': bar['thickness_px'], 'coverage': bar['coverage'],

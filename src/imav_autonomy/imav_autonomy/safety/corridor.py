@@ -76,3 +76,44 @@ def scan_corridor(msg, vx, vy, radius, start=0.0):
     points = numpy.column_stack((ranges[usable]*numpy.cos(angles[usable]),
                                  ranges[usable]*numpy.sin(angles[usable])))
     return clearance(points, vx, vy, radius, start)
+
+
+def gap_centre(points, forward_max, lateral_max):
+    """Meio do vao lateral livre a frente, em eixos do corpo, ou None.
+
+    Passar **entre** dois postes exige estar entre eles, e a linha herdada da
+    etapa anterior nao tem por que estar. Medido em voo: saindo da janela em
+    y = -0.43 e com os postes das barras azuis em y = +-0.75, o poste da
+    esquerda ficava a 0.32 m do veiculo — dentro do corredor de 0.23 m de
+    meia-largura por pouco, e perto o bastante para o escudo vetar o avanco
+    a qualquer velocidade acima de 0.15 m/s. Centrado, ele iria para 0.75 m e
+    sairia do corredor por completo.
+
+    Devolve None quando falta obstaculo de um dos lados: sem os dois nao ha
+    vao definido, e inventar um centro seria pior que nao corrigir.
+    """
+    if points is None or not len(points):
+        return None
+    ahead = points[(points[:, 0] > 0) & (points[:, 0] <= forward_max)
+                   & (numpy.abs(points[:, 1]) <= lateral_max)]
+    if not len(ahead):
+        return None
+    left = ahead[ahead[:, 1] > 0]
+    right = ahead[ahead[:, 1] < 0]
+    if not len(left) or not len(right):
+        return None
+    return float((left[:, 1].min()+right[:, 1].max())/2)
+
+
+def scan_gap_centre(msg, forward_max, lateral_max):
+    """O mesmo, direto de um LaserScan; None se a varredura nao serve."""
+    values = list(msg.ranges)
+    if (not values or msg.header.frame_id != 'lidar_link'
+            or any(math.isnan(x) or x < msg.range_min for x in values)):
+        return None
+    ranges = numpy.asarray(values, dtype=float)
+    angles = msg.angle_min+numpy.arange(len(ranges))*msg.angle_increment
+    usable = numpy.isfinite(ranges) & (ranges <= msg.range_max)
+    points = numpy.column_stack((ranges[usable]*numpy.cos(angles[usable]),
+                                 ranges[usable]*numpy.sin(angles[usable])))
+    return gap_centre(points, forward_max, lateral_max)

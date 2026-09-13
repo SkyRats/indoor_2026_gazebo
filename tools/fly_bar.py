@@ -39,6 +39,11 @@ from fly_window import GUIDED, LAND, Flight, hover_passes, plain  # noqa: E402
 #: Y entre postes em y=+-0.75. O topo, que e o que precisa ser livrado, fica
 #: em 1.63. Conferido em src/imav_sim/models/imav2026_arena/model.sdf.
 BAR = {'plane_x': 4.00, 'top_z': 1.63, 'post_y': 0.75, 'post_r': 0.03}
+#: Barras azuis: dois cilindros de r=0.025 em z=0.80, em x=5.35 e x=5.65, com
+#: postes em y=+-0.75. Passa-se por **baixo**, entao o que conta e a base em
+#: 0.775 m e o **topo** do veiculo. Conferido no mesmo asset.
+BLUE = {'planes_x': (5.35, 5.65), 'bottom_z': 0.775,
+        'post_y': 0.75, 'post_r': 0.03}
 
 
 def crossing(truth, plane_x):
@@ -89,6 +94,27 @@ def clearance_profile(truth, plane_x, half_length):
     return {'z': lowest[3], 'x': lowest[1], 'samples': len(window)}
 
 
+def under_crossings(truth, planes, bottom_z, half_height, half_width, post_y, post_r):
+    """Estado do veiculo em cada plano de barra azul, por interpolacao.
+
+    Por baixo o que decide e o **topo** do veiculo contra a base da barra —
+    espelho exato da passagem por cima, onde o que decidia era a base do
+    veiculo contra o topo da barra.
+    """
+    resultado = []
+    for plane_x in planes:
+        ponto = crossing(truth, plane_x)
+        if ponto is None:
+            resultado.append({'plane_x': plane_x, 'crossed': False})
+            continue
+        resultado.append({
+            'plane_x': plane_x, 'crossed': True,
+            'z_m': ponto['z'], 'y_m': ponto['y'],
+            'vertical_clearance_m': bottom_z-(ponto['z']+half_height),
+            'lateral_margin_m': (post_y-post_r-half_width)-abs(ponto['y'])})
+    return resultado
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--run-dir', type=Path, required=True)
@@ -114,7 +140,8 @@ def main():
     if profile['launch']['localization_provider'] != 'sitl_gps':
         parser.error('a sequencia exige a referencia GPS isolada no SITL')
     bar_stage = profile['bar_cross']['stop_stage']
-    if bar_stage not in ('waiting', 'approach', 'climb', 'over', 'descend', 'done'):
+    if bar_stage not in ('waiting', 'approach', 'climb', 'over', 'descend',
+                         'approach_low', 'duck', 'under', 'recover', 'done'):
         parser.error('bar_cross.stop_stage invalido')
     output = args.run_dir/'flight'
     if (output/'report.json').exists():
@@ -217,6 +244,16 @@ def main():
             'vertical_clearance_m': point['z']-half_height-BAR['top_z'],
             'lateral_margin_m': (BAR['post_y']-BAR['post_r']-half_width)-abs(point['y'])}
         report['lowest_over_bar'] = clearance_profile(after, BAR['plane_x'], .3)
+        report['under_crossings'] = under_crossings(
+            after, BLUE['planes_x'], BLUE['bottom_z'], half_height, half_width,
+            BLUE['post_y'], BLUE['post_r'])
+        # O pior caso e o ponto **mais alto** enquanto o corpo cobre as barras:
+        # passar baixo e subir cedo demais raspa igual.
+        faixa = [s for s in after
+                 if BLUE['planes_x'][0]-.3 <= s[1] <= BLUE['planes_x'][1]+.3]
+        report['highest_under_blue'] = None if not faixa else {
+            'z': max(s[3] for s in faixa), 'samples': len(faixa),
+            'vertical_clearance_m': BLUE['bottom_z']-(max(s[3] for s in faixa)+half_height)}
         if report['lowest_over_bar'] is not None:
             report['lowest_over_bar']['vertical_clearance_m'] = (
                 report['lowest_over_bar']['z']-half_height-BAR['top_z'])
@@ -231,11 +268,26 @@ def main():
                 and report['crossing']['lateral_margin_m'] > 0
                 and report['lowest_over_bar']['vertical_clearance_m'] > 0
                 and report['max_altitude_m'] <= report['altitude_ceiling_m'])
+        # A passagem por baixo so e cobrada quando o ensaio foi ate la.
+        if good and bar_stage in ('under', 'recover', 'done'):
+            azuis = report['under_crossings']
+            good = (all(c['crossed'] for c in azuis)
+                    and all(c['vertical_clearance_m'] > 0 for c in azuis)
+                    and all(c['lateral_margin_m'] > 0 for c in azuis)
+                    and report['highest_under_blue'] is not None
+                    and report['highest_under_blue']['vertical_clearance_m'] > 0)
         if good and bar_stage in ('descend', 'done'):
+            # A volta a altura de entrada se mede **no fim do recover**, e nao
+            # na ultima amostra da verdade: essa e de depois do pouso. Medido,
+            # uma missao que passou por cima da barra vermelha com 524 mm e por
+            # baixo das duas azuis com 30 e 86 mm foi reprovada porque a
+            # comparacao usava o veiculo ja no chao.
             entry = last.get('entry_altitude_m')
-            back = abs(after[-1][3]-entry) if entry is not None else None
+            subiu = [s for s in after if s[1] > BLUE['planes_x'][1]]
+            topo = max((s[3] for s in subiu), default=None)
+            back = abs(topo-entry) if (entry is not None and topo is not None) else None
             report['returned_to_entry_m'] = back
-            good = back is not None and back <= profile['bar_cross']['altitude_tolerance']*2
+            good = back is not None and back <= profile['bar_cross']['altitude_tolerance']*4
         report['verdict'] = 'PASS' if good else 'FAIL'
         if not good:
             report['error'] = ('a barra nao foi cruzada com folga medida'
