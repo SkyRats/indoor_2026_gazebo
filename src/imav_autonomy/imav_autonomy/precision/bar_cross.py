@@ -65,7 +65,7 @@ from ardupilot_msgs.msg import Status
 from nav_msgs.msg import Odometry
 from rclpy.qos import qos_profile_sensor_data
 from rclpy.serialization import deserialize_message
-from sensor_msgs.msg import LaserScan
+from sensor_msgs.msg import LaserScan, Range
 from std_msgs.msg import String
 from std_srvs.srv import SetBool
 
@@ -78,20 +78,25 @@ __all__ = ['BarCross', 'STAGES', 'clamp', 'clearance_consensus', 'main']
 class BarCross(Base, BarCrossPolicy):
     def __init__(self):
         super().__init__('bar_cross', [
-            'standoff', 'distance_tolerance', 'approach_speed', 'climb_speed',
-            'descend_speed', 'crossing_speed', 'over_distance', 'search_distance',
-            'detection_range', 'clear_margin', 'clear_dwell', 'vertical_clearance',
-            'corridor_radius', 'altitude_tolerance', 'ceiling_margin',
+            'standoff', 'distance_tolerance', 'lateral_tolerance', 'approach_speed',
+            'cruise_speed', 'slow_distance', 'climb_speed', 'descend_speed',
+            'crossing_speed', 'over_distance', 'search_distance', 'clear_dwell',
+            'vertical_clearance', 'elevation_margin', 'lateral_gain', 'max_lateral_speed',
+            'corridor_radius', 'altitude_tolerance', 'ceiling_margin', 'max_altitude',
             'lidar_max_age', 'detection_timeout', 'proposal_ttl', 'stage_timeout',
-            'baton_timeout', 'max_altitude', 'bar_range_match'])
+            'baton_timeout', 'bar_range_match', 'bar_height_min', 'bar_height_max',
+            'exit_height'])
         self.declare_parameter('stop_stage', rclpy.Parameter.Type.STRING)
         stop_stage = self.get_parameter('stop_stage').value
-        BarCrossPolicy.__init__(self, self.settings, stop_stage)
+        self.declare_parameter('handover', rclpy.Parameter.Type.BOOL)
+        BarCrossPolicy.__init__(self, self.settings, stop_stage,
+                                self.get_parameter('handover').value)
         self.pub = self.create_publisher(String, '/autonomy/proposals/precision', 10)
         self.status = self.create_publisher(String, '/autonomy/bar/status', 10)
         self.create_subscription(String, '/perception/bars', self.on_bars, 10)
         self.create_subscription(String, '/autonomy/precision/status', self.on_window, 10)
         self.create_subscription(LaserScan, '/scan', self.on_scan, qos_profile_sensor_data)
+        self.create_subscription(Range, '/range/down', self.on_range, qos_profile_sensor_data)
         self.create_subscription(Status, '/ap/status', self.on_ap,
                                  qos_profile_sensor_data, raw=True)
         self.create_subscription(Odometry, '/localization/odom', self.on_odom,
@@ -114,6 +119,10 @@ class BarCross(Base, BarCrossPolicy):
                 and 0 <= self.now()-stamp_seconds(msg.header.stamp) < .5):
             self.odom, self.odom_at = msg, time.monotonic()
 
+    def on_range(self, msg):
+        if math.isfinite(msg.range) and msg.min_range <= msg.range <= msg.max_range:
+            self.height, self.height_at = float(msg.range), time.monotonic()
+
     def on_scan(self, msg):
         self.scan, self.scan_at = msg, time.monotonic()
         self.scan_stamp = stamp_seconds(msg.header.stamp)
@@ -133,6 +142,7 @@ class BarCross(Base, BarCrossPolicy):
         ahead = self.corridor() if self.odom is not None else None
         self.status.publish(String(data=json.dumps({
             'stage': self.stage, 'note': note, 'stop_stage': self.stop_stage,
+            'handover': self.handover,
             'enabled': self.enabled, 'completed_stages': list(self.completed),
             'abort': self.abort, 'baton': self.baton(),
             'flight_ready': self.flight_ready(), 'health': self.state,
@@ -140,6 +150,7 @@ class BarCross(Base, BarCrossPolicy):
             'corridor_clear': ahead is not None and not math.isfinite(ahead),
             'blocked_at_m': self.blocked_at,
             'altitude_m': self.altitude() if self.odom is not None else None,
+            'height_m': self.height if self.height_fresh() else None,
             'entry_altitude_m': self.entry_altitude,
             'bar_seen': self.fresh_bar(),
             'bar_tracking_state': self.bar_tracking_state,
@@ -149,8 +160,11 @@ class BarCross(Base, BarCrossPolicy):
             'clearance_reason': self.last_clearance_reason,
             'blocking_class': (None if ahead is None else self.blocking_class(ahead)),
             'bar_class': self.bar.get('class') if self.fresh_bar() else None,
-            'bar_range_m': self.bar.get('range_m') if self.fresh_bar() else None,
+            'bar_range_m': self.bar.get('range_geom_m') if self.fresh_bar() else None,
+            'bar_elevation_rad': self.bar.get('elevation_rad') if self.fresh_bar() else None,
+            'bar_bearing_rad': self.bar.get('bearing_rad') if self.fresh_bar() else None,
             'bar_top_z_m': self.bar_top_z,
+            'bar_top_used_m': self.top(),
             'travelled_m': self.travelled() if self.odom is not None else None,
             'velocity': None if velocity is None else list(velocity)})))
 

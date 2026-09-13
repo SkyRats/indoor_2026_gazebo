@@ -24,6 +24,18 @@ launch:
     meaning: sobe o comportamento que passa por cima da barra, depois da janela
     safety: primeiro no do repo que propoe movimento vertical; so em perfil de experimento
     evidence: ADR 0015 para o envelope vertical, ADR 0016 para o que a camera mede
+  bar_under:
+    type: bool
+    unit: '-'
+    meaning: sobe o comportamento que passa por baixo das barras azuis, depois da barra vermelha
+    safety: desce ate perto do piso; so em perfil de experimento e so com bar_cross entregando (handover)
+    evidence: ADR 0019
+  tube_pass:
+    type: bool
+    unit: '-'
+    meaning: sobe o comportamento que atravessa o quadro de tubos por dentro, pelo vao que cabe o envelope
+    safety: 33 mm de folga lateral por lado; so em perfil de experimento e so com bar_under entregando
+    evidence: ADR 0019 rev. 4; Fig. 13b do rulebook V4
   perception:
     type: bool
     unit: '-'
@@ -164,183 +176,245 @@ bar_cross:
     unit: '-'
     meaning: ultimo estagio permitido - waiting, approach, climb, over, descend, done
     safety: cada estagio so e liberado depois que o anterior produziu numero medido
-    evidence: 'nenhuma subida em voo foi medida ainda; waiting e o unico estagio sem risco'
+    evidence: 'escada do ADR 0012'
+  handover:
+    type: bool
+    unit: '-'
+    meaning: ao terminar, calar em vez de propor zero, entregando o veiculo ao comportamento seguinte
+    safety: com false o comportamento seguinte disputa o arbitro com um fluxo de zeros
+    evidence: mesmo mecanismo de window_traverse.handover; ADR 0019
   standoff:
     type: float
     unit: m
-    meaning: distancia ate a barra em que o veiculo para antes de subir
+    meaning: distancia camera-barra em que o veiculo para antes da manobra vertical
     min: 0.4
     max: 3.0
-    safety: valor baixo poe o veto do escudo dentro da manobra e a subida nunca e aceita
-    evidence: 'parado, o escudo exige mais que parada(0)+raio = 0.33 m no minimo global; 0.80 m deixa folga'
+    safety: valor baixo poe o veto do escudo dentro da manobra
+    evidence: '0.80 m: a parada a 0.25 m/s com raio e 0.44 m'
   distance_tolerance:
     type: float
     unit: m
     meaning: erro de distancia aceito para dar a aproximacao por terminada
     min: 0.02
     max: 0.5
-    safety: tolerancia larga inicia a subida mais perto da barra do que o previsto
-    evidence: '0.10 m; a diferenca entre 0.70 e 0.90 m nao muda o veto do escudo'
+    safety: tolerancia larga inicia a manobra vertical fora do standoff
+    evidence: '0.10 m'
+  lateral_tolerance:
+    type: float
+    unit: m
+    meaning: erro lateral (barra centrada no quadro) aceito para dar a aproximacao por terminada
+    min: 0.02
+    max: 0.5
+    safety: fora do centro o corpo passa perto de um poste
+    evidence: '0.10 m: postes a 0.75 m do centro'
   approach_speed:
     type: float
     unit: m/s
-    meaning: teto da velocidade de aproximacao da barra
+    meaning: teto da velocidade de aproximacao perto do standoff
     min: 0.05
     max: 1.0
-    safety: velocidade alta faz a parada exigida ultrapassar o standoff e o escudo veta o avanco
-    evidence: '0.25 m/s exige 0.44 m com raio; o standoff e 0.80 m'
+    safety: velocidade alta faz a parada exigida ultrapassar o standoff e o escudo veta
+    evidence: '0.25 m/s'
+  cruise_speed:
+    type: float
+    unit: m/s
+    meaning: teto da velocidade de aproximacao a mais de slow_distance do standoff
+    min: 0.05
+    max: 1.0
+    safety: acima de max_speed do escudo a proposta e recusada inteira
+    evidence: '0.50 m/s, como na janela'
+  slow_distance:
+    type: float
+    unit: m
+    meaning: erro de distancia abaixo do qual o avanco satura em approach_speed
+    min: 0.1
+    max: 3.0
+    safety: curta demais chega rapido e o escudo veta
+    evidence: '0.50 m, como na janela'
   climb_speed:
     type: float
     unit: m/s
-    meaning: velocidade de subida proposta para passar por cima da barra
+    meaning: teto da velocidade de subida
     min: 0.05
     max: 1.0
-    safety: acima do max_climb_rate do escudo a proposta inteira e recusada, inclusive a parte lateral
-    evidence: '0.30 m/s, abaixo do max_climb_rate de 0.40 do ADR 0015'
+    safety: acima do max_climb_rate do escudo a proposta e recusada
+    evidence: '0.30 m/s'
   descend_speed:
     type: float
     unit: m/s
-    meaning: velocidade de descida de volta a altura de entrada
+    meaning: teto da velocidade de descida
     min: 0.05
     max: 1.0
-    safety: descida rapida exige mais espaco medido pelo rangefinder e pode ser vetada em voo baixo
-    evidence: '0.25 m/s; o veto de descida do ADR 0015 usa a mesma frenagem do horizontal'
+    safety: descida rapida exige mais espaco medido pelo rangefinder
+    evidence: '0.25 m/s'
   crossing_speed:
     type: float
     unit: m/s
-    meaning: velocidade de avanco por cima da barra
+    meaning: velocidade de avanco durante a passagem
     min: 0.05
     max: 1.0
-    safety: deriva acumula com tempo, mas velocidade alta encurta a distancia de parada disponivel
-    evidence: '0.40 m/s; por cima da barra o corredor abre para varios metros'
-  over_distance:
-    type: float
-    unit: m
-    meaning: quanto avancar por cima antes de comecar a descer
-    min: 0.3
-    max: 4.0
-    safety: valor curto inicia a descida com o veiculo ainda sobre a barra
-    evidence: '1.20 m = standoff 0.80 + raio 0.23 + folga; poe o corpo inteiro alem do plano'
+    safety: deriva acumula com tempo; velocidade alta encurta a distancia de parada
+    evidence: '0.40 m/s'
   search_distance:
     type: float
     unit: m
-    meaning: quanto avancar procurando a barra antes de desistir
+    meaning: avanco maximo procurando a barra antes de desistir
     min: 0.2
-    max: 5.0
-    safety: valor alto leva o veiculo arena adentro quando a barra nao esta onde se esperava
-    evidence: '1.50 m; a barra fica 0.9 m adiante de onde a travessia da janela termina'
-  detection_range:
-    type: float
-    unit: m
-    meaning: corredor abaixo disto conta como obstaculo fechando o caminho
-    min: 0.5
-    max: 10.0
-    safety: valor alto toma o fundo do hall por barra e para longe demais
-    evidence: '2.50 m; pelo vao da janela o LiDAR devolvia 3.196 m com a barra atras'
-  bar_range_match:
-    type: float
-    unit: m
-    meaning: diferenca maxima entre o alcance da barra vista e o corredor para ela ser o que bloqueia
-    min: 0.05
-    max: 2.0
-    safety: valor alto atribui ao obstaculo do caminho a cor de outra coisa da cena
-    evidence: 0.40 m; o erro do alcance medido no ADR 0016 fica em 0.04 m, o resto e folga de associacao
-  clear_margin:
-    type: float
-    unit: m
-    meaning: quanto o corredor precisa abrir alem da distancia em que a barra fechava
-    min: 0.2
-    max: 5.0
-    safety: valor baixo declara caminho livre com a barra ainda no plano da varredura
-    evidence: '1.00 m; a transicao medida vai de ~0.9 m para varios metros'
+    max: 6.0
+    safety: sem teto o comportamento anda ate o proximo obstaculo
+    evidence: 'ver perfil'
   clear_dwell:
     type: float
     unit: s
-    meaning: por quanto tempo o caminho precisa ficar aberto antes de avancar
-    min: 0.1
+    meaning: tempo que uma condicao precisa se manter antes de mudar de estagio
+    min: 0.0
     max: 5.0
-    safety: dwell curto aceita uma varredura solta como prova de caminho livre
-    evidence: '0.5 s; o LiDAR publica a 10 Hz, entao sao cinco varreduras'
+    safety: sem dwell uma leitura que pisca muda de estagio sozinha
+    evidence: '0.5 s'
   vertical_clearance:
     type: float
     unit: m
-    meaning: altura minima acima do topo medido da barra para dar a subida por concluida
+    meaning: folga entre a altitude do centro e a borda medida da barra
     min: 0.05
     max: 1.0
-    safety: folga pequena passa raspando quando o topo foi medido com erro
-    evidence: '0.25 m; o erro do topo medido no dataset do ADR 0016 fica em 0.02 m'
+    safety: menor que meia altura do envelope o corpo toca a barra
+    evidence: '0.25 m no base; 0.15 m no circuito (meia altura 0.08)'
+  elevation_margin:
+    type: float
+    unit: rad
+    meaning: elevacao minima da barra em relacao ao eixo optico para a camera afirmar acima/abaixo
+    min: 0.02
+    max: 0.6
+    safety: margem pequena aceita ruido de um pixel como evidencia
+    evidence: '0.12 rad: 0.18 m a 1.5 m ou 0.10 m a 0.8 m; 1 px e 0.003 rad'
+  lateral_gain:
+    type: float
+    unit: 1/s
+    meaning: ganho da correcao lateral sobre o deslocamento da barra no quadro
+    min: 0.1
+    max: 3.0
+    safety: ganho alto oscila
+    evidence: '0.8'
+  max_lateral_speed:
+    type: float
+    unit: m/s
+    meaning: teto da correcao lateral
+    min: 0.05
+    max: 1.0
+    safety: o escudo freia pelo corredor na direcao do comando
+    evidence: '0.25 m/s, como na janela'
   corridor_radius:
     type: float
     unit: m
-    meaning: meia-largura do corredor que o comportamento le no LiDAR
+    meaning: meia-largura do corredor do LiDAR usado como veto
     min: 0.1
     max: 1.0
-    safety: corredor mais estreito que o do escudo declara livre o que o escudo ainda veta, e o veiculo trava propondo contra um veto
-    evidence: '0.23 m, igual ao safety_shield.radius; nunca menor que ele'
+    safety: menor que safety_shield.radius o comportamento declara livre o que o escudo veta
+    evidence: 'igual ao raio do escudo'
   altitude_tolerance:
     type: float
     unit: m
-    meaning: erro de altura aceito para dar a descida por terminada
+    meaning: erro de altitude aceito para dar a volta a altura de entrada por terminada
     min: 0.02
     max: 0.5
-    safety: tolerancia larga devolve o voo a uma altura diferente da que a proxima etapa espera
+    safety: tolerancia larga entrega o veiculo fora da altura do proximo comportamento
     evidence: '0.10 m'
-  ceiling_margin:
-    type: float
-    unit: m
-    meaning: quanto abaixo do teto o comportamento desiste da subida
-    min: 0.05
-    max: 1.0
-    safety: sem margem o comportamento sobe ate o escudo vetar e fica propondo contra o veto
-    evidence: '0.15 m abaixo dos 2.50 m do ADR 0015: quem para e o comportamento, nao o veto'
-  max_altitude:
-    type: float
-    unit: m
-    meaning: teto de altitude que o comportamento respeita, igual ao do escudo
-    min: 0.5
-    max: 10.0
-    safety: valor acima do teto do escudo faz o comportamento pedir o que sera recusado
-    evidence: '2.50 m, a mesma cota do ADR 0015, ancorada no topo dos postes em 2.00 m'
   lidar_max_age:
     type: float
     unit: s
-    meaning: idade maxima da varredura para qualquer decisao do comportamento
-    min: 0.05
-    max: 2.0
-    safety: varredura velha decide a subida pelo caminho de um instante que ja passou
-    evidence: '0.15 s; o LiDAR publica a 10 Hz'
+    meaning: idade maxima da varredura para ela contar como veto
+    min: 0.02
+    max: 1.0
+    safety: varredura velha carrega o obstaculo de onde o veiculo ja saiu
+    evidence: '0.15 s'
   detection_timeout:
     type: float
     unit: s
-    meaning: idade maxima da deteccao de barra para confirmar classe e topo
+    meaning: idade maxima da ultima barra vista para ela contar
     min: 0.1
     max: 5.0
-    safety: deteccao velha confirma uma classe que pode nao ser mais a que esta na frente
-    evidence: '0.6 s; a percepcao publica a 8 Hz'
+    safety: barra velha carrega uma cota que pode nao ser mais a desta barra
+    evidence: '0.6 s'
   proposal_ttl:
     type: float
     unit: s
     meaning: validade da proposta publicada
     min: 0.05
-    max: 2.0
-    safety: ttl longo mantem comando velho valido depois que o no parar
-    evidence: '0.3 s, o mesmo do window_traverse'
+    max: 1.0
+    safety: TTL longo deixa comando vencido continuar valendo
+    evidence: '0.3 s'
   stage_timeout:
     type: float
     unit: s
-    meaning: tempo maximo num estagio antes de desistir e parar
-    min: 2.0
+    meaning: tempo maximo em qualquer estagio antes de desistir
+    min: 5.0
     max: 300.0
-    safety: sem teto o veiculo fica indefinidamente propondo contra um veto
-    evidence: '30 s; a manobra inteira nao passa de alguns segundos'
+    safety: sem teto um estagio que nunca libera fica propondo para sempre
+    evidence: '30 s'
   baton_timeout:
     type: float
     unit: s
-    meaning: idade maxima do status da janela para o bastao contar como recebido
-    min: 0.2
+    meaning: quanto tempo o bastao do comportamento anterior continua valendo
+    min: 0.5
     max: 10.0
-    safety: bastao velho assume o veiculo depois que a janela ja voltou a comandar
-    evidence: '2.0 s; o window_traverse publica status a 20 Hz'
+    safety: bastao eterno faria o comportamento assumir muito depois de o anterior ter entregue
+    evidence: '2 s'
+  bar_range_match:
+    type: float
+    unit: m
+    meaning: diferenca maxima entre o alcance geometrico de uma barra e o corredor para dizer que e ela que fecha o caminho
+    min: 0.05
+    max: 2.0
+    safety: larga demais atribui a barra o que fecha o corredor
+    evidence: '0.40 m'
+  over_distance:
+    type: float
+    unit: m
+    meaning: avanco por cima, medido em odom, ate dar a passagem por feita
+    min: 0.5
+    max: 5.0
+    safety: curto demais desce com a barra ainda embaixo
+    evidence: '1.2 m: 0.8 de standoff + 0.4 de corpo e folga'
+  ceiling_margin:
+    type: float
+    unit: m
+    meaning: margem abaixo de max_altitude em que a subida desiste
+    min: 0.0
+    max: 1.0
+    safety: sem margem a subida encosta no teto do escudo
+    evidence: '0.15 m'
+  max_altitude:
+    type: float
+    unit: m
+    meaning: teto da subida
+    min: 0.5
+    max: 5.0
+    safety: igual ao teto do escudo, para a manobra desistir antes de ser vetada
+    evidence: '2.5 m'
+  bar_height_min:
+    type: float
+    unit: m
+    meaning: altura minima do centro da barra acima do chao (rangefinder) para uma observacao contar como esta barra
+    min: 0.0
+    max: 4.0
+    safety: sem a faixa, uma faixa azul do piso ou a travessa de uma moldura viram "a barra" (runs 20260913T070542/065718)
+    evidence: '1.0 m: alturas do rulebook 1.20/1.60/1.98 para a vermelha'
+  bar_height_max:
+    type: float
+    unit: m
+    meaning: altura maxima do centro da barra acima do chao para uma observacao contar como esta barra
+    min: 0.0
+    max: 4.0
+    safety: idem; a moldura da janela 2 tem a travessa de cima a 1.85 m
+    evidence: '2.2 m: idem'
+  exit_height:
+    type: float
+    unit: m
+    meaning: altura acima do chao (rangefinder) a que o veiculo desce depois da barra, antes de entregar
+    min: 0.3
+    max: 3.0
+    safety: alta demais a barra azul fica fora do quadro da camera frontal e a manobra seguinte nao a ve a tempo
+    evidence: '1.0 m: a azul a 0.80 fica a -11 graus a 1 m; a travessa da moldura (1.85) sai do quadro (run 20260913T070542)'
 
 sensors:
   _owner: imav_sim/model_builder.py
@@ -823,6 +897,14 @@ safety_shield:
     max: 2.0
     safety: margem zero aceita parar encostado
     evidence: valor conservador
+  self_radius:
+    type: float
+    unit: 'm'
+    meaning: 'raio da propria fuselagem visto pelo LiDAR: ecos mais perto que isto sao o veiculo, nao obstaculo'
+    min: 0.05
+    max: 0.5
+    safety: 'pequeno demais deixa o anel de ecos proprios dentro do corredor e o escudo veta tudo; grande demais esconde um obstaculo encostado, que a frenagem tambem nao evitaria'
+    evidence: '0.20 m: em voo o anel de ecos proprios vai de 0.10 a 0.19 m (runs 20260913T073832 e 203850); e uma propriedade do veiculo, independente do raio do corredor'
   radius:
     type: float
     unit: m
@@ -1297,6 +1379,14 @@ perception:
     max: 100
     safety: valor 1 aceita lasca de uma linha, que ganha a selecao pela mais alta
     evidence: a barra de 60 mm a 5 m ocupa 3.8 px com fy=320
+  bar_geom_max_thickness_px:
+    type: int
+    unit: 'px'
+    meaning: 'espessura maxima para publicar o alcance pela espessura sem alcance estereo'
+    min: 8
+    max: 200
+    safety: 'alto demais da alcance a qualquer mancha da cor; baixo demais deixa a barra de perto sem alcance'
+    evidence: '64 px: 0.06 m a 0.30 m; a vermelha a 0.8 m mede 25-43 px, o fantasma azul do run 20260913T075635 media 103'
   ground_search_top:
     type: float
     unit: '-'
@@ -1385,6 +1475,22 @@ perception:
     max: 2
     safety: valor alto deixa publicar alcance de fundo como se fosse da barra
     evidence: 0.2 m; o alcance errado de 3.58 m a 0.60 m implicava 300 mm
+  bar_diameter_red:
+    type: float
+    unit: m
+    meaning: diametro do tubo da barra vermelha, para o alcance pela espessura aparente
+    min: 0.01
+    max: 0.3
+    safety: diametro errado escala o alcance geometrico e a cota do topo
+    evidence: '0.06 m: cilindro r=0.03 do asset (model.sdf); o rulebook fixa o tubo e so muda a altura'
+  bar_diameter_blue:
+    type: float
+    unit: m
+    meaning: diametro do tubo das barras azuis, para o alcance pela espessura aparente
+    min: 0.01
+    max: 0.3
+    safety: diametro errado escala o alcance geometrico e a cota do fundo
+    evidence: '0.05 m: cilindros r=0.025 do asset (model.sdf)'
   bar_probe_px:
     type: int
     unit: 'px'
@@ -1622,6 +1728,22 @@ window_traverse:
     max: 1
     safety: TTL longo deixa comando vencido continuar valendo
     evidence: '0.3 s; o no propoe a 20 Hz'
+  cruise_speed:
+    type: float
+    unit: m/s
+    meaning: teto da velocidade de avanco enquanto o alvo esta a mais de slow_distance
+    min: 0.05
+    max: 1.0
+    safety: acima de max_speed do escudo a proposta inteira e recusada; o escudo freia pelo corredor de qualquer forma
+    evidence: '0.50 m/s: a aproximacao de 2.5 m a 1.5 m levava ~30 s a 0.20 m/s; longe do painel nao ha folga em jogo'
+  slow_distance:
+    type: float
+    unit: m
+    meaning: erro de distancia abaixo do qual o avanco satura em approach_speed em vez de cruise_speed
+    min: 0.1
+    max: 3.0
+    safety: curta demais chega rapido perto do painel e a parada exigida pelo escudo veta o avanco
+    evidence: '0.50 m: a 0.5 m/s a parada com raio e 0.53 m; abaixo disso 0.20 m/s'
 
 sitl_gps_reference:
   _owner: imav_localization/sitl_gps_reference.py
@@ -1671,3 +1793,467 @@ health_supervisor:
     max: 100000.0
     safety: aceitar covariancia absurda e o mesmo que nao verificar
     evidence: o RTAB-Map usa 9999 para sinalizar perda
+
+bar_under:
+  _owner: imav_autonomy/precision/bar_under.py
+  _kind: ros
+  stop_stage:
+    type: str
+    unit: '-'
+    meaning: ultimo estagio permitido - waiting, approach, descend, under, climb, done
+    safety: cada estagio so e liberado depois que o anterior produziu numero medido
+    evidence: 'escada do ADR 0012 aplicada a passagem por baixo; ADR 0019'
+  handover:
+    type: bool
+    unit: '-'
+    meaning: ao terminar, calar em vez de propor zero, entregando ao comportamento seguinte
+    safety: com false o tube_pass disputa o arbitro com um fluxo de zeros
+    evidence: mesmo mecanismo de window_traverse.handover; ADR 0019
+  standoff:
+    type: float
+    unit: m
+    meaning: distancia camera-barra em que o veiculo para antes da manobra vertical
+    min: 0.4
+    max: 3.0
+    safety: valor baixo poe o veto do escudo dentro da manobra
+    evidence: '0.80 m: a parada a 0.25 m/s com raio e 0.44 m'
+  distance_tolerance:
+    type: float
+    unit: m
+    meaning: erro de distancia aceito para dar a aproximacao por terminada
+    min: 0.02
+    max: 0.5
+    safety: tolerancia larga inicia a manobra vertical fora do standoff
+    evidence: '0.10 m'
+  lateral_tolerance:
+    type: float
+    unit: m
+    meaning: erro lateral (barra centrada no quadro) aceito para dar a aproximacao por terminada
+    min: 0.02
+    max: 0.5
+    safety: fora do centro o corpo passa perto de um poste
+    evidence: '0.10 m: postes a 0.75 m do centro'
+  approach_speed:
+    type: float
+    unit: m/s
+    meaning: teto da velocidade de aproximacao perto do standoff
+    min: 0.05
+    max: 1.0
+    safety: velocidade alta faz a parada exigida ultrapassar o standoff e o escudo veta
+    evidence: '0.25 m/s'
+  cruise_speed:
+    type: float
+    unit: m/s
+    meaning: teto da velocidade de aproximacao a mais de slow_distance do standoff
+    min: 0.05
+    max: 1.0
+    safety: acima de max_speed do escudo a proposta e recusada inteira
+    evidence: '0.50 m/s, como na janela'
+  slow_distance:
+    type: float
+    unit: m
+    meaning: erro de distancia abaixo do qual o avanco satura em approach_speed
+    min: 0.1
+    max: 3.0
+    safety: curta demais chega rapido e o escudo veta
+    evidence: '0.50 m, como na janela'
+  climb_speed:
+    type: float
+    unit: m/s
+    meaning: teto da velocidade de subida
+    min: 0.05
+    max: 1.0
+    safety: acima do max_climb_rate do escudo a proposta e recusada
+    evidence: '0.30 m/s'
+  descend_speed:
+    type: float
+    unit: m/s
+    meaning: teto da velocidade de descida
+    min: 0.05
+    max: 1.0
+    safety: descida rapida exige mais espaco medido pelo rangefinder
+    evidence: '0.25 m/s'
+  crossing_speed:
+    type: float
+    unit: m/s
+    meaning: velocidade de avanco durante a passagem
+    min: 0.05
+    max: 1.0
+    safety: deriva acumula com tempo; velocidade alta encurta a distancia de parada
+    evidence: '0.40 m/s'
+  search_distance:
+    type: float
+    unit: m
+    meaning: avanco maximo procurando a barra antes de desistir
+    min: 0.2
+    max: 6.0
+    safety: sem teto o comportamento anda ate o proximo obstaculo
+    evidence: 'ver perfil'
+  clear_dwell:
+    type: float
+    unit: s
+    meaning: tempo que uma condicao precisa se manter antes de mudar de estagio
+    min: 0.0
+    max: 5.0
+    safety: sem dwell uma leitura que pisca muda de estagio sozinha
+    evidence: '0.5 s'
+  vertical_clearance:
+    type: float
+    unit: m
+    meaning: folga entre a altitude do centro e a borda medida da barra
+    min: 0.05
+    max: 1.0
+    safety: menor que meia altura do envelope o corpo toca a barra
+    evidence: '0.25 m no base; 0.15 m no circuito (meia altura 0.08)'
+  elevation_margin:
+    type: float
+    unit: rad
+    meaning: elevacao minima da barra em relacao ao eixo optico para a camera afirmar acima/abaixo
+    min: 0.02
+    max: 0.6
+    safety: margem pequena aceita ruido de um pixel como evidencia
+    evidence: '0.12 rad: 0.18 m a 1.5 m ou 0.10 m a 0.8 m; 1 px e 0.003 rad'
+  lateral_gain:
+    type: float
+    unit: 1/s
+    meaning: ganho da correcao lateral sobre o deslocamento da barra no quadro
+    min: 0.1
+    max: 3.0
+    safety: ganho alto oscila
+    evidence: '0.8'
+  max_lateral_speed:
+    type: float
+    unit: m/s
+    meaning: teto da correcao lateral
+    min: 0.05
+    max: 1.0
+    safety: o escudo freia pelo corredor na direcao do comando
+    evidence: '0.25 m/s, como na janela'
+  corridor_radius:
+    type: float
+    unit: m
+    meaning: meia-largura do corredor do LiDAR usado como veto
+    min: 0.1
+    max: 1.0
+    safety: menor que safety_shield.radius o comportamento declara livre o que o escudo veta
+    evidence: 'igual ao raio do escudo'
+  altitude_tolerance:
+    type: float
+    unit: m
+    meaning: erro de altitude aceito para dar a volta a altura de entrada por terminada
+    min: 0.02
+    max: 0.5
+    safety: tolerancia larga entrega o veiculo fora da altura do proximo comportamento
+    evidence: '0.10 m'
+  lidar_max_age:
+    type: float
+    unit: s
+    meaning: idade maxima da varredura para ela contar como veto
+    min: 0.02
+    max: 1.0
+    safety: varredura velha carrega o obstaculo de onde o veiculo ja saiu
+    evidence: '0.15 s'
+  detection_timeout:
+    type: float
+    unit: s
+    meaning: idade maxima da ultima barra vista para ela contar
+    min: 0.1
+    max: 5.0
+    safety: barra velha carrega uma cota que pode nao ser mais a desta barra
+    evidence: '0.6 s'
+  proposal_ttl:
+    type: float
+    unit: s
+    meaning: validade da proposta publicada
+    min: 0.05
+    max: 1.0
+    safety: TTL longo deixa comando vencido continuar valendo
+    evidence: '0.3 s'
+  stage_timeout:
+    type: float
+    unit: s
+    meaning: tempo maximo em qualquer estagio antes de desistir
+    min: 5.0
+    max: 300.0
+    safety: sem teto um estagio que nunca libera fica propondo para sempre
+    evidence: '30 s'
+  baton_timeout:
+    type: float
+    unit: s
+    meaning: quanto tempo o bastao do comportamento anterior continua valendo
+    min: 0.5
+    max: 10.0
+    safety: bastao eterno faria o comportamento assumir muito depois de o anterior ter entregue
+    evidence: '2 s'
+  bar_range_match:
+    type: float
+    unit: m
+    meaning: diferenca maxima entre o alcance geometrico de uma barra e o corredor para dizer que e ela que fecha o caminho
+    min: 0.05
+    max: 2.0
+    safety: larga demais atribui a barra o que fecha o corredor
+    evidence: '0.40 m'
+  under_distance:
+    type: float
+    unit: m
+    meaning: avanco por baixo, medido em odom, ate dar a passagem por feita
+    min: 0.5
+    max: 5.0
+    safety: curto demais sobe com a segunda barra azul ainda em cima; longo demais entra no standoff dos tubos
+    evidence: '1.4 m: 0.8 + 0.3 entre as barras + 0.3 de corpo e folga'
+  view_gain:
+    type: float
+    unit: 1/s
+    meaning: ganho do servo de elevacao que mantem a barra no centro do quadro durante a aproximacao
+    min: 0.1
+    max: 3.0
+    safety: ganho alto oscila em altitude; zero deixa a barra sair do quadro
+    evidence: '0.8'
+  min_height:
+    type: float
+    unit: m
+    meaning: altura sobre o chao, pelo rangefinder, abaixo da qual a manobra desiste
+    min: 0.1
+    max: 2.0
+    safety: piso em odom nao serve - a cota z do EKF-GPS chegou a 0.27 m da verdade; sem leitura recente do rangefinder a condicao e desconhecida e vale como piso
+    evidence: '0.30 m: passar sob a barra a 0.80 com folga de 0.15 poe o centro a ~0.55 m de altura; o escudo ja veta descida abaixo de parada+raio'
+  bar_height_min:
+    type: float
+    unit: m
+    meaning: altura minima do centro da barra acima do chao (rangefinder) para uma observacao contar como esta barra
+    min: 0.0
+    max: 4.0
+    safety: sem a faixa, uma faixa azul do piso ou a travessa de uma moldura viram "a barra" (runs 20260913T070542/065718)
+    evidence: '0.3 m: alturas do rulebook 0.40/0.80/1.20 para as azuis'
+  bar_height_max:
+    type: float
+    unit: m
+    meaning: altura maxima do centro da barra acima do chao para uma observacao contar como esta barra
+    min: 0.0
+    max: 4.0
+    safety: idem; a moldura da janela 2 tem a travessa de cima a 1.85 m
+    evidence: '1.4 m: idem; a travessa da moldura fica a 1.85'
+
+tube_pass:
+  _owner: imav_autonomy/precision/tube_pass.py
+  _kind: ros
+  stop_stage:
+    type: str
+    unit: '-'
+    meaning: 'ultimo estagio permitido - waiting, approach, pass, done'
+    safety: 'cada estagio so e liberado depois que o anterior produziu numero medido'
+    evidence: 'escada do ADR 0012 aplicada a passagem; ADR 0019 rev. 4'
+  handover:
+    type: bool
+    unit: '-'
+    meaning: 'ao terminar, calar em vez de propor zero, entregando a janela rearmada'
+    safety: 'com false a janela seguinte disputa o arbitro com um fluxo de zeros'
+    evidence: 'mesmo mecanismo de window_traverse.handover; ADR 0019'
+  standoff:
+    type: float
+    unit: 'm'
+    meaning: 'distancia do plano frontal do quadro em que o veiculo alinha antes de atravessar'
+    min: 0.4
+    max: 3.0
+    safety: 'valor baixo poe o veto do escudo dentro da manobra'
+    evidence: '0.6 m: acima dos 0.34 m que o escudo exige a 0.25 m/s; a entrega do bar_under ja deixa o plano a ~0.4 m e recuar mais volta para as barras azuis'
+  distance_tolerance:
+    type: float
+    unit: 'm'
+    meaning: 'erro de distancia ao plano frontal aceito para dar o alinhamento por terminado'
+    min: 0.02
+    max: 0.5
+    safety: 'tolerancia larga muda o ponto de captura da linha de travessia'
+    evidence: '0.08 m'
+  approach_speed:
+    type: float
+    unit: 'm/s'
+    meaning: 'teto da velocidade de aproximacao'
+    min: 0.05
+    max: 1.0
+    safety: 'velocidade alta faz a parada exigida ultrapassar o standoff e o escudo veta'
+    evidence: '0.25 m/s'
+  approach_gain:
+    type: float
+    unit: '1/s'
+    meaning: 'ganho proporcional sobre o erro de distancia ao plano frontal'
+    min: 0.1
+    max: 3.0
+    safety: 'ganho alto oscila; baixo nunca chega na tolerancia'
+    evidence: '0.6'
+  lateral_speed:
+    type: float
+    unit: 'm/s'
+    meaning: 'teto da velocidade lateral ao alinhar e ao seguir a diagonal'
+    min: 0.05
+    max: 1.0
+    safety: 'o escudo freia pelo corredor na direcao do comando; lateral rapido exige mais espaco de lado'
+    evidence: '0.20 m/s'
+  lateral_gain:
+    type: float
+    unit: '1/s'
+    meaning: 'ganho proporcional sobre o erro lateral'
+    min: 0.1
+    max: 3.0
+    safety: 'ganho alto oscila entre os postes; baixo nunca chega na tolerancia'
+    evidence: '1.2'
+  lateral_tolerance:
+    type: float
+    unit: 'm'
+    meaning: 'erro lateral aceito para dar o alinhamento na entrada por terminado'
+    min: 0.01
+    max: 0.2
+    safety: 'a entrada deixa 0.18 m do poste frontal; a saida 0.10 do de tras'
+    evidence: '0.05 m'
+  crossing_speed:
+    type: float
+    unit: 'm/s'
+    meaning: 'velocidade de avanco dentro do quadro'
+    min: 0.05
+    max: 1.0
+    safety: 'deriva acumula com tempo; velocidade alta encurta a distancia de parada'
+    evidence: '0.30 m/s'
+  entry_offset:
+    type: float
+    unit: 'm'
+    meaning: 'lateral, a esquerda do centro do quadro, em que o plano frontal e cruzado'
+    min: 0.0
+    max: 0.45
+    safety: 'acima de 0.28 o envelope toca o poste frontal (borda interna a 0.45)'
+    evidence: '0.10 m: 0.18 m de folga do poste frontal; o poste de tras ainda esta 1 m adiante'
+  exit_offset:
+    type: float
+    unit: 'm'
+    meaning: 'lateral, a esquerda do centro do quadro, ao chegar ao poste central de tras'
+    min: 0.22
+    max: 0.45
+    safety: 'abaixo de 0.22 o envelope toca o poste de tras (raio 0.05 + meio envelope 0.167)'
+    evidence: '0.32 m: 0.10 m de folga do poste de tras; sob a diagonal no pior lado sobra 0.21 m a 0.76 de altura'
+  pass_distance:
+    type: float
+    unit: 'm'
+    meaning: 'avanco em linha por odom a partir do alinhamento'
+    min: 0.5
+    max: 5.0
+    safety: 'curto demais entrega com o poste de tras ao lado do corpo'
+    evidence: '1.9 m: 0.6 de standoff + 1.0 de profundidade do quadro + 0.3 de corpo e folga'
+  pass_height:
+    type: float
+    unit: 'm'
+    meaning: 'altura acima do chao (rangefinder) em que a travessa e passada por cima'
+    min: 0.3
+    max: 2.0
+    safety: 'abaixo de 0.59 o corpo toca a travessa (0.461 + raio + meio envelope); acima de 0.97 toca a diagonal no pior lado a 0.32 m'
+    evidence: '0.76 m: travessa 0.461 + raio 0.05 + 0.25 de folga, a mesma folga da barra vermelha; Fig. 13b do V4 (cota fixa)'
+  vertical_gain:
+    type: float
+    unit: '1/s'
+    meaning: 'ganho proporcional sobre o erro de altura'
+    min: 0.1
+    max: 3.0
+    safety: 'ganho alto oscila; baixo nunca chega na tolerancia'
+    evidence: '0.8'
+  vertical_speed:
+    type: float
+    unit: 'm/s'
+    meaning: 'teto da velocidade vertical'
+    min: 0.05
+    max: 0.5
+    safety: 'acima do teto do escudo a proposta e vetada inteira'
+    evidence: '0.25 m/s'
+  vertical_tolerance:
+    type: float
+    unit: 'm'
+    meaning: 'erro de altura aceito para dar o alinhamento por terminado'
+    min: 0.01
+    max: 0.3
+    safety: 'a faixa livre acima da travessa tem 0.36 m para 0.16 de envelope'
+    evidence: '0.05 m'
+  frame_width:
+    type: float
+    unit: 'm'
+    meaning: 'distancia lateral entre os dois postes frontais'
+    min: 0.3
+    max: 3.0
+    safety: 'o par de postes e reconhecido por esta distancia; errar e nao achar o quadro'
+    evidence: '1.0 m, Fig. 13b do V4'
+  frame_depth:
+    type: float
+    unit: 'm'
+    meaning: 'distancia do plano frontal ao poste de tras'
+    min: 0.2
+    max: 3.0
+    safety: 'confirma o quadro e distribui a deriva lateral; nao decide sozinho'
+    evidence: '1.0 m, Fig. 13b do V4'
+  frame_tolerance:
+    type: float
+    unit: 'm'
+    meaning: 'tolerancia de posicao ao casar os ecos do LiDAR com o quadro'
+    min: 0.02
+    max: 0.5
+    safety: 'larga demais casa dois postes de janela como quadro'
+    evidence: '0.15 m: os postes das janelas estao a 1.5 m, fora da tolerancia'
+  blocked_ahead:
+    type: float
+    unit: 'm'
+    meaning: 'corredor a frente abaixo do qual a travessia para (dwell) e desiste'
+    min: 0.1
+    max: 2.0
+    safety: 'os postes ficam fora do corredor na diagonal; so o que esta no caminho conta'
+    evidence: '0.35 m'
+  search_distance:
+    type: float
+    unit: 'm'
+    meaning: 'avanco maximo procurando o quadro antes de desistir'
+    min: 0.2
+    max: 6.0
+    safety: 'sem teto o comportamento anda ate a janela seguinte'
+    evidence: '2.5 m'
+  corridor_radius:
+    type: float
+    unit: 'm'
+    meaning: 'meia-largura do corredor do LiDAR que o comportamento le'
+    min: 0.1
+    max: 1.0
+    safety: 'menor que safety_shield.radius o comportamento declara livre o que o escudo veta'
+    evidence: 'igual ao raio do escudo; no circuito 0.17 (meio envelope)'
+  clear_dwell:
+    type: float
+    unit: 's'
+    meaning: 'tempo parado exigido antes de trocar de estagio'
+    min: 0.1
+    max: 5.0
+    safety: 'sem dwell um quadro bom basta para avancar'
+    evidence: '0.5 s'
+  lidar_max_age:
+    type: float
+    unit: 's'
+    meaning: 'idade maxima da varredura para o comportamento decidir'
+    min: 0.05
+    max: 1.0
+    safety: 'varredura velha nao e evidencia: o veiculo para'
+    evidence: '0.15 s'
+  proposal_ttl:
+    type: float
+    unit: 's'
+    meaning: 'validade da proposta'
+    min: 0.05
+    max: 0.3
+    safety: 'acima de command_arbiter.max_ttl a proposta e recusada'
+    evidence: '0.3 s'
+  stage_timeout:
+    type: float
+    unit: 's'
+    meaning: 'tempo maximo em um estagio antes de desistir'
+    min: 5.0
+    max: 120.0
+    safety: 'sem teto uma condicao impossivel deixa o veiculo pairando para sempre'
+    evidence: '30 s'
+  baton_timeout:
+    type: float
+    unit: 's'
+    meaning: 'validade do bastao do bar_under'
+    min: 0.5
+    max: 10.0
+    safety: 'bastao velho e um comportamento que terminou ha muito tempo'
+    evidence: '2.0 s'

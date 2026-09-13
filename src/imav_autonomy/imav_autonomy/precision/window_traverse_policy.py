@@ -20,6 +20,8 @@ import json
 import math
 import time
 
+from .handover import tubes_handover_complete
+
 #: Ordem dos estagios. Parar antes do fim e o caso normal em bancada.
 STAGES = ('hover', 'align', 'approach', 'traverse', 'done')
 
@@ -79,6 +81,52 @@ class WindowTraversePolicy:
         self.completed = []
         self.candidates = 0
         self.rejected = collections.Counter()
+        self.crossings = 0
+        self.rearmed = False
+        #: Cota em odom da ultima travessia: a janela seguinte e igual a esta
+        #: (rulebook V4), e e dela que a busca rearmada parte. Sobrevive ao rearme.
+        self.crossing_altitude = None
+
+    def rearm(self):
+        """Volta a `hover` para a janela seguinte; o alvo anterior deixa de existir.
+
+        O lock e por janela, nao por voo: `target_id` nunca muda enquanto uma
+        travessia esta em curso, mas a segunda janela e outro alvo, com outro
+        id vindo do tracker (que e liberado pelo mesmo bastao, em
+        `window_rgbd`). Tudo o que descrevia a janela anterior volta ao estado
+        inicial; `crossings` e o unico historico que sobrevive.
+        """
+        self.stage = 'hover'
+        self.entered = time.monotonic()
+        self.passage = None
+        self.passage_at = -math.inf
+        self.blind_from = None
+        self.travelled = 0.0
+        self.target = None
+        self.passage_stamp = -math.inf
+        self.measurement_stamp = -math.inf
+        self.tracking_state = 'SEARCH_PANEL'
+        self.measurement_source = 'NONE'
+        self.target_id = None
+        self.track_uncertainty = math.inf
+        self.committed = False
+        self.plane_center = self.plane_normal = None
+        self.stable_since = None
+        self.segment_start = self.segment_direction = None
+        self.segment_length = None
+        self.completed = []
+        self.candidates = 0
+        self.rejected = collections.Counter()
+        self.rearmed = True
+
+    def on_tubes(self, msg):
+        """O bastao de volta: a passagem pelos tubos entregou, ha outra janela a frente."""
+        try:
+            data = json.loads(msg.data)
+        except ValueError:
+            return
+        if not self.rearmed and self.stage == 'done' and tubes_handover_complete(data):
+            self.rearm()
 
     # ---- defaults for standalone (non-ROS) use ---------------------------
     # The real node mixes `Base` in ahead of this class, so `now`/`healthy`
@@ -111,6 +159,7 @@ class WindowTraversePolicy:
         """Consume the perception lock; target_id can never change afterward."""
         try:
             data = json.loads(msg.data)
+            self.candidates = int(data.get('candidates', 0))
             stamp = float(data['stamp'])
             if (data['frame_id'] != 'odom' or data['schema_version'] != 1
                     or not self.passage_stamp < stamp <= self.now()+.05
@@ -121,7 +170,7 @@ class WindowTraversePolicy:
             source = data.get('measurement_source', 'NONE')
             target_id = data.get('target_id')
             if target_id is None:
-                self.rejected['sem_lock'] += 1
+                self.rejected['aquisicao_sem_geometria'] += 1
                 self.passage_stamp = stamp
                 return
             if self.target_id is None:
@@ -156,6 +205,13 @@ class WindowTraversePolicy:
             self.target = list(center)
             self.plane_center = list(center)
             self.plane_normal = list(normal)
+        elif state == 'GEOMETRY_LOCKED' and source == 'GEOMETRY':
+            # A referencia e a posicao do vao em odom; a camera, enquanto mede
+            # geometria de verdade, so a refina. Filtro curto: uma medida nao
+            # arrasta o alvo, dez convergem.
+            self.target = [.7*t+.3*float(c) for t, c in zip(self.target, center)]
+            self.plane_center = list(self.target)
+            self.plane_normal = [.7*n+.3*float(v) for n, v in zip(self.plane_normal, normal)]
         self.passage = data
         self.passage['distance_m'] = distance
         self.tracking_state = state
@@ -181,29 +237,29 @@ class WindowTraversePolicy:
     def offset(self):
         """Alvo em metros no corpo: (lateral, vertical, frente) e a origem.
 
-        Perception quando ha deteccao fresca; senao a posicao travada em
-        `odom`, enquanto o silencio couber em `coast_timeout`. A janela e um
-        marco estatico: uma piscada de 0.35 s nao apaga onde ela esta, e
-        parar a cada piscada foi o que fez o voo andar aos tropecos — 94
-        perdas em 240 s, com o dwell de 3 s nunca acumulando.
+        A referencia e uma **posicao**: o centro do vao em `odom`, travado na
+        aquisicao e refinado pela camera enquanto ela mede geometria. Com
+        deteccao fresca o erro vem da camera (mais preciso de perto); sem
+        ela, da odometria contra o mesmo alvo — sem prazo. A janela e um
+        marco estatico: uma piscada nao apaga onde ela esta, e um silencio
+        longo tambem nao. Antes o silencio expirava em `coast_timeout` e o
+        veiculo parava "para nao adivinhar"; com o alvo medido nao ha o que
+        adivinhar, e ficar sem referencia custou 24 cm de deriva no plano do
+        vao (run 20260913T053754). O que continua exigindo camera e
+        *fechar* um estagio (ver `behave`), nunca o rumo.
         """
         if self.fresh():
             x, y, z = self.passage['center_camera']
-            if z > 0.05:
+            # Comprometido e a menos de `standoff` do plano, a camera ve so
+            # um pedaco da moldura: no run 20260913T060824 ela "reachou" a
+            # janela a 0.23 m com 34 graus de rumo e o comportamento empurrou
+            # o veiculo de lado contra a borda. Dali em diante a referencia e
+            # a posicao em odom, que nao muda com o que entra no quadro.
+            near_plane = self.committed and z <= self.settings['standoff']
+            if z > 0.05 and not near_plane:
                 return -x, -y, z, self.measurement_source
-        measurement_gap = self.now()-self.measurement_stamp
-        uncertainty_limit = max(self.settings['lateral_tolerance'],
-                                self.settings['vertical_tolerance'])
-        if (self.passage is not None and self.tracking_state == 'ODOM_COAST'
-                and 0 <= measurement_gap <= self.settings['coast_timeout']
-                and self.track_uncertainty <= uncertainty_limit):
-            x, y, z = self.passage['center_camera']
-            if z > .05:
-                return -x, -y, z, 'ODOM'
         if (self.target is None or self.odom is None
-                or time.monotonic()-self.odom_at > .5
-                or not 0 <= measurement_gap <= self.settings['coast_timeout']
-                or self.track_uncertainty > uncertainty_limit):
+                or time.monotonic()-self.odom_at > .5):
             return None
         pose = self.odom.pose.pose
         q = pose.orientation
@@ -262,6 +318,18 @@ class WindowTraversePolicy:
         if self.stage == 'hover':
             if STAGES.index('align') <= stop and self.fresh():
                 self.advance('align')
+            elif self.rearmed and self.crossing_altitude is not None and self.odom is not None:
+                # Rearmada, a busca parte da cota da travessia anterior: a
+                # janela seguinte e igual a ela. Run 20260913T192629: o desvio
+                # dos tubos entregou a 1.0 m e a 0.95 m do painel; dali a
+                # camera via a abertura (1.35-1.85 m) cortada pela borda de
+                # cima do quadro, e 160 s de PAIRANDO nao acharam painel.
+                error = self.crossing_altitude-self.position()[2]
+                if abs(error) > self.settings['vertical_tolerance']:
+                    vz = max(-self.settings['max_vertical_speed'],
+                             min(self.settings['max_vertical_speed'],
+                                 self.settings['align_gain']*error))
+                    return (0.0, 0.0, vz, 0.0), 'SUBINDO_PARA_BUSCA'
             # Pairando o comportamento nao pede nada, e propor zero nao e a
             # mesma coisa que nao pedir: a cadeia so assume autoridade na
             # primeira proposta, e enquanto ela nao vem o autopiloto decola
@@ -273,11 +341,18 @@ class WindowTraversePolicy:
                                  zip(position, self.segment_start, self.segment_direction))
             if self.travelled >= self.segment_length:
                 self.completed.append('traverse')
+                self.crossings += 1
+                self.crossing_altitude = position[2]
                 self.advance('done')
                 return (0.0, 0.0, 0.0, 0.0), 'ATRAVESSOU_ODOM'
             # No time integration: a veto by the shield cannot look like progress.
             if not self.fresh():
-                return (self.settings['crossing_speed'], 0.0, 0.0, 0.0), 'CEGO_ODOM'
+                # Cego, mas nao a deriva: segura a lateral pela odometria, na
+                # linha do inicio do segmento ao centro do vao. Medido no run
+                # 20260913T053754: 70 s parado no plano da janela, com o erro
+                # lateral indo de 7 para 24 cm enquanto o escudo vetava o
+                # avanco contra a moldura — e nada corrigia de lado.
+                return (self.settings['crossing_speed'], self.blind_lateral(), 0.0, 0.0), 'CEGO_ODOM'
         target = self.offset()
         if target is None:
             # Silencio longo demais para extrapolar: parar, nao adivinhar.
@@ -326,7 +401,12 @@ class WindowTraversePolicy:
                     if next_stage == 'traverse':
                         self.start_segment()
                     self.advance(next_stage)
-            vx = max(-self.settings['approach_speed'], min(self.settings['approach_speed'], .5*distance_error))
+            # Longe, andar; perto, aproximar devagar. O mesmo ganho satura em
+            # `cruise_speed` ate `slow_distance` do alvo e em `approach_speed`
+            # dentro dela; o escudo continua freando pelo corredor.
+            limit = (self.settings['cruise_speed'] if distance_error > self.settings['slow_distance']
+                     else self.settings['approach_speed'])
+            vx = max(-self.settings['approach_speed'], min(limit, .5*distance_error))
             if not aligned or not vertical_ok or in_position:
                 vx = 0.0
             note = 'ALTURA_FORA' if not vertical_ok else 'SEGURANDO' if good else 'ALINHANDO'
@@ -340,6 +420,15 @@ class WindowTraversePolicy:
         if not vertical_ok:
             self.stable_since = None
             return (0.0, vy, vz, 0.0), 'ALTURA_FORA'
+        # O mesmo veto, no eixo lateral. O escudo aceita ou recusa a proposta
+        # inteira: com a borda do painel dentro do corredor, o avanco e
+        # recusado e leva junto a correcao lateral que abriria o corredor —
+        # medido no run 20260913T050058, 80 s parado a 0.67 m do vao, com
+        # 21 cm de erro lateral. Corrigir primeiro, so de lado, passa pelo
+        # escudo (o corredor lateral esta livre) e devolve o avanco.
+        if not aligned:
+            self.stable_since = None
+            return (0.0, vy, 0.0, 0.0), 'RECENTRANDO'
         # Deriva acumula com tempo, nao com distancia: atravessar depressa
         # gasta menos do orcamento de 133 mm do que atravessar devagar.
         #
@@ -352,6 +441,18 @@ class WindowTraversePolicy:
     def position(self):
         p = self.odom.pose.pose.position
         return (p.x, p.y, p.z)
+
+    def blind_lateral(self):
+        """Correcao lateral (corpo, esquerda +) para voltar a linha do segmento."""
+        if self.segment_start is None or self.segment_direction is None:
+            return 0.0
+        px, py, _ = self.position()
+        sx, sy, _ = self.segment_start
+        dx, dy, _ = self.segment_direction
+        # Deslocamento a esquerda da linha; o rumo do corpo e o do segmento.
+        left = dx*(py-sy)-dy*(px-sx)
+        limit = self.settings['max_lateral_speed']
+        return max(-limit, min(limit, -self.settings['align_gain']*left))
 
     def start_segment(self):
         self.segment_start = self.position()

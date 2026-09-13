@@ -35,6 +35,8 @@ setup(
     entry_points={'console_scripts': [
         'window_traverse = imav_autonomy.precision.window_traverse:main',
         'bar_cross = imav_autonomy.precision.bar_cross:main',
+        'bar_under = imav_autonomy.precision.bar_under:main',
+        'tube_pass = imav_autonomy.precision.tube_pass:main',
         'stereo_depth = imav_autonomy.perception.rgbd_nodes:stereo_main',
         'window_rgbd = imav_autonomy.perception.rgbd_nodes:window_main',
         'command_arbiter = imav_autonomy.command_arbiter:main',

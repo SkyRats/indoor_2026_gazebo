@@ -75,6 +75,9 @@ Todo item abaixo tem dono único, entry point ou launch que o inicia, e teste.
 | `precision/window_traverse_policy.py` | — | maquina de estados pura do `window_traverse` (estagios, dwell, commit, handover); sem rclpy, importada pelo no via mixin | — | — | `test_window_traverse_policy.py`, `test_window_traverse.py` (via `WindowTraverse`) |
 | `precision/bar_cross.py` | `bar_cross` | segundo comportamento: sobe por cima da barra vermelha pilotado pelo LiDAR, com a camera so confirmando classe e topo; propoe, nao comanda | `/autonomy/proposals/precision`, `/autonomy/bar/status` | `/perception/bars`, `/autonomy/precision/status`, `/scan`, `/autonomy/state` | `test_bar_cross.py`, `test_bar_cross_policy.py` |
 | `precision/bar_cross_policy.py` | — | maquina de estados pura do `bar_cross` (estagios, dwell, consenso 2-de-3 visual/lidar/odom, teto/timeout); sem rclpy, importada pelo no via mixin | — | — | `test_bar_cross_policy.py`, `test_bar_cross.py` (via `BarCross`) |
+| `precision/bar_under.py` | `bar_under` | terceiro comportamento: passa por baixo das barras azuis — aproxima pela camera, desce ate odom+LiDAR liberarem, sobe de volta; bastao do `bar_cross`; ADR 0019 | `/autonomy/proposals/precision`, `/autonomy/under/status` | `/perception/bars`, `/autonomy/bar/status`, `/scan`, `/autonomy/state` | `test_bar_under_policy.py`, `test_mission1_handover.py` |
+| `precision/tube_pass.py` | `tube_pass` | quarto comportamento: por cima da travessa do quadro de tubos, a esquerda, ao lado do poste de tras — o LiDAR reconhece o par de postes frontais e o de tras, a altura (0.76) vem da cota fixa do rulebook pelo rangefinder, a lateral vai em diagonal de 0.10 a 0.32 do centro; bastao do `bar_under`; rearma a janela; ADR 0019 rev. 4 | `/autonomy/proposals/precision`, `/autonomy/tubes/status` | `/autonomy/under/status`, `/scan`, `/range/down`, `/autonomy/state` | `test_tube_pass_policy.py`, `test_mission1_handover.py` |
+| `precision/handover.py` | — | predicados de bastao entre os comportamentos da Missao 1; puro | — | — | `test_mission1_handover.py` |
 | `perception/lidar_geometry.py` | — | reta do painel no scan 2D; a guinada que a camera de frente nao ve (ADR 0010) | — | — | `test_window_perception.py` |
 | `perception/opening_geometry.py` | — | acha buracos na superficie proxima e rotula a borda por cor (ADR 0009) | — | — | `test_window_perception.py` |
 | `perception/window_geometry.py` | — | moldura azul, pose IPPE verificada por depth, associação temporal | — | — | `test_window_perception.py` (8 casos) |
@@ -107,7 +110,7 @@ mão**; procedimento em `vendor/ardupilot_msgs/UPSTREAM.md`.
 | `tools/label_dataset.py` | rotulador interativo das caixas do dataset; a projecao pre-preenche, a pessoa confere |
 | `tools/evaluate_detector.py` | roda o detector sobre o dataset anotado e diz, por quadro, qual portao derrubou; laco de ajuste sem simulacao |
 | `tools/fly_window.py` | ensaio de decolagem/pairado/pouso no SITL; exige saúde inicial, confirmação de voo e altura medida; nunca desarma por temporizador; regressões em `test_fly_window.py` |
-| `imav_localization/sitl_gps_reference.py` | referência de ensaio GPS a partir de pose/velocidade/fix AP; entrada do único adapter; sem ground truth nem realimentação ExternalNav; ADR 0013 |
+| `imav_localization/sitl_gps_reference.py` | referência de ensaio GPS a partir de pose/velocidade/fix AP; compensa o desvio de relógio AP↔`/clock` e publica-o em `/localization/backend/status`; entrada do único adapter; sem ground truth nem realimentação ExternalNav; ADR 0013 |
 
 ## Arquivados
 

@@ -26,7 +26,10 @@ def scan_points(scan, minimum, maximum):
     """Valid returns as Nx3 in the scan frame, whose plane is z = 0."""
     ranges = np.asarray(scan.ranges, dtype=np.float64)
     angles = scan.angle_min+np.arange(len(ranges))*scan.angle_increment
-    keep = (np.isfinite(ranges) & (ranges >= max(minimum, scan.range_min))
+    # Eco igual ao minimo do sensor e retorno invalido (a propria fuselagem
+    # no Gazebo em movimento), nao um eco a `range_min`; ver safety/corridor.py.
+    keep = (np.isfinite(ranges) & (ranges >= minimum)
+            & (ranges.astype(np.float32) > np.float32(scan.range_min))
             & (ranges <= min(maximum, scan.range_max)))
     ranges, angles = ranges[keep], angles[keep]
     return np.column_stack((ranges*np.cos(angles), ranges*np.sin(angles),

@@ -92,3 +92,56 @@ com a barra vermelha ainda contabilizada.
 
 Nada disto voou. O modelo foi verificado por teste unitário e pela geometria
 medida do LiDAR, não por uma travessia bem-sucedida.
+
+## Revisão — eco no mínimo do sensor (13/set/2026)
+
+Primeiro voo medido elo a elo (run `20260913T073832`, circuito da Missão 1,
+`chain_delivery` no relatório): o comportamento propôs movimento em 77 % das
+mensagens, o árbitro passou todas, e o **shield trocou 72 % delas pelo
+envelope de parada**. O AP recebeu velocidade em 16 % das mensagens; com o
+limite de jerk dele, um pedido constante de 0,4 m/s virou um triângulo de
+0,05–0,31 m/s (dataflash `PSCN.DVN`) e o veículo andou a ~0,05 m/s a missão
+inteira — a "aproximação lenta" reclamada desde os primeiros voos.
+
+A causa: em voo, 23 % das varreduras trazem de 1 a **617 dos 721 raios entre
+0,10 e 0,18 m**, no hemisfério da frente; parado no solo não acontece (o
+probe no chão passava 98 % das propostas). Um eco a 0,19 m de lado projeta
+0,02 m à frente, entra no corredor (`start = 0`), o filtro temporal segura o
+mínimo por 0,5 s, e cada varredura suja custava meio segundo parado. Os
+comportamentos não sofriam porque o corredor deles começa em
+`corridor_radius`. Um detalhe a mais: a regra antiga descartava a varredura
+inteira quando um raio ficava *abaixo* de `range_min`, mas aceitava como eco
+o raio *igual* a ele (o valor de "hit" saturado do Gazebo).
+
+A hipótese das hélices (plano de varredura 7 mm acima do disco de colisão,
+juntas cedendo sob empuxo) foi testada e **descartada**: com o LiDAR 3 cm
+mais alto (run `20260913T075635`) os ecos continuaram iguais em número e
+distância. A origem no Gazebo fica em aberto; o modelo voltou ao lugar.
+
+Decisão: `safety/corridor.py::scan_points` descarta raio a raio o eco no
+mínimo do sensor ou abaixo (retorno inválido, como o `inf` de "nada até o
+alcance máximo") e o eco dentro da **própria fuselagem** (`self_radius`, que
+o shield passa como o seu `radius`): a frenagem nunca libera nada mais perto
+que `radius + margem`, então esse disco não protegia nada, só vetava — e um
+veículo real tem pernas, cabos e hélices para devolver o mesmo eco. NaN
+continua invalidando a varredura (invariante 3). Shield, comportamentos e
+supervisor de saúde leem pela mesma função.
+
+Medido no run `20260913T075635`, já com a regra: zero envelopes de parada no
+shield durante o alinhamento, e a janela 1 atravessada 69 s após a decolagem
+contra 120–157 s nos voos anteriores.
+
+Reforço: `test_an_echo_at_the_sensor_minimum_is_an_invalid_return_not_an_
+obstacle`, `test_echoes_inside_the_vehicle_footprint_are_the_vehicle_not_an_
+obstacle` e vizinhos em `test_safety_regressions.py`. Medida a fechar com o
+próximo voo do circuito: `chain_delivery.seguro.emergencia` deve cair de
+0,72 para perto de zero e a velocidade real acompanhar a pedida.
+
+**Adendo (13/set, run `20260913T203850`):** o raio da fuselagem é do veículo,
+não do corredor. Quando o corredor do circuito caiu para 0,17 m (quadro de
+tubos) e o filtro de ecos próprios o seguia, os ecos de 0,17–0,19 m entraram
+no corredor e o shield trocou 56 % dos comandos pelo envelope — em todos os
+estágios. `safety_shield.self_radius` (0,20 m, medido) passa a ser o filtro;
+`radius` continua sendo o corredor. O shield também publica agora
+`/autonomy/shield/status` com o motivo de cada veto, e o avaliador o
+resume em `chain_delivery.escudo`.

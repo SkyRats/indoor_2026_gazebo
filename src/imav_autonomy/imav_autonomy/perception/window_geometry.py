@@ -412,6 +412,7 @@ class WindowTargetTracker:
         self.visual_stamp = None
         self.measurement_stamp = None
         self.last_rejection = None
+        self.candidates = 0
         self.visible_edges = []
         self.projected_roi = None
         self.projected_corners = None
@@ -425,6 +426,20 @@ class WindowTargetTracker:
     @property
     def locked(self):
         return self.target is not None
+
+    def release(self):
+        """Volta a procurar: a janela seguinte e outro alvo, com outro id.
+
+        O lock protege uma travessia contra troca de alvo no meio; nao e um
+        voto de que so existe uma janela. O bastao do desvio dos tubos e o
+        unico que chama isto (ver `rgbd_nodes.on_tubes_status`), e chama uma
+        vez: o `next_id` sobrevive para que o id novo nunca colida com o
+        antigo que o comportamento ainda pode ter em memoria.
+        """
+        next_id, timeout = self.next_id, self.track_timeout
+        self.__init__(self.settings)
+        self.next_id, self.track_timeout = next_id, timeout
+        self.last_rejection = 'released_for_next_window'
 
     def _valid_geometry(self, observation):
         sides = observation.get('panel_side_support', {})
@@ -498,6 +513,7 @@ class WindowTargetTracker:
     def update_geometry(self, observations, stamp):
         """Consume raw geometric observations without ever switching a lock."""
         stamp = float(stamp)
+        self.candidates = len(observations)
         if self.locked:
             self.last_rejection = 'global_acquisition_disabled_after_lock'
             return self.snapshot(stamp, 'ODOMETRY')
@@ -677,6 +693,7 @@ class WindowTargetTracker:
                 'measurement_stamp': None,
                 'last_rejection': self.last_rejection,
                 'acquisition_hits': self.candidate_hits,
+                'candidates': self.candidates,
             }
         stamp = float(stamp)
         geometry_age = max(0.0, stamp-self.geometry_stamp)
@@ -710,6 +727,7 @@ class WindowTargetTracker:
             'center_uncertainty_m': center_uncertainty,
             'bearing_uncertainty_rad': bearing_uncertainty,
             'panel_locked': True,
+            'candidates': self.candidates,
             'panel_side_support': dict(self.target.get('panel_side_support', {})),
             'measured_width_m': self.target.get('measured_width_m'),
             'measured_height_m': self.target.get('measured_height_m'),

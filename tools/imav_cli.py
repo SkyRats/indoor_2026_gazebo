@@ -142,6 +142,9 @@ def provider_available(provider):
         'cuvslam': ('isaac_ros_visual_slam', 'isaac_ros_image_proc'),
         'zed_sdk': ('zed_wrapper',),
         'rtabmap_legacy': ('rtabmap_odom',),
+        # A referencia GPS do SITL vive neste repositorio (ADR 0013): nada
+        # externo a instalar, e o doctor nao pode cair num KeyError por isso.
+        'sitl_gps': (),
     }[provider]
     return all(run_text(['ros2', 'pkg', 'prefix', package]) is not None
                for package in packages)

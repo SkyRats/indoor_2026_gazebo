@@ -42,6 +42,16 @@ def _setup(context, *args, **kwargs):
                           name='bar_cross', output='screen',
                           parameters=[{'use_sim_time': use_sim_time},
                                       profile['bar_cross']]))
+    if profile['launch']['bar_under']:
+        nodes.append(Node(package='imav_autonomy', executable='bar_under',
+                          name='bar_under', output='screen',
+                          parameters=[{'use_sim_time': use_sim_time},
+                                      profile['bar_under']]))
+    if profile['launch']['tube_pass']:
+        nodes.append(Node(package='imav_autonomy', executable='tube_pass',
+                          name='tube_pass', output='screen',
+                          parameters=[{'use_sim_time': use_sim_time},
+                                      profile['tube_pass']]))
     if profile['launch']['perception']:
         nodes.append(IncludeLaunchDescription(PythonLaunchDescriptionSource(str(
             Path(get_package_share_directory('imav_autonomy')) / 'launch' / 'perception.launch.py')),

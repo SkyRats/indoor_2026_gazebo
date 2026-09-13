@@ -6,6 +6,7 @@ Status is STALE without recent processed input; an empty scene is healthy.
 Neither node publishes flight commands or consumes simulator ground truth.
 """
 import json
+import math
 import time
 
 import cv2
@@ -23,6 +24,8 @@ from std_msgs.msg import String
 from tf2_ros import Buffer, TransformException, TransformListener
 from visualization_msgs.msg import Marker, MarkerArray
 
+from ..precision.handover import tubes_handover_complete
+from ..runtime import release_after_failed_take
 from .bar_geometry import (BarTracker, ClimbRateEstimator, bars,
                           triangulate_bar_top_by_odom_parallax)
 from .lidar_geometry import panel_direction, scan_points
@@ -131,6 +134,7 @@ class WindowRGBDNode(Node):
             'bar_min_aspect', 'bar_coverage_ratio', 'bar_depth_percentile',
             'bar_depth_evidence', 'bar_probe_evidence', 'bar_standoff_m',
             'bar_row_ratio', 'bar_thickness_min_m', 'bar_thickness_max_m',
+            'bar_diameter_red', 'bar_diameter_blue',
             'bar_rim_overlap', 'bar_confirmation_time',
             'bar_exit_margin_ratio', 'bar_missing_time',
             'ground_search_top', 'ground_plane_tolerance', 'ground_level_min'),
@@ -138,7 +142,7 @@ class WindowRGBDNode(Node):
              'saturation_min', 'value_min', 'min_contour_area_px', 'min_quad_side_px',
              'border_band_px', 'min_opening_area_px', 'min_surface_area_px', 'behind_close_px', 'surround_ring_px', 'quad_match_px',
              'lidar_min_points', 'bar_min_area_px', 'bar_min_span_px',
-             'bar_min_thickness_px', 'bar_probe_px', 'ground_min_points'))
+             'bar_min_thickness_px', 'bar_geom_max_thickness_px', 'bar_probe_px', 'ground_min_points'))
         self.declare_parameter('bar_classes', rclpy.Parameter.Type.STRING)
         self.cfg['bar_classes'] = self.get_parameter('bar_classes').value
         self.declare_parameter('bars_after_gate', rclpy.Parameter.Type.BOOL)
@@ -165,6 +169,12 @@ class WindowRGBDNode(Node):
                                      self.on_window_stage, 10)
         self.create_subscription(String, '/autonomy/bar/status',
                                  self.on_bar_status, 10)
+        # A segunda janela da Missao 1 so existe depois do desvio dos tubos;
+        # o mesmo bastao que rearma o `window_traverse` libera o tracker aqui,
+        # e uma unica vez — o status de `done` continua chegando a 20 Hz.
+        self.window_released = False
+        self.create_subscription(String, '/autonomy/tubes/status',
+                                 self.on_tubes_status, 10)
         cv2.setNumThreads(1)
         self.bridge = CvBridge()
         self.info = None
@@ -175,7 +185,13 @@ class WindowRGBDNode(Node):
         self.last_wall = -float('inf')
         self.tracker = PassageTracker()
         self.window_tracker = WindowTargetTracker(self.cfg)
-        self.bar_tracker = BarTracker(self.cfg)
+        # Um tracker por cor. Com um tracker so, a faixa mais alta ganhava e o
+        # comportamento errado recebia a barra da outra manobra: no run
+        # 20260913T044744 o `bar_cross` subiu ate o teto contra as azuis.
+        wanted = [c.strip() for c in self.cfg['bar_classes'].split(',') if c.strip()] or ['red']
+        self.bar_trackers = {name: BarTracker(self.cfg) for name in wanted}
+        self.bar_tracker_class = 'red' if 'red' in wanted else wanted[0]
+        self.bar_tracker = self.bar_trackers[self.bar_tracker_class]
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer, self)
         self.passages = self.create_publisher(String, '/perception/passages', 10)
@@ -204,6 +220,16 @@ class WindowRGBDNode(Node):
             return
         if window_handover_complete(data):
             self.bars_armed = True
+
+    def on_tubes_status(self, msg):
+        try:
+            data = json.loads(msg.data)
+        except ValueError:
+            return
+        if not self.window_released and tubes_handover_complete(data):
+            self.window_tracker.release()
+            self.tracker = PassageTracker()
+            self.window_released = True
 
     def on_bar_status(self, msg):
         """Snapshot for the debug overlay only. Never feeds a decision back:
@@ -401,16 +427,20 @@ class WindowRGBDNode(Node):
         # nenhum processo novo, nenhum topico novo.
         self.bar_climbing = self.bar_climb.update(
             self.bar_tracker.first_seen, translation[2], stamp)
-        bar_track = self.bar_tracker.update(raw_obstacles, stamp, depth.shape[0],
-                                            climbing=self.bar_climbing)
-        confirmed_bar = (raw_obstacles[:1] if raw_obstacles
-                         and bar_track['tracking_state'] in
-                         (BarTracker.TRACKED, BarTracker.EXITING_BOTTOM) else [])
+        tracks, confirmed_bar = {}, []
+        for name, tracker in self.bar_trackers.items():
+            own = [bar for bar in raw_obstacles if bar['class'] == name]
+            tracks[name] = tracker.update(own, stamp, depth.shape[0],
+                                          climbing=self.bar_climbing)
+            if own and tracks[name]['tracking_state'] in (BarTracker.TRACKED,
+                                                          BarTracker.EXITING_BOTTOM):
+                confirmed_bar.append(own[0])
+        bar_track = tracks[self.bar_tracker_class]
         self.bars.publish(String(data=json.dumps(
             {'schema_version': 1, 'frame_id': 'odom', 'stamp': stamp,
              'bars': confirmed_bar, 'tracking_state': bar_track['tracking_state'],
              'visual_cleared': bar_track['visual_cleared'],
-             'tracker': bar_track}, allow_nan=False)))
+             'tracker': bar_track, 'trackers': tracks}, allow_nan=False)))
         serial = [{k: v.tolist() if isinstance(v, np.ndarray) else v for k, v in o.items()}
                   for o in observations]
         self.passages.publish(String(data=json.dumps({'schema_version': 1, 'frame_id': 'odom',
@@ -459,6 +489,17 @@ class WindowRGBDNode(Node):
             'odom_cleared': self.bar_decision.get('odom_cleared'),
             'bar_clearance_reason': self.bar_decision.get('clearance_reason'),
             'bars_measured': sum(1 for b in confirmed_bar if b['range_m'] is not None),
+            # Uma linha por barra publicada, de todas as cores: o que o
+            # comportamento recebeu (alcance pela espessura) e de onde saiu
+            # (caixa, espessura, vao). `bar_box` acima e so do tracker
+            # principal; no run 20260913T075635 o azul deu 0.155 m para uma
+            # barra a 0.9 m e este rastro nao existia para dizer por que.
+            'bars_detail': [{
+                'class': b['class'], 'box': b['box'],
+                'thickness_px': b['thickness_px'], 'span_px': b['span_px'],
+                'range_geom_m': b['range_geom_m'], 'range_m': b['range_m'],
+                'elevation_rad': b['elevation_rad'], 'coverage': b['coverage'],
+                'detection_state': b['detection_state']} for b in raw_obstacles],
             'lidar_available': scan is not None,
             'confidence_used': confidence_used, 'debug_subscribers': self.debug.get_subscription_count(),
             'processing_ms': (self.last_wall-started)*1000})))
@@ -498,6 +539,7 @@ class WindowRGBDNode(Node):
         """
         fx, fy = matrix[0][0], matrix[1][1]
         cx, cy = matrix[0][2], matrix[1][2]
+        bgr_width = depth.shape[1]
         published = []
         for index, bar in enumerate(bars(depth, masks, matrix, self.cfg, openings=openings)):
             x0, top, x1, bottom = bar['box']
@@ -516,8 +558,9 @@ class WindowRGBDNode(Node):
                 # outras nao tem continuidade de track para triangular.
                 ray_camera = np.array([(middle-cx)/fx, (top-cy)/fy, 1.0])
                 ray_odom = rotation @ ray_camera
-                self._accumulate_bar_parallax(self.bar_tracker.first_seen,
-                                              translation, ray_odom)
+                self._accumulate_bar_parallax(
+                    self.bar_trackers.get(bar['class'], self.bar_tracker).first_seen,
+                    translation, ray_odom)
                 if point is None:
                     parallax = triangulate_bar_top_by_odom_parallax(
                         self._bar_parallax_observations, fy,
@@ -531,8 +574,44 @@ class WindowRGBDNode(Node):
                                 float(parallax['top_height_m'])]
                         range_source = 'climb_parallax'
                         top_uncertainty = parallax['top_height_uncertainty_m']
+            # Geometria pela espessura aparente: o diametro do tubo e fixo no
+            # rulebook (so a altura muda), entao `fy*D/espessura_px` e um
+            # alcance que melhora de perto — o estereo destes tubos finos dava
+            # 0.4-0.6 m a mais (ADR 0019, revisao 2). Com o raio do centro em
+            # odom, o centro da barra vira uma posicao que o comportamento segue.
+            diameter = self.cfg.get('bar_diameter_'+bar['class'])
+            thickness_px = float(bar['thickness_px'])
+            u, v = bar['center_px']
+            ray_cam = np.array([(u-cx)/fx, (v-cy)/fy, 1.0])
+            ray_odom = rotation @ ray_cam
+            unit = ray_odom/np.linalg.norm(ray_odom)
+            # So com o estereo a validar que isto e um tubo fino (`range_m`
+            # medido = espessura implicita dentro da faixa do rulebook). Sem
+            # esse portao, qualquer mancha da cor ganhava um alcance: no run
+            # 20260913T075635 um blob azul de 103 px deu "barra a 0.155 m"
+            # para a barra a 0.9 m e o bar_under desceu ate o piso atras de
+            # um fundo que acompanhava o veiculo. A versao que voou tres
+            # vezes (7ca1516) so publicava a borda com alcance medido.
+            # ...ou, sem estereo, uma silhueta que so uma barra faz: espessura
+            # ate `bar_geom_max_thickness_px` (0.06 m a >= 0.30 m sao 64 px) e
+            # vao de pelo menos meio quadro. O estereo some abaixo de 0.8 m
+            # numa barra horizontal (ADR 0016) e no run 20260913T203321 a
+            # vermelha a 0.8 m veio 25-43 px, BAR_VISUAL_ONLY, e o bar_cross
+            # avancou cego ate raspar nela; o fantasma azul do run 075635
+            # tinha 103 px e continua fora.
+            slim = (thickness_px <= self.cfg['bar_geom_max_thickness_px']
+                    and bar['span_px'] >= 0.5*bgr_width)
+            range_geom = (fy*diameter/thickness_px
+                          if diameter and thickness_px > 0 and (bar['range_m'] is not None or slim)
+                          else None)
+            centre_geom = (None if range_geom is None
+                           else (translation+range_geom*unit).tolist())
             published.append({
                 'class': bar['class'], 'range_m': bar['range_m'],
+                'range_geom_m': range_geom, 'diameter_m': diameter,
+                'centre_point_geom': centre_geom,
+                'elevation_rad': float(math.asin(max(-1.0, min(1.0, unit[2])))),
+                'bearing_rad': float(-math.atan2(u-cx, fx)),
                 'detection_state': bar['detection_state'],
                 'top_point': point, 'top_height_m': bar['top_height_m'],
                 'range_source': range_source,
@@ -649,7 +728,18 @@ def run(node_type):
     rclpy.init()
     node = node_type()
     try:
-        rclpy.spin(node)
+        while rclpy.ok():
+            try:
+                rclpy.spin_once(node, timeout_sec=0.1)
+            except RuntimeError as error:
+                # Um `take` que falha na desserializacao (visto no
+                # health_supervisor: 'Unable to convert call argument') nao pode
+                # derrubar o no — e com ele a pilha inteira, pela politica de
+                # processos criticos. O contexto vivo diz que o erro e local.
+                if not rclpy.ok():
+                    break
+                release_after_failed_take(node)
+                node.get_logger().warning(f'take descartado e grupo liberado: {error}')
     except KeyboardInterrupt:
         pass
     finally:

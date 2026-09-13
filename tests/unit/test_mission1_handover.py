@@ -1,0 +1,104 @@
+"""Os bastoes da Missao 1 e o rearme da janela para a segunda travessia."""
+import json
+import math
+from types import SimpleNamespace as NS
+
+import pytest
+import yaml
+
+from conftest import ROOT
+from imav_autonomy.precision.handover import (bar_handover_complete, tubes_handover_complete,
+                                              under_handover_complete)
+from imav_autonomy.precision.window_traverse_policy import WindowTraversePolicy
+
+BASE = yaml.safe_load((ROOT/'src/imav_bringup/config/profiles/base.yaml').read_text())
+
+
+@pytest.mark.parametrize('predicate, last', [
+    (bar_handover_complete, 'descend'),
+    (under_handover_complete, 'climb'),
+    (tubes_handover_complete, 'pass')])
+def test_a_baton_needs_done_no_abort_and_the_last_working_stage(predicate, last):
+    assert predicate({'stage': 'done', 'abort': None, 'completed_stages': ['approach', last]})
+    assert not predicate({'stage': 'done', 'abort': 'ESTOURO', 'completed_stages': [last]})
+    assert not predicate({'stage': last, 'abort': None, 'completed_stages': ['approach']})
+    assert not predicate({'stage': 'done', 'abort': None, 'completed_stages': ['approach']})
+    assert not predicate({})
+
+
+def window(stage='done'):
+    p = WindowTraversePolicy(dict(BASE['window_traverse']), 'traverse', True)
+    p.stage = stage
+    p.target_id = 3
+    p.target = [2.48, -.35, 1.6]
+    p.committed = True
+    p.completed = ['align', 'approach', 'traverse']
+    p.crossings = 1
+    p.passage = {'distance_m': .4}
+    return p
+
+
+def tubes_done():
+    return NS(data=json.dumps({'stage': 'done', 'abort': None,
+                               'completed_stages': ['approach', 'pass']}))
+
+
+def test_the_tubes_baton_rearms_the_window_for_the_second_crossing():
+    p = window()
+    assert p.behave(.05) == (None, 'ENTREGUE')
+    p.on_tubes(tubes_done())
+    assert p.rearmed and p.stage == 'hover'
+    assert p.target_id is None and p.target is None and p.passage is None
+    assert not p.committed and p.completed == [] and p.segment_start is None
+    assert p.crossings == 1, 'o historico de travessias sobrevive ao rearme'
+    assert p.tracking_state == 'SEARCH_PANEL' and p.measurement_stamp == -math.inf
+
+
+def test_the_rearm_happens_once_and_only_after_the_first_crossing():
+    early = window(stage='align')
+    early.on_tubes(tubes_done())
+    assert not early.rearmed and early.stage == 'align'
+    p = window()
+    p.on_tubes(tubes_done())
+    p.stage, p.target_id = 'align', 7
+    p.on_tubes(tubes_done())
+    assert p.stage == 'align' and p.target_id == 7, 'o status done continua chegando a 20 Hz'
+
+
+def test_the_tracker_release_forgets_the_target_but_not_the_next_id():
+    from imav_autonomy.perception.window_geometry import WindowTargetTracker
+    tracker = WindowTargetTracker(dict(BASE['perception']))
+    tracker.target = {'center': [2.48, -.35, 1.6], 'class': 'blue'}
+    tracker.target_id = 0
+    tracker.next_id = 1
+    tracker.state = tracker.FRAME_TRACKED
+    assert tracker.locked
+    tracker.release()
+    assert not tracker.locked and tracker.state == tracker.SEARCH_PANEL
+    assert tracker.next_id == 1 and tracker.target_id is None
+    assert tracker.last_rejection == 'released_for_next_window'
+
+
+def test_the_circuit_profile_chains_every_handover():
+    from imav_bringup import profiles
+    config = ROOT/'src/imav_bringup/config'
+    profile = profiles.load('sim_m1_gps_circuit', config)
+    assert profile['launch']['window_traverse'] and profile['launch']['bar_cross']
+    assert profile['launch']['bar_under'] and profile['launch']['tube_pass']
+    for section in ('window_traverse', 'bar_cross', 'bar_under', 'tube_pass'):
+        assert profile[section]['handover'] is True, section
+    assert profile['bar_under']['stop_stage'] == profile['tube_pass']['stop_stage'] == 'done'
+    assert 'blue' in profile['perception']['bar_classes']
+    assert profiles.validate(profile, profiles.load_schema(config)) == []
+
+
+def test_a_behaviour_without_the_previous_handover_is_rejected():
+    from imav_bringup import profiles
+    config = ROOT/'src/imav_bringup/config'
+    schema = profiles.load_schema(config)
+    profile = profiles.load('sim_m1_gps_circuit', config)
+    profile['bar_cross']['handover'] = False
+    assert any('bar_under' in error for error in profiles.validate(profile, schema))
+    profile = profiles.load('sim_m1_gps_circuit', config)
+    profile['launch']['bar_under'] = False
+    assert any('tube_pass' in error for error in profiles.validate(profile, schema))

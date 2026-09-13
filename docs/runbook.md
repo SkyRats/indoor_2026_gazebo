@@ -140,6 +140,17 @@ publishers de `/ap/tf` no perfil GPS. `ROS_LOCALHOST_ONLY=1` não funcionou com
 a descoberta do Micro-XRCE-Agent nesta instalação; não presumir isolamento
 por localhost sem verificar a comunicação.
 
+O relógio do AP_DDS deriva do `/clock` do Gazebo (~0,4 ms por segundo de
+run, [ADR 0013](adr/0013-gps-sitl-para-isolar-o-voo.md)). O
+`sitl_gps_reference` compensa o desvio medido; para vê-lo:
+
+    ros2 topic echo /localization/backend/status
+
+`clock_offset_s` é o desvio estimado e `latency_s` a idade real da amostra
+depois da compensação. Se `/localization/status` cair para `LOST` com
+"backend odometry unavailable or stale" e o `window_rgbd` ficar em
+`WAITING_TF` num run longo, é este o primeiro lugar a olhar.
+
 O plano e os limites estão no [ADR 0012](adr/0012-voo-de-janela-em-estagios-medidos.md).
 Cada tentativa exige uma simulação nova: depois da primeira proposta a cadeia
 mantém o fluxo de comandos, inclusive zeros, e não serve para outra decolagem
@@ -163,6 +174,39 @@ Nos estágios seguintes, acrescentar `--previous-report <run-anterior>/flight/re
 O relatório deve aprovar exatamente a etapa anterior. O script recusa sobrescrever
 uma tentativa e salva `flight/report.json` e `flight/trace.json`.
 
+`report.json` traz `chain_delivery`: por elo (`proposta` → `selecionado` →
+`seguro` → `ap`), quantas mensagens houve, a fração que era o envelope de
+parada (`emergencia`), a fração com velocidade horizontal (`em_movimento`) e a
+idade do carimbo no relógio da simulação. É a primeira leitura quando o
+veículo "anda devagar": se `proposta.em_movimento` está alto e
+`ap.em_movimento` baixo, algum elo está engolindo o comando — foi assim que o
+eco da própria fuselagem no LiDAR apareceu (ADR 0014, revisão de 13/set). O
+rastro elo a elo fica em `trace.json` (`chain_io`).
+`chain_delivery.escudo.motivos_de_veto` vem de `/autonomy/shield/status`: a
+razão de cada veto do escudo (`corredor`, `vertical`, `scan_velho`, ...).
+
+### Dataset de barras: iterar no detector sem voar
+
+Cada voo custa quatro minutos e responde "não achou"; o dataset responde
+**por quê**, em segundos. Com uma sim de pé (o drone pode estar pousado — o
+capturador teleporta o modelo):
+
+    source <(./tools/imav env)
+    python3 tools/capture_dataset.py --out artifacts/datasets/travessa_tubos \
+        --target travessa_tubos --preset desafiador --heights 0.2,0.4,0.6
+    python3 tools/label_dataset.py --dataset artifacts/datasets/travessa_tubos   # conferir as caixas
+    python3 tools/evaluate_detector.py --dataset artifacts/datasets/travessa_tubos \
+        --detector bars --profile sim_m1_gps_circuit
+
+Alvos: `barra_vermelha`, `barra_azul_1`, `barra_azul_2`, `travessa_tubos`,
+`tubos`, `janela_azul`. O preset `desafiador` cobre o que derrubou voos:
+0,5–1,8 m, câmera acima e abaixo do alvo, ±0,3 m fora do eixo, guinada de
+12°. O avaliador imprime, por quadro, o portão que rejeitou e o número que o
+fez; `--set chave=valor` varre um limiar sem editar perfil. Medido em
+13/set: a travessa do quadro de tubos (tubo vermelho sobre tapete vermelho)
+sai em 1 de 66 quadros — por isso o `tube_pass` mede o quadro pelo LiDAR
+(ADR 0019, rev. 4).
+
 Por decisão explícita do operador, uma tentativa ponta a ponta pode usar
 `sim_m1_gps_full_attempt` e `--attempt-all`. Isso dispensa somente os relatórios
 anteriores; a máquina de estados ainda exige alinhamento e aproximação antes
@@ -173,6 +217,33 @@ da travessia, e todos os vetos de saúde, percepção, altura e LiDAR continuam:
     source <(./tools/imav env)
     python3 tools/fly_window.py --run-dir "$IMAV_RUN_DIR" --attempt-all \
       --altitude 1.37 --settle 12 --observe 10 --experiment-timeout 240 --land 45
+
+### Circuito completo da Missão 1
+
+O perfil `sim_m1_gps_circuit` encadeia os quatro comportamentos por bastão
+([ADR 0019](adr/0019-circuito-da-missao-1-por-bastoes.md)): janela azul →
+por cima da barra vermelha → por baixo das barras azuis → contorna o quadro
+de tubos → segunda janela azul (x = 9,5). Cada um cala ao terminar
+(`handover`) e o seguinte só assume quando lê no status que o anterior
+terminou de fato.
+
+    ROS_DOMAIN_ID=75 ./tools/imav sim --profile sim_m1_gps_circuit
+    export ROS_DOMAIN_ID=75
+    source <(./tools/imav env)
+    python3 tools/fly_mission1.py --run-dir "$IMAV_RUN_DIR" --altitude 1.37 --settle 12
+
+Para acompanhar cada elo:
+
+    ros2 topic echo /autonomy/bar/status --no-arr      # barra vermelha
+    ros2 topic echo /autonomy/under/status --no-arr    # barras azuis
+    ros2 topic echo /autonomy/tubes/status --no-arr    # tubos
+    ros2 topic echo /autonomy/precision/status --no-arr # janela (crossings, rearmed)
+
+O relatório traz uma seção por obstáculo, medida na verdade do Gazebo:
+`red_bar` (folga no plano x = 4,0), `blue_bars` (folga sob 0,775 m),
+`tubes` (margem lateral em x = 7,0) e `window_2` (travessia do vão em
+x = 9,48). PASS exige as quatro margens positivas, nenhum aborto,
+`crossings == 2` e pouso confirmado.
 
 Durante o ensaio o avaliador imprime uma linha por segundo com o estágio
 atual, e imediatamente a cada mudança de estágio:

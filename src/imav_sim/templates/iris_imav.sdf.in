@@ -91,6 +91,16 @@
          volta devolveria quatro ecos de 0.12 m do proprio drone. A caixa de
          colisao do corpo termina em z = -0.0261, abaixo do feixe.
 
+         ECO PROPRIO EM VOO: mesmo assim, em voo (nunca parado no solo) 23%
+         das varreduras trazem ate 617 dos 721 raios entre 0.10 e 0.18 m no
+         hemisferio da frente (run 20260913T073832). Nao sao as helices:
+         com o plano 3 cm mais alto (run 20260913T075635) os ecos continuaram
+         iguais, e o LiDAR voltou para ca. A origem no Gazebo fica em aberto;
+         quem trata e o leitor da varredura (safety/corridor.py::scan_points,
+         ADR 0014, revisao de 13/set), que descarta eco dentro da propria
+         fuselagem — regra que um LiDAR real, com pernas e cabos, precisa
+         de qualquer forma.
+
          O alcance minimo ainda e do sensor real, nao um truque de montagem. -->
     <link name="lidar_link">
       <pose>0 0 0.12138 0 0 0</pose>

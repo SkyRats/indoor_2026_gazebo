@@ -24,11 +24,11 @@ def node(stage='align'):
               target=None, stable_since=None, segment_start=None,
               segment_direction=None, segment_length=None, completed=[],
               travelled=0., blind_from=None, now=lambda: 10.,
-              rejected=collections.Counter(),
+              rejected=collections.Counter(), candidates=0, crossings=0, rearmed=False,
               ap=None, ap_at=-math.inf, odom=None, odom_at=-math.inf,
               healthy=lambda: True)
     for name in ('on_window_track', 'on_passages', 'fresh', 'bearing', 'offset',
-                 'behave', 'advance',
+                 'behave', 'advance', 'blind_lateral',
                  'flight_ready', 'enable', 'position', 'start_segment'):
         setattr(fake, name, MethodType(getattr(WindowTraverse, name), fake))
     return fake
@@ -44,7 +44,7 @@ def feed(fake, items, stamp=10.):
     if not items:
         payload = {'schema_version': 1, 'frame_id': 'odom', 'stamp': stamp,
                    'tracking_state': 'SEARCH_PANEL', 'measurement_source': 'NONE',
-                   'target_id': None, 'measurement_stamp': None}
+                   'target_id': None, 'measurement_stamp': None, 'candidates': 0}
     else:
         selected = max(items, key=lambda p: (float(p.get('border_colour_ratio', 0))
                                              * float(p.get('depth_support_ratio', 0)),
@@ -56,6 +56,7 @@ def feed(fake, items, stamp=10.):
             'measurement_source': 'GEOMETRY' if verified else 'NONE',
             'target_id': selected.get('id', 0) if verified else None,
             'measurement_stamp': stamp if verified else None,
+            'candidates': len(items),
             'class': selected.get('class'),
             'geometric_fit': selected.get('geometric_fit'),
             'center': selected.get('center'),
@@ -224,7 +225,10 @@ def test_a_short_blink_keeps_the_vehicle_moving_on_the_locked_target():
     assert abs(lateral) < .01
 
 
-def test_a_long_silence_stops_instead_of_inventing_a_trajectory():
+def test_a_long_silence_keeps_the_locked_target_by_odometry_and_never_closes_a_stage():
+    """A referencia e a posicao do vao em odom, sem prazo: silencio longo nao
+    e motivo para parar (run 20260913T053754: sem referencia, 24 cm de deriva
+    no plano). Sem alvo nenhum, ai sim: parar, nao adivinhar."""
     fake = node()
     fake.enabled = True
     fake.odom, fake.odom_at = odom_at(1.0, -.35), time.monotonic()
@@ -233,6 +237,12 @@ def test_a_long_silence_stops_instead_of_inventing_a_trajectory():
     fake.tracking_state = 'LOST'
     fake.track_uncertainty = float('inf')
     fake.now = lambda: 10. + fake.settings['coast_timeout'] + .5
+    lateral, vertical, forward, source = fake.offset()
+    assert source == 'ODOM' and forward == pytest.approx(1.48, abs=.02)
+    fake.stable_since = time.monotonic()-fake.settings['hold_duration']-1
+    velocity, note = fake.behave(.05)
+    assert note.endswith('_ODOM') and not fake.completed, 'so a camera fecha um estagio'
+    fake.target = None
     assert fake.offset() is None
     velocity, note = fake.behave(.05)
     assert note == 'JANELA_PERDIDA' and velocity == (0., 0., 0., 0.)

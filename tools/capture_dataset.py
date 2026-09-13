@@ -34,6 +34,33 @@ TARGETS = {
     # Cilindro de r=0.03 em x=4.0, z=1.6, ao longo de Y entre os postes.
     'barra_vermelha': {'centre': (4.00, 0.00, 1.60), 'class': 'red',
                        'box': (3.97, -0.75, 1.57, 4.03, 0.75, 1.63)},
+    # As duas azuis (r=0.025, z=0.80) a 0.30 m uma da outra: de frente elas se
+    # sobrepoem e o detector ve uma barra mais grossa; e um dos casos que o
+    # dataset existe para medir (run 20260913T075635, alcance 0.155 m).
+    'barra_azul_1': {'centre': (5.35, 0.00, 0.80), 'class': 'blue',
+                     'box': (5.325, -0.75, 0.775, 5.375, 0.75, 0.825)},
+    'barra_azul_2': {'centre': (5.65, 0.00, 0.80), 'class': 'blue',
+                     'box': (5.625, -0.75, 0.775, 5.675, 0.75, 0.825)},
+    # Quadro de tubos do V4 (Fig. 13b): o plano frontal, x=7.0, 1.0 x 2.0 m;
+    # o poste de tras (x=8.0) fica fora da caixa de proposito — e o que o
+    # detector NAO deve fundir com o plano da frente.
+    'tubos': {'centre': (7.00, 0.00, 1.00), 'class': 'red',
+              'box': (6.95, -0.55, 0.00, 7.05, 0.55, 2.00)},
+    # A travessa do quadro (tubo de 0.10 m a 0.461 m): e a "barra vermelha"
+    # que o tube_pass passa por cima. Baixa, com o piso logo atras dela em
+    # profundidade — o caso que os portoes de fundo do detector nao previram.
+    'travessa_tubos': {'centre': (7.00, 0.00, 0.461), 'class': 'red',
+                       'box': (6.95, -0.50, 0.411, 7.05, 0.50, 0.511)},
+}
+#: Grades de poses. `padrao` e a grade pequena original (uma pessoa confere
+#: cada caixa); `desafiador` cobre o que derrubou o voo: muito perto (0.5 m),
+#: camera acima e abaixo da barra (a azul e vista de cima na altura de
+#: cruzeiro, a vermelha de baixo depois da janela), fora do eixo e guinado.
+PRESETS = {
+    'padrao': {'distances': [0.8, 1.1, 1.5, 2.0, 2.6], 'laterals': [-0.2, 0.0, 0.2],
+               'heights': [0.0], 'yaws': [0.0]},
+    'desafiador': {'distances': [0.5, 0.8, 1.2, 1.8], 'laterals': [-0.3, 0.0, 0.3],
+                   'heights': [-0.4, 0.0, 0.4], 'yaws': [0.0, 12.0]},
 }
 WINDOW = TARGETS['janela_azul']['centre']
 CAMERA_FORWARD = .0703
@@ -151,13 +178,18 @@ def main():
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--target', choices=sorted(TARGETS), default='janela_azul')
     # Grade pequena de proposito: alguem tem de conferir cada caixa.
-    parser.add_argument('--distances', type=numbers, default=[0.8, 1.1, 1.5, 2.0, 2.6])
-    parser.add_argument('--laterals', type=numbers, default=[-0.2, 0.0, 0.2])
-    parser.add_argument('--heights', type=numbers, default=[0.0])
-    parser.add_argument('--yaws', type=numbers, default=[0.0])
+    parser.add_argument('--preset', choices=sorted(PRESETS), default='padrao',
+                        help='grade de poses; --distances/--laterals/--heights/--yaws sobrepoem')
+    parser.add_argument('--distances', type=numbers, default=None)
+    parser.add_argument('--laterals', type=numbers, default=None)
+    parser.add_argument('--heights', type=numbers, default=None)
+    parser.add_argument('--yaws', type=numbers, default=None)
     parser.add_argument('--settle', type=float, default=1.2,
                         help='segundos segurando a pose antes de capturar')
     args = parser.parse_args()
+    for key, value in PRESETS[args.preset].items():
+        if getattr(args, key) is None:
+            setattr(args, key, list(value))
     args.out.mkdir(parents=True, exist_ok=True)
 
     rclpy.init()

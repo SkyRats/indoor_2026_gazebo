@@ -196,13 +196,14 @@ def test_every_setting_the_detector_reads_is_declared_by_its_node():
     assert not read-declared, sorted(read-declared)
 
 
-def test_every_setting_the_behaviour_reads_is_declared_by_its_node():
+@pytest.mark.parametrize('behaviour', ['window_traverse', 'bar_cross', 'bar_under', 'tube_pass'])
+def test_every_setting_the_behaviour_reads_is_declared_by_its_node(behaviour):
     precision = ROOT/'src/imav_autonomy/imav_autonomy/precision'
-    source = precision/'window_traverse.py'
-    # A decisao que le `self.settings[...]` vive em `window_traverse_policy.py`
+    source = precision/f'{behaviour}.py'
+    # A decisao que le `self.settings[...]` vive em `<behaviour>_policy.py`
     # (modulo puro, sem rclpy); a lista declarada continua no adaptador, que e
     # quem fala com o ROS. As duas precisam concordar.
-    policy = precision/'window_traverse_policy.py'
+    policy = precision/f'{behaviour}_policy.py'
     declared = set()
     for node in ast.walk(ast.parse(source.read_text())):
         if (isinstance(node, ast.Call) and getattr(node.func, 'attr', '') == '__init__'

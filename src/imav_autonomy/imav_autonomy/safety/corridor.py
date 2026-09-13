@@ -58,21 +58,60 @@ def clearance(points, vx, vy, radius, start=0.0):
     return float(along[inside].min()) if inside.any() else math.inf
 
 
-def scan_corridor(msg, vx, vy, radius, start=0.0):
-    """O mesmo, direto de um LaserScan, devolvendo tambem se a varredura serve.
+def scan_readable(msg):
+    """Se a varredura se sabe ler: tem ecos, vem do LiDAR e nao tem NaN.
 
-    Uma varredura com NaN, com eco abaixo do minimo do sensor ou vinda de
-    outro frame nao e uma varredura ruim: e uma varredura que nao se sabe ler.
+    NaN nao e obstaculo nem ausencia: e um sensor que nao respondeu, e a
+    resposta segura para isso e vetar (invariante 3).
     """
     values = list(msg.ranges)
-    if (not values or msg.header.frame_id != 'lidar_link'
-            or any(math.isnan(x) or x < msg.range_min for x in values)):
+    return bool(values) and msg.header.frame_id == 'lidar_link' \
+        and not any(math.isnan(x) for x in values)
+
+
+def scan_points(msg, self_radius=0.0):
+    """Ecos validos como Nx2 em eixos do corpo, ou None se a varredura nao serve.
+
+    `self_radius` e a propria fuselagem: eco a menos que isso do sensor nao e
+    um obstaculo que se possa evitar — ou e o veiculo (helices, pernas, cabo)
+    ou ja e colisao — e sai como o raio no minimo. O escudo passa o `radius`
+    dele, que e a meia-largura que ele mesmo protege; a frenagem nunca
+    libera nada mais perto que `radius + margem`, entao esse disco nao
+    protegia nada, so vetava.
+
+    Eco **no minimo do sensor ou abaixo** nao e um obstaculo a 0.10 m: e a
+    convencao do LaserScan para "retorno invalido", e no Gazebo e o valor que
+    o raio devolve ao cruzar a propria fuselagem em movimento. Medido no run
+    20260913T073832 (circuito da Missao 1): 23% das varreduras em voo traziam
+    de 1 a 31 raios em 0.10 m, a frente (+-25 graus) e dos lados (+-90); cada
+    um entrava no corredor, o filtro temporal o segurava por 0.5 s e o escudo
+    trocou 72% dos comandos pelo envelope de parada — o veiculo pedia 0.4 m/s
+    e andava a 0.05. A regra antiga descartava a varredura inteira quando um
+    raio ficava *abaixo* do minimo, e aceitava como eco o raio *igual* a ele.
+    Agora ambos sao descartados raio a raio, como o `inf` de "nada ate o
+    alcance maximo": um obstaculo real a 10 cm do corpo e visto pelos raios
+    vizinhos, que devolvem mais que o minimo.
+    """
+    if not scan_readable(msg):
         return None
-    ranges = numpy.asarray(values, dtype=float)
+    ranges = numpy.asarray(msg.ranges, dtype=float)
     angles = msg.angle_min+numpy.arange(len(ranges))*msg.angle_increment
-    usable = numpy.isfinite(ranges) & (ranges <= msg.range_max)
+    # Comparado em float32, que e o tipo do fio: `ranges` chega arredondado
+    # (0.1 -> 0.10000000149) e `range_min` pode chegar como o float de Python
+    # sem arredondar; em float64 o raio no minimo ficaria "acima" dele.
+    usable = (numpy.isfinite(ranges)
+              & (ranges.astype(numpy.float32) > numpy.float32(msg.range_min))
+              & (ranges > self_radius)
+              & (ranges <= msg.range_max))
     # O frame do LiDAR so difere do base_link em z, entao x e y do eco sao os
     # do corpo e a projecao no rumo comandado e direta.
-    points = numpy.column_stack((ranges[usable]*numpy.cos(angles[usable]),
-                                 ranges[usable]*numpy.sin(angles[usable])))
+    return numpy.column_stack((ranges[usable]*numpy.cos(angles[usable]),
+                               ranges[usable]*numpy.sin(angles[usable])))
+
+
+def scan_corridor(msg, vx, vy, radius, start=0.0):
+    """O mesmo, direto de um LaserScan, devolvendo None se ela nao se sabe ler."""
+    points = scan_points(msg)
+    if points is None:
+        return None
     return clearance(points, vx, vy, radius, start)

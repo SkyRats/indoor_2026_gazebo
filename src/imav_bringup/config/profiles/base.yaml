@@ -9,6 +9,8 @@ launch:
   perception: false
   window_traverse: false
   bar_cross: false
+  bar_under: false
+  tube_pass: false
   world: precision.world
   localization_provider: cuvslam
   localization_mode: local
@@ -83,6 +85,10 @@ perception:
   bar_min_area_px: 300
   bar_row_ratio: 0.5
   bar_min_thickness_px: 3
+  # Sem estereo, o alcance pela espessura so vale para uma silhueta de barra:
+  # ate 64 px (0.06 m a >= 0.30 m) e vao de meio quadro. O fantasma azul do
+  # run 20260913T075635 tinha 103 px; a vermelha a 0.8 m (run 203321), 25-43.
+  bar_geom_max_thickness_px: 64
   ground_search_top: 0.5
   ground_plane_tolerance: 0.1
   ground_level_min: 0.8
@@ -94,6 +100,8 @@ perception:
   bar_depth_evidence: 0.25
   bar_thickness_min_m: 0.02
   bar_thickness_max_m: 0.2
+  bar_diameter_red: 0.06
+  bar_diameter_blue: 0.05
   bar_probe_px: 40
   bar_probe_evidence: 0.3
   bar_standoff_m: 0.5
@@ -118,6 +126,8 @@ window_traverse:
   lateral_tolerance: 0.05
   coast_timeout: 1.5
   approach_speed: 0.20
+  cruise_speed: 0.50
+  slow_distance: 0.50
   crossing_speed: 0.60
   max_lateral_speed: 0.25
   max_vertical_speed: 0.25
@@ -129,19 +139,25 @@ window_traverse:
 
 bar_cross:
   stop_stage: waiting
+  handover: false
   standoff: 0.80
   distance_tolerance: 0.10
+  lateral_tolerance: 0.10
   approach_speed: 0.25
+  cruise_speed: 0.50
+  slow_distance: 0.50
   climb_speed: 0.30
   descend_speed: 0.25
   crossing_speed: 0.40
   over_distance: 1.20
-  search_distance: 1.50
-  detection_range: 2.50
-  bar_range_match: 0.40
-  clear_margin: 1.00
+  # 0.5: a janela entrega a ~0.9 m da barra; procurar 1.5 m as cegas na altura
+  # dela raspou o tubo (run 20260913T203321, topo do corpo 1.61 vs barra 1.57).
+  search_distance: 0.50
   clear_dwell: 0.5
   vertical_clearance: 0.25
+  elevation_margin: 0.12
+  lateral_gain: 0.8
+  max_lateral_speed: 0.25
   corridor_radius: 0.23
   altitude_tolerance: 0.10
   ceiling_margin: 0.15
@@ -151,6 +167,10 @@ bar_cross:
   proposal_ttl: 0.3
   stage_timeout: 30.0
   baton_timeout: 2.0
+  bar_range_match: 0.40
+  bar_height_min: 1.00
+  bar_height_max: 2.20
+  exit_height: 1.00
 
 sensors:
   lidar_samples: 721
@@ -216,6 +236,9 @@ command_arbiter:
 
 safety_shield:
   timeout: 0.5
+  # Anel de ecos da propria fuselagem em voo: 0.10 a 0.19 m (medido); e do
+  # veiculo, nao do corredor — com o corredor a 0.17 o filtro nao pode segui-lo.
+  self_radius: 0.20
   max_speed: 0.70
   max_climb_rate: 0.40
   max_altitude: 2.50
@@ -241,3 +264,76 @@ health_supervisor:
 sitl_gps_reference:
   timeout: 0.5
   angular_variance: 0.01
+
+bar_under:
+  stop_stage: waiting
+  handover: false
+  standoff: 0.80
+  distance_tolerance: 0.10
+  lateral_tolerance: 0.10
+  approach_speed: 0.25
+  cruise_speed: 0.50
+  slow_distance: 0.50
+  descend_speed: 0.25
+  climb_speed: 0.30
+  crossing_speed: 0.40
+  # 1.50: do standoff (0.80 antes da primeira azul) ate 0.15 m alem da segunda
+  # (0.30 atras da primeira) e mais o meio corpo; o valor que passou tres vezes.
+  under_distance: 1.50
+  search_distance: 2.00
+  clear_dwell: 0.5
+  vertical_clearance: 0.25
+  elevation_margin: 0.12
+  lateral_gain: 0.8
+  max_lateral_speed: 0.25
+  view_gain: 0.8
+  corridor_radius: 0.23
+  altitude_tolerance: 0.10
+  min_height: 0.30
+  lidar_max_age: 0.15
+  detection_timeout: 0.6
+  proposal_ttl: 0.3
+  stage_timeout: 30.0
+  baton_timeout: 2.0
+  bar_range_match: 0.40
+  bar_height_min: 0.30
+  bar_height_max: 1.40
+
+tube_pass:
+  stop_stage: waiting
+  handover: false
+  # 0.6: a entrega do bar_under ja deixa o plano frontal a ~0.4 m; recuar mais
+  # e voltar para as barras azuis a 0.8 m de altura (run 20260913T204725).
+  standoff: 0.60
+  distance_tolerance: 0.08
+  approach_speed: 0.25
+  approach_gain: 0.6
+  lateral_speed: 0.20
+  lateral_gain: 1.2
+  lateral_tolerance: 0.05
+  crossing_speed: 0.30
+  # Diagonal entre os planos (1.0 m): entra a 0.10 a esquerda do centro (0.18 m
+  # do poste frontal) e sai a 0.32 (0.10 m do poste de tras). Uma lateral so
+  # nos dois planos deixaria 33 mm por lado (run 20260913T200343).
+  entry_offset: 0.10
+  exit_offset: 0.32
+  pass_distance: 1.90
+  # Travessa a 0.461 (cota fixa da Fig. 13b) + raio 0.05 + 0.25 de folga: 0.17 m
+  # sobre a travessa e 0.21 m sob a diagonal no pior lado, a 0.32 m do centro.
+  pass_height: 0.76
+  vertical_gain: 0.8
+  vertical_speed: 0.25
+  vertical_tolerance: 0.05
+  frame_width: 1.0
+  frame_depth: 1.0
+  frame_tolerance: 0.15
+  blocked_ahead: 0.35
+  search_distance: 2.50
+  corridor_radius: 0.23
+  clear_dwell: 0.5
+  # 0.30: tres periodos do LiDAR a 15 Hz; com 0.15 dois quadros perdidos paravam
+  # o veiculo (156 ticks de LIDAR_VELHO na travessia do run 20260913T203850).
+  lidar_max_age: 0.30
+  proposal_ttl: 0.3
+  stage_timeout: 30.0
+  baton_timeout: 2.0

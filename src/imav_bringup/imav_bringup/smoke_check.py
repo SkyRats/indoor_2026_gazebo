@@ -260,7 +260,13 @@ class SmokeCheck(Node):
         norm = math.sqrt(q.x ** 2 + q.y ** 2 + q.z ** 2 + q.w ** 2)
         if abs(norm - 1) > 0.02:
             return FAIL, f'quaternion com norma {norm:.3f}'
-        if not all(math.isfinite(v) and v >= 0 for v in self.odom.pose.covariance):
+        # So a diagonal precisa ser nao-negativa; fora dela sao covariancias
+        # cruzadas, e correlacao negativa e valida (mesmo criterio de
+        # odometry_adapter.py e external_nav_bridge.py).
+        diagonal = [self.odom.pose.covariance[i] for i in (0, 7, 14, 21, 28, 35)]
+        if not all(math.isfinite(v) for v in self.odom.pose.covariance):
+            return FAIL, 'covariancia invalida'
+        if not all(v >= 0 for v in diagonal):
             return FAIL, 'covariancia invalida'
         age = self.latest_clock-(self.odom.header.stamp.sec+self.odom.header.stamp.nanosec/1e9)
         if not -0.05 <= age < self.freshness:

@@ -128,3 +128,25 @@ Os mundos de bancada (`precision`, `thin_posts`, `gate_*`, `misaligned`,
 `braking`) são gerados por `src/imav_sim/tools/make_precision_worlds.py` e não
 pretendem reproduzir a arena — são casos de teste de capacidade. Se as
 dimensões das janelas mudarem no V4, mudam as constantes daquele gerador.
+
+## Adendo — o V4 chegou (13/set/2026)
+
+`docs/Rulebook_IMAV2026_V4.pdf` está no repositório. Lido para a Missão 1
+(4.4.1, Figs. 6, 7, 12 e 13):
+
+| item | V4 | arena |
+|---|---|---|
+| arena | 14 × 7 × 4 m, três faixas florais de 0,6 m | igual |
+| painel de janelas | 1500 de largura, postes de 1200; azul 600 × 500, vermelha 400 × 400 | igual (`win_*`, `frame_*`) |
+| barra vermelha | degraus 1200 / 1600 / 1980 | 1600 (degrau 2) |
+| barras azuis | degraus 400 / 800 / 1200 | 800 (degrau 2) |
+| obstáculo de tubos | PVC 100 mm; dois postes frontais a 1000, travessa a 461, diagonal a 45° de 922 até o alto, **terceiro poste central 1000 atrás**, 2000 de altura, sem travessa no topo | refeito assim (`tube_front_l/r`, `tube_h_low`, `tube_diag`, `tube_back`) |
+| passagem pelos tubos | "through a pipe passage" — atravessa-se | `tube_pass`: por cima da travessa a 0,76 m, à esquerda, ao lado do poste de trás |
+| segunda janela | "two areas with two types of windows" | painel copiado em x = 10,0 |
+| pontuação | Tab. 2: janela 1 / 0,5 pt; barras 0,25–0,75 pt por degrau; tubos 0,5 pt; bônus por missões; peso; pouso 1 / 2 pt; A1 = 0,4 / 0,7 / 1 | não modelada |
+
+Fica em aberto o layout longitudinal exato da Fig. 7 (ordem e espaçamento
+dos obstáculos no eixo): as cotas da figura (1000 / 1500 / 1700) não foram
+conciliadas com as posições da arena, que seguem a ordem da sequência da
+missão. A leitura das figuras em alta resolução está em
+`docs/adr/0019-circuito-da-missao-1-por-bastoes.md`, revisão 4.

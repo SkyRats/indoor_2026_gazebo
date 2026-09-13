@@ -191,6 +191,13 @@ def validate(profile, schema):
             errors.append('safety_shield.radius menor que envelope/2')
         if profile['launch']['use_sim_time'] != (target == 'sim'):
             errors.append('use_sim_time deve corresponder ao target')
+        # A cadeia da Missao 1 anda por bastao: cada comportamento so tem de
+        # quem receber o veiculo se o anterior sobe e entrega (handover).
+        launch = profile['launch']
+        if launch['bar_under'] and not (launch['bar_cross'] and profile['bar_cross']['handover']):
+            errors.append('launch.bar_under exige launch.bar_cross com bar_cross.handover: true')
+        if launch['tube_pass'] and not (launch['bar_under'] and profile['bar_under']['handover']):
+            errors.append('launch.tube_pass exige launch.bar_under com bar_under.handover: true')
         if profile['perception']['blue_h_min'] >= profile['perception']['blue_h_max']:
             errors.append('perception.blue_h_min deve ser menor que blue_h_max')
         if profile['perception']['min_depth'] >= profile['perception']['max_depth']:

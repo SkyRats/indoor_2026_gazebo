@@ -53,7 +53,8 @@ class WindowTraverse(Base, WindowTraversePolicy):
     def __init__(self):
         super().__init__('window_traverse', [
             'align_gain', 'lateral_tolerance', 'coast_timeout',
-            'approach_speed', 'crossing_speed', 'max_lateral_speed',
+            'approach_speed', 'cruise_speed', 'slow_distance',
+            'crossing_speed', 'max_lateral_speed',
             'standoff', 'blind_distance', 'detection_timeout', 'proposal_ttl',
             'align_distance', 'distance_tolerance', 'vertical_tolerance',
             'hold_duration', 'acquisition_range', 'association_distance',
@@ -67,6 +68,7 @@ class WindowTraverse(Base, WindowTraversePolicy):
         self.status = self.create_publisher(String, '/autonomy/precision/status', 10)
         self.create_subscription(String, '/perception/window_track',
                                  self.on_window_track, 10)
+        self.create_subscription(String, '/autonomy/tubes/status', self.on_tubes, 10)
         self.create_subscription(Status, '/ap/status', self.on_ap,
                                  qos_profile_sensor_data, raw=True)
         self.create_subscription(Odometry, '/localization/odom', self.on_odom,
@@ -121,6 +123,7 @@ class WindowTraverse(Base, WindowTraversePolicy):
             'center_uncertainty_m': (None if not math.isfinite(self.track_uncertainty)
                                      else self.track_uncertainty),
             'committed': self.committed,
+            'crossings': self.crossings, 'rearmed': self.rearmed,
             'distance_m': self.passage['distance_m'] if self.fresh() else None,
             'confidence': confidence(self.passage) if self.fresh() else None,
             'candidates': self.candidates,
