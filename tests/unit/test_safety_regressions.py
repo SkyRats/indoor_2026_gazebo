@@ -223,7 +223,11 @@ def test_the_window_behaviour_freezes_height_inside_the_opening():
     """
     import ast
     from conftest import ROOT
-    source = ROOT/'src/imav_autonomy/imav_autonomy/precision/window_traverse.py'
+    # A decisao (estagios, veto de altura, congelamento dentro do vao) vive em
+    # `window_traverse_policy.py`, um modulo puro sem rclpy; `window_traverse.py`
+    # e so o adaptador ROS fino em cima dela.
+    source = (ROOT/'src/imav_autonomy/imav_autonomy/precision'
+              /'window_traverse_policy.py')
     text = source.read_text()
     tree = ast.parse(text)
     crossing = [n for n in ast.walk(tree)

@@ -16,11 +16,11 @@ from conftest import ROOT
 from imav_autonomy.safety.braking_model import stopping_distance
 
 pytest.importorskip('rclpy')
-from imav_autonomy.precision.bar_cross import BarCross
+from imav_autonomy.precision.bar_cross import BarCross, clearance_consensus
 
 PROFILE = yaml.safe_load((ROOT/'src/imav_bringup/config/profiles/base.yaml').read_text())
 METHODS = ('behave', 'approach', 'climb', 'over', 'descend', 'advance', 'hold',
-           'blocking_class',
+           'blocking_class', 'visual_clearance',
            'give_up', 'baton', 'fresh_bar', 'altitude', 'travelled',
            'mark_origin', 'on_bars', 'on_window', 'enable')
 
@@ -31,6 +31,8 @@ def node(stage='waiting', stop='done', ahead=math.inf, **changes):
               stable_since=None, blocked_at=None, entry_altitude=None,
               stage_origin=((0., 0.), (1., 0.)), bar=None, bar_at=-math.inf,
               bar_stamp=-math.inf, bar_top_z=None, baton_at=-math.inf,
+              bar_tracking_state='UNSEEN', visual_clear_stamp=None,
+              last_clearance_reason='nao_avaliado', last_clearance_evidence={},
               odom=NS(pose=NS(pose=NS(position=NS(x=0., y=0., z=1.6),
                                       orientation=NS(x=0., y=0., z=0., w=1.)))),
               now=lambda: 10., corridor=lambda: ahead,
@@ -60,11 +62,18 @@ def test_without_the_baton_it_proposes_nothing_instead_of_zero():
 def test_the_baton_only_counts_when_the_window_really_finished():
     fake = node()
     fake.on_window(NS(data=json.dumps({'stage': 'traverse',
-                                       'completed_stages': ['align', 'approach']})))
+                                       'completed_stages': ['align', 'approach'],
+                                       'committed': True})))
     assert not fake.baton()
     fake.on_window(NS(data=json.dumps({'stage': 'done',
                                        'completed_stages': ['align', 'approach',
-                                                            'traverse']})))
+                                                            'traverse'],
+                                       'committed': False})))
+    assert not fake.baton()
+    fake.on_window(NS(data=json.dumps({'stage': 'done',
+                                       'completed_stages': ['align', 'approach',
+                                                            'traverse'],
+                                       'committed': True})))
     assert fake.baton()
 
 
@@ -164,14 +173,15 @@ def test_an_open_corridor_proves_nothing_if_it_was_never_blocked():
     fechava o caminho. Sem essa referencia o no continua subindo."""
     fake = node(stage='climb', blocked_at=None)
     velocity, note = fake.climb(9.0)
-    assert fake.stage == 'climb' and note == 'SUBINDO'
+    assert fake.stage == 'climb' and note == 'SUBINDO_AGUARDANDO_CONSENSO'
     assert velocity[2] == pytest.approx(PROFILE['bar_cross']['climb_speed'])
 
 
-def test_the_corridor_opening_past_the_bar_ends_the_climb():
+def test_lidar_clearance_alone_does_not_end_the_climb():
     fake = settled(node(stage='climb', blocked_at=0.8))
     velocity, note = fake.climb(0.8+PROFILE['bar_cross']['clear_margin']+.1)
-    assert fake.stage == 'over' and note == 'CAMINHO_ABERTO'
+    assert fake.stage == 'climb' and note == 'SUBINDO_AGUARDANDO_CONSENSO'
+    assert velocity[2] > 0
 
 
 def test_a_measured_bar_top_must_also_be_cleared_before_advancing():
@@ -180,11 +190,59 @@ def test_a_measured_bar_top_must_also_be_cleared_before_advancing():
     fake = settled(node(stage='climb', blocked_at=0.8, bar_top_z=1.63))
     fake.odom.pose.pose.position.z = 1.70     # so 0.07 acima do topo
     velocity, note = fake.climb(5.0)
-    assert fake.stage == 'climb' and note == 'SUBINDO_ATE_A_FOLGA'
+    assert fake.stage == 'climb' and note == 'SUBINDO_CONTRADICAO'
     fake = settled(node(stage='climb', blocked_at=0.8, bar_top_z=1.63))
     fake.odom.pose.pose.position.z = 1.63+PROFILE['bar_cross']['vertical_clearance']+.01
-    fake.climb(5.0)
+    velocity, note = fake.climb(5.0)
     assert fake.stage == 'over'
+    assert note == 'CONSENSO_2_DE_3'
+
+
+def visual_clear(fake, stamp=9.8):
+    fake.bar = {'class': 'red', 'range_m': None}
+    fake.bar_at = time.monotonic()
+    fake.bar_tracking_state = 'CLEARED_VISUAL'
+    fake.visual_clear_stamp = stamp
+    return fake
+
+
+def test_visual_plus_lidar_releases_without_a_measured_top():
+    fake = settled(visual_clear(node(stage='climb', blocked_at=.8)))
+    velocity, note = fake.climb(.8+PROFILE['bar_cross']['clear_margin']+.1)
+    assert fake.stage == 'over' and note == 'CONSENSO_2_DE_3'
+
+
+def test_visual_plus_odometry_releases_when_lidar_is_unavailable():
+    fake = settled(visual_clear(node(stage='climb', blocked_at=.8,
+                                     bar_top_z=1.5)))
+    fake.odom.pose.pose.position.z = 1.5+PROFILE['bar_cross']['vertical_clearance']+.1
+    velocity, note = fake.climb(None)
+    assert fake.stage == 'over' and note == 'CONSENSO_2_DE_3'
+
+
+def test_lidar_plus_odometry_releases_when_visual_is_unknown():
+    fake = settled(node(stage='climb', blocked_at=.8, bar_top_z=1.5))
+    fake.odom.pose.pose.position.z = 1.5+PROFILE['bar_cross']['vertical_clearance']+.1
+    velocity, note = fake.climb(.8+PROFILE['bar_cross']['clear_margin']+.1)
+    assert fake.stage == 'over' and note == 'CONSENSO_2_DE_3'
+
+
+def test_fresh_contradictory_visual_track_blocks_two_other_clearances():
+    fake = settled(node(stage='climb', blocked_at=.8, bar_top_z=1.5,
+                        bar={'class': 'red', 'range_m': None},
+                        bar_at=time.monotonic(), bar_tracking_state='TRACKED'))
+    fake.odom.pose.pose.position.z = 2.0
+    velocity, note = fake.climb(5.0)
+    assert fake.stage == 'climb' and note == 'SUBINDO_CONTRADICAO'
+    assert fake.last_clearance_evidence['contradictory'] == ['visual']
+
+
+def test_clearance_consensus_exposes_its_reason():
+    allowed, reason, positive, contradictory = clearance_consensus(True, True, None)
+    assert allowed and reason == 'consenso:visual+lidar'
+    assert positive == ['visual', 'lidar'] and not contradictory
+    allowed, reason, _, contradictory = clearance_consensus(True, True, False)
+    assert not allowed and contradictory == ['odom'] and reason == 'contradicao:odom'
 
 
 def test_the_climb_gives_up_below_the_ceiling_so_the_shield_never_has_to():

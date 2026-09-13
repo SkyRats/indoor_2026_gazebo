@@ -90,6 +90,25 @@ tópico parece morto:
 `/perception/status` traz `debug_subscribers` para distinguir "ninguém está
 ouvindo" de "o detector parou".
 
+Para separar a observação bruta do alvo que o voo realmente fixou:
+
+    ros2 topic echo /perception/passages --no-arr
+    ros2 topic echo /perception/window_track --no-arr
+
+No segundo tópico, confirmar a sequência `ACQUIRING → GEOMETRY_LOCKED →
+FRAME_TRACKED`; em `ODOM_COAST`, `measurement_stamp` deve permanecer inalterado.
+Depois do lock, `target_id` não pode mudar. A ROI, lados vistos, idades,
+incerteza e última rejeição também aparecem no status e na imagem de debug.
+
+Durante o ensaio da barra, acompanhar separadamente o tracker e o consenso:
+
+    ros2 topic echo /perception/bars --no-arr
+    ros2 topic echo /autonomy/bar/status --no-arr
+
+`BAR_VISUAL_ONLY` é uma detecção sem alcance, não espaço livre.
+`CLEARED_VISUAL` só é uma das três evidências; `clearance_reason` registra o
+par do consenso 2-de-3 ou a contradição que manteve `climb`.
+
 Números medidos, resíduo conhecido e custo na odometria em
 [mission1_perception.md](mission1_perception.md).
 

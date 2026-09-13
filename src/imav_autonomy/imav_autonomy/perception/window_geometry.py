@@ -1,6 +1,15 @@
-"""Blue window geometry from calibrated RGB-D; no ROS or simulator truth."""
+"""Blue window geometry and tracking; no ROS or simulator truth."""
+import math
+
 import cv2
 import numpy as np
+
+
+def window_handover_complete(status):
+    """True only after a committed traversal reports whole-body completion."""
+    return (status.get('stage') == 'done'
+            and bool(status.get('committed'))
+            and 'traverse' in status.get('completed_stages', []))
 
 
 def ordered_quad(points):
@@ -75,6 +84,43 @@ def plane_depth(normal, centre, shape, camera_matrix):
     with np.errstate(divide='ignore', invalid='ignore'):
         return np.where(np.abs(denominator) < 1e-6, np.inf,
                         float(normal @ centre)/denominator)
+
+
+def quad_on_plane(quad, camera_matrix, normal, centre):
+    """Intersect calibrated corner rays with a measured panel plane.
+
+    This is deliberately independent from PnP and from the configured window
+    dimensions.  It is therefore usable as evidence *about* metric width and
+    height instead of feeding a known size to PnP and accepting the resulting
+    scale as proof of that same size.
+    """
+    quad = ordered_quad(quad)
+    rays = np.column_stack(((quad[:, 0]-camera_matrix[0, 2])/camera_matrix[0, 0],
+                            (quad[:, 1]-camera_matrix[1, 2])/camera_matrix[1, 1],
+                            np.ones(4)))
+    denominator = rays @ np.asarray(normal, np.float64)
+    if np.any(np.abs(denominator) < 1e-6):
+        return None
+    scale = float(np.asarray(normal) @ np.asarray(centre))/denominator
+    corners = rays*scale[:, None]
+    if np.any(~np.isfinite(corners)) or np.any(corners[:, 2] <= 0):
+        return None
+    sides = np.linalg.norm(corners-np.roll(corners, -1, axis=0), axis=1)
+    return {
+        'corners': corners,
+        'width_m': float((sides[0]+sides[2])/2),
+        'height_m': float((sides[1]+sides[3])/2),
+        'side_lengths_m': sides,
+    }
+
+
+def metric_size_matches(measured, expected, tolerance):
+    """Whether independently measured width and height match their class."""
+    if measured is None or len(measured) != 2 or len(expected) != 2:
+        return False
+    return all(math.isfinite(float(value)) and target > 0
+               and abs(float(value)-target) <= tolerance*target
+               for value, target in zip(measured, expected))
 
 
 def colour_hole_quads(mask, settings):
@@ -321,3 +367,351 @@ class PassageTracker:
             observation.update(id=key, observations=hits, stamp=stamp)
             self.tracks[key] = {'center': observation['center'], 'stamp': stamp, 'hits': hits}
         return observations
+
+
+EDGE_NAMES = ('top', 'right', 'bottom', 'left')
+
+
+def _copy_observation(observation):
+    """Copy the small geometry record without copying image-sized arrays."""
+    copied = dict(observation)
+    for key in ('center', 'center_camera', 'normal', 'normal_camera', 'corners',
+                'rotation'):
+        if key in copied and copied[key] is not None:
+            copied[key] = np.asarray(copied[key], np.float64).copy()
+    copied['panel_side_support'] = dict(copied.get('panel_side_support', {}))
+    copied['lidar'] = (None if copied.get('lidar') is None
+                       else dict(copied['lidar']))
+    return copied
+
+
+class WindowTargetTracker:
+    """Two-phase window state machine: geometric lock, then local frame track.
+
+    The saved landmark is immutable in odom.  Frame measurements correct the
+    current bearing in camera coordinates; they never republish odometry
+    prediction as a new visual measurement and never move the landmark freely.
+    """
+    SEARCH_PANEL = 'SEARCH_PANEL'
+    ACQUIRING = 'ACQUIRING'
+    GEOMETRY_LOCKED = 'GEOMETRY_LOCKED'
+    FRAME_TRACKED = 'FRAME_TRACKED'
+    ODOM_COAST = 'ODOM_COAST'
+    LOST = 'LOST'
+
+    def __init__(self, settings):
+        self.settings = settings
+        self.state = self.SEARCH_PANEL
+        self.candidate = None
+        self.candidate_since = None
+        self.candidate_hits = 0
+        self.target = None
+        self.target_id = None
+        self.next_id = 0
+        self.geometry_stamp = None
+        self.visual_stamp = None
+        self.measurement_stamp = None
+        self.last_rejection = None
+        self.visible_edges = []
+        self.projected_roi = None
+        self.projected_corners = None
+        self.center_camera = None
+        self.observed_components = []
+        # Tracking expiry is derived from the existing input-age budget.  Six
+        # perception periods at the configured limit equals the old 1.5 s
+        # coast budget for the base profile, so this does not add another knob.
+        self.track_timeout = 6.0*float(settings['max_age'])
+
+    @property
+    def locked(self):
+        return self.target is not None
+
+    def _valid_geometry(self, observation):
+        sides = observation.get('panel_side_support', {})
+        measured = (observation.get('measured_width_m'),
+                    observation.get('measured_height_m'))
+        expected = (observation.get('aperture_width_m'),
+                    observation.get('aperture_height_m'))
+        lidar = observation.get('lidar')
+        try:
+            camera = np.asarray(observation.get('center_camera', []), np.float64)
+            in_mission_corridor = (camera.shape == (3,)
+                                   and abs(float(camera[0]))
+                                   <= float(expected[0]))
+            lidar_range_valid = (lidar is not None and math.isfinite(
+                float(lidar.get('panel_range_m', math.nan))))
+        except (TypeError, ValueError):
+            return False
+        checks = (
+            observation.get('class') == 'blue',
+            observation.get('state') == 'DEPTH_VERIFIED',
+            observation.get('background_depth_state') == 'MEASURED_BACKGROUND',
+            len(sides) == 4 and min(sides.values(), default=0.0)
+            >= self.settings['window_side_support_min'],
+            metric_size_matches(measured, expected,
+                                self.settings['window_size_tolerance']),
+            observation.get('panel_confirmed') is True,
+            lidar_range_valid,
+            in_mission_corridor,
+        )
+        return all(checks)
+
+    @staticmethod
+    def _panel_range(observation):
+        lidar = observation.get('lidar') or {}
+        return float(lidar.get('panel_range_m', math.inf))
+
+    def select_front_panel(self, observations):
+        """Pick the opening on the nearest LiDAR-confirmed frontal panel.
+
+        Colour support remains a validity gate, not the ranking objective.
+        A stronger blue object behind the acquired panel therefore cannot win.
+        """
+        valid = [o for o in observations if self._valid_geometry(o)]
+        if not valid:
+            return None
+        return min(valid, key=lambda o: (
+            self._panel_range(o),
+            abs(float(np.asarray(o['center_camera'])[0])),
+            float(np.linalg.norm(np.asarray(o['center_camera'])))))
+
+    def _consistent(self, observation):
+        previous = self.candidate
+        if previous is None or observation.get('class') != previous.get('class'):
+            return False
+        expected = min(float(observation['aperture_width_m']),
+                       float(observation['aperture_height_m']))
+        if np.linalg.norm(np.asarray(observation['center'])-previous['center']) > .5*expected:
+            return False
+        for key in ('measured_width_m', 'measured_height_m'):
+            reference = max(1e-6, float(previous[key]))
+            if abs(float(observation[key])-reference) > self.settings['window_size_tolerance']*reference:
+                return False
+        a = np.asarray(observation['normal'], np.float64)
+        b = np.asarray(previous['normal'], np.float64)
+        cosine = abs(float(a @ b)/(max(1e-9, np.linalg.norm(a)*np.linalg.norm(b))))
+        angle = math.degrees(math.acos(np.clip(cosine, 0.0, 1.0)))
+        if angle > min(20.0, float(self.settings['lidar_max_disagreement_deg'])):
+            return False
+        return abs(self._panel_range(observation)-self._panel_range(previous)) <= .5*expected
+
+    def update_geometry(self, observations, stamp):
+        """Consume raw geometric observations without ever switching a lock."""
+        stamp = float(stamp)
+        if self.locked:
+            self.last_rejection = 'global_acquisition_disabled_after_lock'
+            return self.snapshot(stamp, 'ODOMETRY')
+        chosen = self.select_front_panel(observations)
+        if chosen is None:
+            if self.state == self.ACQUIRING:
+                self.last_rejection = 'acquisition_observation_missing'
+            else:
+                self.last_rejection = 'no_front_panel_candidate'
+            self.candidate = None
+            self.candidate_since = None
+            self.candidate_hits = 0
+            self.state = self.SEARCH_PANEL
+            return self.snapshot(stamp, 'NONE')
+        chosen = _copy_observation(chosen)
+        if not self._consistent(chosen):
+            self.candidate = chosen
+            self.candidate_since = stamp
+            self.candidate_hits = 1
+            self.state = self.ACQUIRING
+            self.last_rejection = None
+            return self.snapshot(stamp, 'GEOMETRY')
+        self.candidate = chosen
+        self.candidate_hits += 1
+        if (self.candidate_hits < 2 or stamp-self.candidate_since
+                < self.settings['window_confirmation_time']):
+            self.state = self.ACQUIRING
+            return self.snapshot(stamp, 'GEOMETRY')
+        self.target = chosen
+        self.target_id = int(chosen.get('id', self.next_id))
+        self.next_id = max(self.next_id, self.target_id+1)
+        self.geometry_stamp = stamp
+        self.measurement_stamp = stamp
+        self.center_camera = np.asarray(chosen['center_camera'], np.float64).copy()
+        self.state = self.GEOMETRY_LOCKED
+        self.visible_edges = list(EDGE_NAMES)
+        self.observed_components = ['lateral', 'vertical']
+        return self.snapshot(stamp, 'GEOMETRY')
+
+    @staticmethod
+    def _camera_points(points_odom, odom_from_camera):
+        rotation, translation = odom_from_camera
+        return (np.asarray(points_odom)-np.asarray(translation)) @ np.asarray(rotation)
+
+    def project(self, odom_from_camera, camera_matrix, image_shape):
+        if not self.locked:
+            return None
+        corners = self._camera_points(self.target['corners'], odom_from_camera)
+        center = self._camera_points(np.asarray(self.target['center'])[None, :],
+                                     odom_from_camera)[0]
+        if center[2] <= .03 or np.count_nonzero(corners[:, 2] > .03) < 2:
+            self.projected_roi = None
+            self.projected_corners = None
+            self.center_camera = center
+            return None
+        pixels = np.column_stack((
+            camera_matrix[0, 0]*corners[:, 0]/corners[:, 2]+camera_matrix[0, 2],
+            camera_matrix[1, 1]*corners[:, 1]/corners[:, 2]+camera_matrix[1, 2]))
+        height, width = image_shape[:2]
+        low, high = pixels.min(axis=0), pixels.max(axis=0)
+        margin = np.maximum(8.0, .25*(high-low))
+        x0, y0 = np.floor(low-margin).astype(int)
+        x1, y1 = np.ceil(high+margin).astype(int)
+        roi = [max(0, x0), max(0, y0), min(width-1, x1), min(height-1, y1)]
+        if roi[2] <= roi[0] or roi[3] <= roi[1]:
+            self.projected_roi = None
+            self.projected_corners = pixels
+            self.center_camera = center
+            return None
+        self.projected_roi = [int(v) for v in roi]
+        self.projected_corners = pixels
+        self.center_camera = center
+        return pixels, self.projected_roi
+
+    @staticmethod
+    def _fit_expected_edge(points, start, end):
+        vector = end-start
+        length = float(np.linalg.norm(vector))
+        if length < 4.0:
+            return None
+        along = vector/length
+        normal = np.array([-along[1], along[0]])
+        relative = points-start
+        coordinate = relative @ along
+        distance = np.abs(relative @ normal)
+        band = max(4.0, .08*length)
+        selected = points[(coordinate >= -.08*length) & (coordinate <= 1.08*length)
+                          & (distance <= band)]
+        if len(selected) < max(8, int(.12*length)):
+            return None
+        vx, vy, x, y = cv2.fitLine(selected.astype(np.float32), cv2.DIST_L2,
+                                   0, .01, .01).reshape(4)
+        direction = np.array([float(vx), float(vy)])
+        direction /= max(1e-9, np.linalg.norm(direction))
+        if abs(float(direction @ along)) < math.cos(math.radians(25.0)):
+            return None
+        point = np.array([float(x), float(y)])
+        fit_normal = np.array([-direction[1], direction[0]])
+        residual = float(np.median(np.abs((selected-point) @ fit_normal)))
+        expected_mid = (start+end)/2
+        signed = float((point-expected_mid) @ fit_normal)
+        return {'direction': direction, 'normal': fit_normal, 'point': point,
+                'residual_px': residual, 'offset_px': signed,
+                'samples': len(selected)}
+
+    def track_frame(self, blue_mask, odom_from_camera, camera_matrix, stamp):
+        """Track blue sides only inside the projected ROI."""
+        stamp = float(stamp)
+        projected = self.project(odom_from_camera, camera_matrix, blue_mask.shape)
+        if projected is None:
+            self.visible_edges = []
+            self.last_rejection = 'projection_outside_image'
+            return self._coast(stamp)
+        corners, roi = projected
+        x0, y0, x1, y1 = roi
+        ys, xs = np.nonzero(blue_mask[y0:y1+1, x0:x1+1] > 0)
+        points = np.column_stack((xs+x0, ys+y0)).astype(np.float64)
+        fits = {}
+        if len(points):
+            for index, name in enumerate(EDGE_NAMES):
+                fitted = self._fit_expected_edge(points, corners[index],
+                                                 corners[(index+1) % 4])
+                if fitted is not None:
+                    fits[name] = fitted
+        self.visible_edges = list(fits)
+        rows = np.array([fit['normal'] for fit in fits.values()], np.float64)
+        values = np.array([fit['offset_px'] for fit in fits.values()], np.float64)
+        rank = int(np.linalg.matrix_rank(rows)) if len(rows) else 0
+        enough = len(fits) >= 3 or (len(fits) >= 2 and rank >= 2)
+        self.observed_components = []
+        if rank:
+            delta = np.linalg.lstsq(rows, values, rcond=None)[0]
+            predicted = np.array([
+                camera_matrix[0, 0]*self.center_camera[0]/self.center_camera[2]
+                + camera_matrix[0, 2],
+                camera_matrix[1, 1]*self.center_camera[1]/self.center_camera[2]
+                + camera_matrix[1, 2]])
+            corrected = predicted+delta
+            if rank >= 2:
+                self.observed_components = ['lateral', 'vertical']
+            else:
+                dominant = np.abs(rows).mean(axis=0)
+                self.observed_components = ['lateral' if dominant[0] >= dominant[1]
+                                            else 'vertical']
+            # Update only image-observable bearing components.  Depth remains
+            # the projection of the immutable odom landmark.
+            if 'lateral' in self.observed_components:
+                self.center_camera[0] = ((corrected[0]-camera_matrix[0, 2])
+                                         / camera_matrix[0, 0]*self.center_camera[2])
+            if 'vertical' in self.observed_components:
+                self.center_camera[1] = ((corrected[1]-camera_matrix[1, 2])
+                                         / camera_matrix[1, 1]*self.center_camera[2])
+        if not enough:
+            self.last_rejection = ('one_dimension_only' if rank == 1
+                                   else 'insufficient_nonparallel_edges')
+            return self._coast(stamp)
+        self.state = self.FRAME_TRACKED
+        self.visual_stamp = stamp
+        self.measurement_stamp = stamp
+        self.last_rejection = None
+        residual = max((fit['residual_px'] for fit in fits.values()), default=2.0)
+        return self.snapshot(stamp, 'FRAME', residual_px=residual)
+
+    def _coast(self, stamp):
+        age = (math.inf if self.measurement_stamp is None
+               else max(0.0, stamp-self.measurement_stamp))
+        self.state = self.LOST if age > self.track_timeout else self.ODOM_COAST
+        return self.snapshot(stamp, 'NONE' if self.state == self.LOST else 'ODOMETRY')
+
+    def snapshot(self, stamp, source, residual_px=None):
+        """Versioned-topic payload; prediction never refreshes measurement_stamp."""
+        if not self.locked:
+            return {
+                'tracking_state': self.state,
+                'measurement_source': source,
+                'target_id': None,
+                'measurement_stamp': None,
+                'last_rejection': self.last_rejection,
+                'acquisition_hits': self.candidate_hits,
+            }
+        stamp = float(stamp)
+        geometry_age = max(0.0, stamp-self.geometry_stamp)
+        visual_age = None if self.visual_stamp is None else max(0.0, stamp-self.visual_stamp)
+        measurement_age = max(0.0, stamp-self.measurement_stamp)
+        focal = float(self.settings.get('_tracking_focal_px', 320.0))
+        range_m = max(.05, float(self.center_camera[2]))
+        pixel_error = 2.0 if residual_px is None else max(1.0, residual_px)
+        base_uncertainty = max(.01, range_m*pixel_error/focal)
+        # The unobserved component grows faster; no full pose is fabricated.
+        missing = 2-len(self.observed_components)
+        center_uncertainty = base_uncertainty+measurement_age*(.04+.04*missing)
+        bearing_uncertainty = pixel_error/focal+measurement_age*(.01+.01*missing)
+        return {
+            'tracking_state': self.state,
+            'measurement_source': source,
+            'target_id': self.target_id,
+            'class': self.target.get('class'),
+            'measurement_stamp': self.measurement_stamp,
+            'center': np.asarray(self.target['center']).tolist(),
+            'center_camera': np.asarray(self.center_camera).tolist(),
+            'distance_m': float(np.linalg.norm(self.center_camera)),
+            'normal': np.asarray(self.target['normal']).tolist(),
+            'visible_edges': list(self.visible_edges),
+            'observed_components': list(self.observed_components),
+            'projected_roi': self.projected_roi,
+            'projected_corners': (None if self.projected_corners is None
+                                  else np.asarray(self.projected_corners).tolist()),
+            'geometry_age': geometry_age,
+            'visual_age': visual_age,
+            'center_uncertainty_m': center_uncertainty,
+            'bearing_uncertainty_rad': bearing_uncertainty,
+            'panel_locked': True,
+            'panel_side_support': dict(self.target.get('panel_side_support', {})),
+            'measured_width_m': self.target.get('measured_width_m'),
+            'measured_height_m': self.target.get('measured_height_m'),
+            'last_rejection': self.last_rejection,
+        }

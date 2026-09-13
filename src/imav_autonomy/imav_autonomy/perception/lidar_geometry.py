@@ -91,6 +91,18 @@ def panel_direction(points, normal, centre, settings):
     off_plane = math.degrees(math.asin(min(1.0, abs(float(direction @ normal)))))
     if off_plane > settings['lidar_max_disagreement_deg']:
         return None
+    disagreement = float(abs(line_centre @ normal-centre @ normal))
+    along = np.sort((inliers-centre) @ direction)
+    left, right = along[along < 0], along[along > 0]
+    gap = (float(right.min()-left.max()) if len(left) and len(right)
+           and right.min()-left.max() > 2*settings['lidar_line_tolerance'] else None)
     return {'direction': direction, 'centre': line_centre, 'off_plane_deg': off_plane,
             'points': int(len(inliers)), 'span_m': span, 'residual_m': residual,
-            'distance_m': float(abs(line_centre @ normal-centre @ normal))}
+            # Keep the legacy meaning of distance_m on /passages: agreement
+            # between the RGB-D plane and the LiDAR line.  Consumers that need
+            # panel range use the new optional field.
+            'distance_m': disagreement,
+            'panel_range_m': float(abs(line_centre @ normal)),
+            'plane_disagreement_m': disagreement,
+            # Optional evidence: scan height may miss the aperture entirely.
+            'horizontal_gap_m': gap}

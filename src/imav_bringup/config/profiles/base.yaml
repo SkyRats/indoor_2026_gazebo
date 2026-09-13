@@ -35,6 +35,9 @@ perception:
   max_depth: 12.0
   max_age: 0.25
   sync_tolerance: 0.005
+  window_confirmation_time: 0.40
+  window_side_support_min: 0.55
+  window_size_tolerance: 0.20
   blue_frame_inner_width: 0.57
   blue_frame_inner_height: 0.47
   blue_aperture_width: 0.60
@@ -95,6 +98,9 @@ perception:
   bar_probe_evidence: 0.3
   bar_standoff_m: 0.5
   bar_rim_overlap: 0.05
+  bar_confirmation_time: 0.25
+  bar_exit_margin_ratio: 0.12
+  bar_missing_time: 0.35
 
 stereo_depth:
   disparities: 96

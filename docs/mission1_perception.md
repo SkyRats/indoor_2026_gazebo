@@ -23,10 +23,21 @@ e `confidence`. Imagem e depth têm timestamp compatível; confiança só é usa
 para o quadro correspondente. Depth inválido não é espaço livre.
 
 Saídas propostas: `/perception/passages` (JSON versionado),
+`/perception/window_track` (JSON versionado), `/perception/bars` (JSON
+versionado),
 `/perception/markers` (MarkerArray), `/perception/debug/image` (Image) e
 `/perception/status` (JSON). Estado saudável significa processamento recente;
 nenhuma janela visível é um resultado válido. `POSE_ONLY` distingue estimativa
 PnP de uma observação `DEPTH_VERIFIED`. Nenhuma das duas autoriza voo sozinha.
+
+`/perception/passages` continua contendo somente observações geométricas brutas.
+`/perception/window_track` expõe aquisição, lock, tracking local da moldura,
+costa por odometria e perda sem renovar `measurement_stamp` durante predição.
+Após o lock a busca global é desligada e a máscara azul roda na ROI projetada.
+Em `/perception/bars`, os campos opcionais distinguem `BAR_VISUAL_ONLY` de
+`BAR_DEPTH_MEASURED`; consumidores antigos continuam lendo a lista `bars`.
+A política e suas limitações estão no
+[ADR 0018](adr/0018-aquisicao-tracking-e-clearance-visual.md).
 
 O frame da passagem tem X para a direita da janela, Y para baixo e Z na
 direção de travessia. Entrada é centro menos Z × distância de aproximação;

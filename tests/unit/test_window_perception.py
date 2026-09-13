@@ -12,8 +12,9 @@ from imav_autonomy.perception.opening_geometry import (
     classify_border, colour_masks, openings)
 from imav_autonomy.perception.lidar_geometry import panel_direction, scan_points
 from imav_autonomy.perception.window_geometry import (
-    PassageTracker, colour_hole_quads, estimate_window, orientation_from_line,
-    transform_matrix)
+    PassageTracker, WindowTargetTracker, colour_hole_quads, estimate_window,
+    metric_size_matches, orientation_from_line, transform_matrix,
+    window_handover_complete)
 from imav_autonomy.perception.stereo_geometry import StereoDepth
 
 
@@ -460,3 +461,160 @@ def test_an_opening_is_a_hole_in_the_surface_and_not_the_world_around_it():
     found = openings(depth, MATRIX, cfg)
     assert len(found) == 1
     assert found[0]['area_px'] < 5000, 'engoliu o mundo em volta do painel'
+
+
+# --- aquisicao temporal e tracking local da moldura ---
+
+def tracked_observation(distance=2.0, target_id=0, **changes):
+    cfg = load('sim_m1_perception', CONFIG)['perception']
+    width, height = cfg['blue_aperture_width'], cfg['blue_aperture_height']
+    centre = np.array([0., 0., distance])
+    corners = np.array([[-width/2, -height/2, distance],
+                        [width/2, -height/2, distance],
+                        [width/2, height/2, distance],
+                        [-width/2, height/2, distance]])
+    base = {
+        'id': target_id, 'class': 'blue', 'state': 'DEPTH_VERIFIED',
+        'center': centre, 'center_camera': centre.copy(),
+        'normal': np.array([0., 0., 1.]), 'corners': corners,
+        'aperture_width_m': width, 'aperture_height_m': height,
+        'measured_width_m': width, 'measured_height_m': height,
+        'panel_side_support': {side: .9 for side in ('left', 'right', 'top', 'bottom')},
+        'background_depth_state': 'MEASURED_BACKGROUND',
+        'panel_confirmed': True,
+        'lidar': {'distance_m': 0.01, 'panel_range_m': distance,
+                  'off_plane_deg': 0.2},
+        'geometric_fit': True,
+    }
+    base.update(changes)
+    return base
+
+
+def lock_tracker():
+    cfg = load('sim_m1_perception', CONFIG)['perception']
+    tracker = WindowTargetTracker(cfg)
+    observation = tracked_observation()
+    tracker.update_geometry([observation], 1.0)
+    locked = tracker.update_geometry(
+        [tracked_observation()], 1.0+cfg['window_confirmation_time']+.01)
+    assert locked['tracking_state'] == 'GEOMETRY_LOCKED'
+    return tracker
+
+
+def test_nearest_front_panel_beats_a_stronger_blue_object_in_the_background():
+    tracker = WindowTargetTracker(load('sim_m1_perception', CONFIG)['perception'])
+    front = tracked_observation(distance=2.0, border_colour_ratio=.25)
+    background = tracked_observation(distance=6.0, target_id=1,
+                                     border_colour_ratio=.99)
+    assert tracker.select_front_panel([background, front]) is front
+
+
+def test_acquisition_rejects_one_wholly_unsupported_panel_side():
+    tracker = WindowTargetTracker(load('sim_m1_perception', CONFIG)['perception'])
+    sides = {side: .95 for side in ('left', 'right', 'top', 'bottom')}
+    sides['right'] = 0.0
+    assert tracker.select_front_panel([
+        tracked_observation(panel_side_support=sides)]) is None
+
+
+def test_acquisition_rejects_wrong_independent_metric_size():
+    cfg = load('sim_m1_perception', CONFIG)['perception']
+    tracker = WindowTargetTracker(cfg)
+    wrong = tracked_observation(measured_width_m=1.2, measured_height_m=.2)
+    assert not metric_size_matches((1.2, .2), (.6, .5), cfg['window_size_tolerance'])
+    assert tracker.select_front_panel([wrong]) is None
+
+
+def test_one_geometry_observation_cannot_lock_but_a_stable_sequence_does():
+    cfg = load('sim_m1_perception', CONFIG)['perception']
+    tracker = WindowTargetTracker(cfg)
+    first = tracker.update_geometry([tracked_observation()], 2.0)
+    assert first['tracking_state'] == 'ACQUIRING'
+    second = tracker.update_geometry(
+        [tracked_observation()], 2.0+cfg['window_confirmation_time']+.01)
+    assert second['tracking_state'] == 'GEOMETRY_LOCKED'
+
+
+def test_locked_target_never_switches_to_a_stronger_background_object():
+    tracker = lock_tracker()
+    target_id = tracker.target_id
+    result = tracker.update_geometry([
+        tracked_observation(distance=6.0, target_id=99,
+                            border_colour_ratio=1.0)], 2.0)
+    assert tracker.target_id == target_id
+    assert result['last_rejection'] == 'global_acquisition_disabled_after_lock'
+
+
+def frame_mask(edges=('top', 'right', 'bottom', 'left')):
+    mask = np.zeros((480, 640), np.uint8)
+    corners = np.array([[272, 200], [368, 200], [368, 280], [272, 280]])
+    names = ('top', 'right', 'bottom', 'left')
+    for index, name in enumerate(names):
+        if name in edges:
+            cv2.line(mask, tuple(corners[index]), tuple(corners[(index+1) % 4]),
+                     255, 5)
+    return mask
+
+
+def test_panel_may_leave_the_image_while_blue_frame_tracking_continues():
+    tracker = lock_tracker()
+    result = tracker.track_frame(frame_mask(), (np.eye(3), np.zeros(3)), MATRIX, 1.6)
+    assert result['tracking_state'] == 'FRAME_TRACKED'
+    assert result['measurement_source'] == 'FRAME'
+    assert set(result['visible_edges']) == {'top', 'right', 'bottom', 'left'}
+
+
+def test_three_visible_sides_are_enough_but_one_side_is_not_a_full_pose():
+    tracker = lock_tracker()
+    partial = tracker.track_frame(frame_mask(('top', 'right', 'left')),
+                                  (np.eye(3), np.zeros(3)), MATRIX, 1.6)
+    assert partial['tracking_state'] == 'FRAME_TRACKED'
+    tracker = lock_tracker()
+    geometry_stamp = tracker.measurement_stamp
+    one = tracker.track_frame(frame_mask(('top',)),
+                              (np.eye(3), np.zeros(3)), MATRIX, 1.6)
+    assert one['tracking_state'] == 'ODOM_COAST'
+    assert one['measurement_source'] == 'ODOMETRY'
+    assert one['measurement_stamp'] == geometry_stamp
+    assert one['last_rejection'] == 'one_dimension_only'
+
+
+def test_short_loss_is_odom_coast_without_a_fake_measurement_and_long_loss_is_lost():
+    tracker = lock_tracker()
+    visual = tracker.track_frame(frame_mask(), (np.eye(3), np.zeros(3)), MATRIX, 1.6)
+    measurement_stamp = visual['measurement_stamp']
+    short = tracker.track_frame(np.zeros((480, 640), np.uint8),
+                                (np.eye(3), np.zeros(3)), MATRIX, 1.7)
+    assert short['tracking_state'] == 'ODOM_COAST'
+    assert short['measurement_stamp'] == measurement_stamp
+    assert short['measurement_source'] == 'ODOMETRY'
+    long = tracker.track_frame(np.zeros((480, 640), np.uint8),
+                               (np.eye(3), np.zeros(3)), MATRIX,
+                               1.6+tracker.track_timeout+.1)
+    assert long['tracking_state'] == 'LOST'
+
+
+def test_synthetic_flow_arms_bar_only_after_committed_window_traverse():
+    cfg = load('sim_m1_perception', CONFIG)['perception']
+    tracker = WindowTargetTracker(cfg)
+    flow = [tracker.snapshot(0., 'NONE')['tracking_state']]
+    flow.append(tracker.update_geometry([tracked_observation()], 1.)['tracking_state'])
+    flow.append(tracker.update_geometry(
+        [tracked_observation()], 1.+cfg['window_confirmation_time']+.01
+    )['tracking_state'])
+    flow.append(tracker.track_frame(
+        frame_mask(), (np.eye(3), np.zeros(3)), MATRIX, 1.6
+    )['tracking_state'])
+
+    for stage, completed, committed in (
+            ('approach', ['align'], False),
+            ('traverse', ['align', 'approach'], True),
+            ('done', ['align', 'approach', 'traverse'], True)):
+        status = {'stage': stage, 'completed_stages': completed,
+                  'committed': committed}
+        flow.append({'approach': 'COMMIT', 'traverse': 'TRAVERSE',
+                     'done': 'DONE'}[stage])
+        assert window_handover_complete(status) == (stage == 'done')
+
+    assert flow == ['SEARCH_PANEL', 'ACQUIRING', 'GEOMETRY_LOCKED',
+                    'FRAME_TRACKED', 'COMMIT', 'TRAVERSE', 'DONE']

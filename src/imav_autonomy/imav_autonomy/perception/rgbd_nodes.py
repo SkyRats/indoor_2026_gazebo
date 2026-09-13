@@ -23,12 +23,15 @@ from std_msgs.msg import String
 from tf2_ros import Buffer, TransformException, TransformListener
 from visualization_msgs.msg import Marker, MarkerArray
 
-from .bar_geometry import bars
+from .bar_geometry import (BarTracker, ClimbRateEstimator, bars,
+                          triangulate_bar_top_by_odom_parallax)
 from .lidar_geometry import panel_direction, scan_points
 from .opening_geometry import classify_border, colour_masks, openings
 from .stereo_geometry import StereoDepth
-from .window_geometry import (PassageTracker, colour_hole_quads, estimate_window,
-                              transform_matrix)
+from .window_geometry import (PassageTracker, WindowTargetTracker,
+                              colour_hole_quads, estimate_window,
+                              metric_size_matches, transform_matrix,
+                              window_handover_complete)
 
 IMAGE_QOS = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
 
@@ -113,6 +116,8 @@ class WindowRGBDNode(Node):
         self.cfg = settings(self, (
             'max_rate', 'min_depth', 'max_depth', 'gate_depth', 'max_age',
             'sync_tolerance', 'opening_far_ratio', 'opening_evidence_ratio',
+            'window_confirmation_time', 'window_side_support_min',
+            'window_size_tolerance',
             'blue_frame_inner_width', 'blue_frame_inner_height',
             'blue_aperture_width', 'blue_aperture_height',
             'red_frame_inner_width', 'red_frame_inner_height',
@@ -126,7 +131,8 @@ class WindowRGBDNode(Node):
             'bar_min_aspect', 'bar_coverage_ratio', 'bar_depth_percentile',
             'bar_depth_evidence', 'bar_probe_evidence', 'bar_standoff_m',
             'bar_row_ratio', 'bar_thickness_min_m', 'bar_thickness_max_m',
-            'bar_rim_overlap',
+            'bar_rim_overlap', 'bar_confirmation_time',
+            'bar_exit_margin_ratio', 'bar_missing_time',
             'ground_search_top', 'ground_plane_tolerance', 'ground_level_min'),
             ('blue_h_min', 'blue_h_max', 'red_h_low_max', 'red_h_high_min',
              'saturation_min', 'value_min', 'min_contour_area_px', 'min_quad_side_px',
@@ -142,9 +148,23 @@ class WindowRGBDNode(Node):
         # detector de barra ligado. Aqui ele so acorda quando a travessia do
         # portao terminou, pelo mesmo bastao que o comportamento usa.
         self.bars_armed = not self.get_parameter('bars_after_gate').value
+        self.bar_climbing = False
+        # Mede subida por ganho de z em odom na janela da track atual — nao
+        # pelo estagio/velocidade que o `bar_cross` propos. Ver ADR 0018.
+        self.bar_climb = ClimbRateEstimator()
+        # Historico (camera_odom, raio_do_topo_odom) da barra em foco, para
+        # triangular o topo por paralaxe vertical quando a depth nao mede.
+        # Reinicia sempre que a track do BarTracker muda (ver `_accumulate_
+        # bar_parallax`); tamanho limitado so para nao crescer sem fim numa
+        # track parada por muito tempo.
+        self._bar_parallax_track = None
+        self._bar_parallax_observations = []
+        self.bar_decision = {}
         if not self.bars_armed:
             self.create_subscription(String, '/autonomy/precision/status',
                                      self.on_window_stage, 10)
+        self.create_subscription(String, '/autonomy/bar/status',
+                                 self.on_bar_status, 10)
         cv2.setNumThreads(1)
         self.bridge = CvBridge()
         self.info = None
@@ -154,9 +174,12 @@ class WindowRGBDNode(Node):
         self.next_stamp = None
         self.last_wall = -float('inf')
         self.tracker = PassageTracker()
+        self.window_tracker = WindowTargetTracker(self.cfg)
+        self.bar_tracker = BarTracker(self.cfg)
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer, self)
         self.passages = self.create_publisher(String, '/perception/passages', 10)
+        self.window_track = self.create_publisher(String, '/perception/window_track', 10)
         self.bars = self.create_publisher(String, '/perception/bars', 10)
         self.markers = self.create_publisher(MarkerArray, '/perception/markers', 10)
         self.debug = self.create_publisher(Image, '/perception/debug/image', qos_profile_sensor_data)
@@ -179,8 +202,17 @@ class WindowRGBDNode(Node):
             data = json.loads(msg.data)
         except ValueError:
             return
-        if data.get('stage') == 'done' and 'traverse' in data.get('completed_stages', []):
+        if window_handover_complete(data):
             self.bars_armed = True
+
+    def on_bar_status(self, msg):
+        """Snapshot for the debug overlay only. Never feeds a decision back:
+        `bar_climbing` (what the tracker actually uses) comes from odom, not
+        from the behaviour's own proposed stage/velocity — see `on_rgbd`."""
+        try:
+            self.bar_decision = json.loads(msg.data)
+        except ValueError:
+            return
 
     def on_info(self, msg):
         self.info = msg
@@ -230,7 +262,9 @@ class WindowRGBDNode(Node):
         age = self.get_clock().now().nanoseconds/1e9-stamp
         if not -0.05 <= age <= self.cfg['max_age']:
             return
-        bgr = self.bridge.imgmsg_to_cv2(rgb, 'bgr8').copy()
+        debug_enabled = bool(self.debug.get_subscription_count())
+        source_bgr = self.bridge.imgmsg_to_cv2(rgb, 'bgr8')
+        bgr = source_bgr.copy() if debug_enabled else source_bgr
         if depth_msg.encoding not in ('32FC1', '16UC1'):
             return
         depth = self.bridge.imgmsg_to_cv2(depth_msg).astype(np.float32)
@@ -257,80 +291,126 @@ class WindowRGBDNode(Node):
         self.next_stamp = max(self.next_stamp or stamp, stamp-1/self.cfg['max_rate'])+1/self.cfg['max_rate']
         started = time.monotonic()
         matrix = np.asarray(info.p).reshape(3, 4)[:, :3].copy()
-        # Depth decides where a passage is; colour only names it. An unpainted
-        # hole and a painted flat square both die before PnP runs.
-        masks = colour_masks(bgr, self.cfg)
-        candidates = openings(depth, matrix, self.cfg)
-        # O LiDAR mede bem justamente a rotacao que a camera de frente nao ve.
+        self.cfg['_tracking_focal_px'] = float(min(matrix[0, 0], matrix[1, 1]))
+        masks = colour_masks(source_bgr, self.cfg)
         scan = self.panel_scan(stamp, rgb.header.frame_id)
-        quads = {name: colour_hole_quads(mask, self.cfg)[1] for name, mask in masks.items()}
-        observations = []
-        unpainted = 0
-        for opening in candidates:
-            name, ratios = classify_border(opening, masks, self.cfg)
-            if name is None:
-                unpainted += 1
-                continue
-            quad, edge = self.refine(opening, quads[name])
-            # A borda de cor e a tinta; a borda de depth e o vao do painel
-            # atras dela. Sao dimensoes diferentes, e trocar uma pela outra
-            # escala a pose ao longo do raio.
-            kind = 'frame_inner' if edge == 'colour' else 'aperture'
-            panel = (None if scan is None else
-                     panel_direction(scan, opening['plane_normal'],
-                                     opening['plane_centre'], self.cfg))
-            estimate = estimate_window(quad, depth, matrix, masks[name], self.cfg,
-                                       self.cfg[f'{name}_{kind}_width'],
-                                       self.cfg[f'{name}_{kind}_height'],
-                                       plane=(opening['plane_normal'], opening['plane_centre']),
-                                       line=None if panel is None else panel['direction'])
-            if estimate is None:
-                continue
-            estimate['class'] = name
-            estimate['edge_source'] = edge
-            estimate['border_colour_ratio'] = ratios[name]
-            estimate['measured_edge'] = kind
-            estimate['lidar'] = None if panel is None else {
-                k: panel[k] for k in ('points', 'span_m', 'residual_m', 'distance_m',
-                                      'off_plane_deg')}
-            for key in ('surround_ratio', 'surround_depth_m', 'far_ratio',
-                        'surround_plane_residual_m', 'area_px'):
-                estimate[key] = opening[key]
-            step = opening['background_step_m']
-            estimate['background_step_m'] = None if step == float('inf') else step
-            estimate['background_beyond_range'] = step == float('inf')
-            estimate['distance_m'] = float(np.linalg.norm(estimate['center']))
-            estimate['center_camera'] = estimate['center'].copy()
-            estimate['normal_camera'] = estimate['rotation'][:, 2].copy()
-            estimate['center'] = rotation @ estimate['center']+translation
-            estimate['corners'] = estimate['corners'] @ rotation.T+translation
-            estimate['rotation'] = rotation @ estimate['rotation']
-            normal = estimate['rotation'][:, 2]
-            estimate['normal'] = normal
-            estimate['entry'] = estimate['center']-normal*self.cfg['approach_distance']
-            estimate['exit'] = estimate['center']+normal*self.cfg['approach_distance']
-            # Fit reports the aperture behind the paint, which is what the
-            # vehicle flies through; PnP measured the painted edge.
-            aperture = (self.cfg[name+'_aperture_width'], self.cfg[name+'_aperture_height'])
-            estimate['frame_inner_width_m'] = self.cfg[name+'_frame_inner_width']
-            estimate['frame_inner_height_m'] = self.cfg[name+'_frame_inner_height']
-            estimate['aperture_width_m'], estimate['aperture_height_m'] = aperture
-            estimate['geometric_fit'] = (
-                aperture[0] > self.cfg['envelope_width']+2*self.cfg['clearance_margin']
-                and aperture[1] > self.cfg['envelope_height']+2*self.cfg['clearance_margin'])
-            estimate['flight_authorized'] = False
-            observations.append(estimate)
-            colour = (255, 120, 0) if name == 'blue' else (0, 120, 255)
-            cv2.polylines(bgr, [quad.astype(np.int32)], True, colour, 2)
-            cv2.putText(bgr, f"{name} {estimate['distance_m']:.2f} m {estimate['state']}"
-                        f"{'' if estimate['geometric_fit'] else ' NAO CABE'}",
-                        tuple(quad[0].astype(int)), cv2.FONT_HERSHEY_SIMPLEX, .45, colour, 1)
-        obstacles = (self.crossbars(depth, masks, matrix, rotation, translation,
-                                    bgr, candidates) if self.bars_armed else [])
+        observations, candidates, unpainted = [], [], 0
+        acquisition_trace = []
+        if not self.window_tracker.locked:
+            # Phase 1: global depth-first acquisition.  Colour only labels
+            # geometric holes and all raw observations remain on /passages.
+            candidates = openings(depth, matrix, self.cfg, trace=acquisition_trace)
+            quads = {name: colour_hole_quads(mask, self.cfg)[1]
+                     for name, mask in masks.items()}
+            for opening in candidates:
+                name, ratios = classify_border(opening, masks, self.cfg)
+                if name is None:
+                    unpainted += 1
+                    continue
+                quad, edge = self.refine(opening, quads[name])
+                kind = 'frame_inner' if edge == 'colour' else 'aperture'
+                panel = (None if scan is None else
+                         panel_direction(scan, opening['plane_normal'],
+                                         opening['plane_centre'], self.cfg))
+                estimate = estimate_window(
+                    quad, depth, matrix, masks[name], self.cfg,
+                    self.cfg[f'{name}_{kind}_width'],
+                    self.cfg[f'{name}_{kind}_height'],
+                    plane=(opening['plane_normal'], opening['plane_centre']),
+                    line=None if panel is None else panel['direction'])
+                if estimate is None:
+                    continue
+                aperture = (self.cfg[name+'_aperture_width'],
+                            self.cfg[name+'_aperture_height'])
+                measured = (opening['measured_width_m'], opening['measured_height_m'])
+                estimate.update({
+                    'class': name,
+                    'edge_source': edge,
+                    'border_colour_ratio': ratios[name],
+                    'measured_edge': kind,
+                    'lidar': (None if panel is None else {
+                        k: panel[k] for k in ('points', 'span_m', 'residual_m',
+                                              'distance_m', 'off_plane_deg',
+                                              'panel_range_m',
+                                              'plane_disagreement_m',
+                                              'horizontal_gap_m') if k in panel}),
+                    'panel_confirmed': (panel is not None
+                                        and panel['plane_disagreement_m']
+                                        <= self.cfg['lidar_plane_tolerance']),
+                    'panel_side_support': opening['panel_side_support'],
+                    'measured_width_m': measured[0],
+                    'measured_height_m': measured[1],
+                    'dimension_compatible': metric_size_matches(
+                        measured, aperture, self.cfg['window_size_tolerance']),
+                    'background_depth_state': opening['background_depth_state'],
+                    'background_measured_ratio': opening['background_measured_ratio'],
+                    'missing_depth_ratio': opening['missing_depth_ratio'],
+                    'panel_surface_ratio': opening['panel_surface_ratio'],
+                })
+                for key in ('surround_ratio', 'surround_depth_m', 'far_ratio',
+                            'surround_plane_residual_m', 'area_px', 'depth_evidence'):
+                    estimate[key] = opening[key]
+                estimate['background_step_m'] = opening['background_step_m']
+                estimate['background_beyond_range'] = False
+                estimate['distance_m'] = float(np.linalg.norm(estimate['center']))
+                estimate['center_camera'] = estimate['center'].copy()
+                estimate['normal_camera'] = estimate['rotation'][:, 2].copy()
+                estimate['center'] = rotation @ estimate['center']+translation
+                estimate['corners'] = estimate['corners'] @ rotation.T+translation
+                estimate['rotation'] = rotation @ estimate['rotation']
+                normal = estimate['rotation'][:, 2]
+                estimate['normal'] = normal
+                estimate['entry'] = estimate['center']-normal*self.cfg['approach_distance']
+                estimate['exit'] = estimate['center']+normal*self.cfg['approach_distance']
+                estimate['frame_inner_width_m'] = self.cfg[name+'_frame_inner_width']
+                estimate['frame_inner_height_m'] = self.cfg[name+'_frame_inner_height']
+                estimate['aperture_width_m'], estimate['aperture_height_m'] = aperture
+                estimate['geometric_fit'] = (
+                    aperture[0] > self.cfg['envelope_width']+2*self.cfg['clearance_margin']
+                    and aperture[1] > self.cfg['envelope_height']+2*self.cfg['clearance_margin'])
+                estimate['flight_authorized'] = False
+                observations.append(estimate)
+                if debug_enabled:
+                    colour = (255, 120, 0) if name == 'blue' else (0, 120, 255)
+                    cv2.polylines(bgr, [quad.astype(np.int32)], True, colour, 2)
+                    supports = '/'.join(f"{opening['panel_side_support'][side]:.2f}"
+                                        for side in ('left', 'right', 'top', 'bottom'))
+                    cv2.putText(
+                        bgr, f"{name} {estimate['distance_m']:.2f}m sides={supports}",
+                        tuple(quad[0].astype(int)), cv2.FONT_HERSHEY_SIMPLEX,
+                        .42, colour, 1)
+            self.tracker.update(observations, stamp)
+            track = self.window_tracker.update_geometry(observations, stamp)
+        else:
+            # Phase 2: no global candidate search.  Only the saved target's
+            # projected ROI is inspected for blue frame evidence.
+            track = self.window_tracker.track_frame(
+                masks['blue'], (rotation, translation), matrix, stamp)
+
+        track_payload = {'schema_version': 1, 'frame_id': 'odom', 'stamp': stamp,
+                         **track}
+        self.window_track.publish(String(data=json.dumps(track_payload,
+                                                         allow_nan=False)))
+
+        raw_obstacles = (self.crossbars(depth, masks, matrix, rotation, translation,
+                                        bgr if debug_enabled else None, candidates)
+                         if self.bars_armed else [])
+        # Subida medida por odom, na janela da track atual (`first_seen` e a
+        # chave: uma track nova reinicia a origem). `translation[2]` e a
+        # camera em `odom`, do mesmo lookup de TF que ja localiza a barra —
+        # nenhum processo novo, nenhum topico novo.
+        self.bar_climbing = self.bar_climb.update(
+            self.bar_tracker.first_seen, translation[2], stamp)
+        bar_track = self.bar_tracker.update(raw_obstacles, stamp, depth.shape[0],
+                                            climbing=self.bar_climbing)
+        confirmed_bar = (raw_obstacles[:1] if raw_obstacles
+                         and bar_track['tracking_state'] in
+                         (BarTracker.TRACKED, BarTracker.EXITING_BOTTOM) else [])
         self.bars.publish(String(data=json.dumps(
             {'schema_version': 1, 'frame_id': 'odom', 'stamp': stamp,
-             'bars': obstacles}, allow_nan=False)))
-        self.tracker.update(observations, stamp)
+             'bars': confirmed_bar, 'tracking_state': bar_track['tracking_state'],
+             'visual_cleared': bar_track['visual_cleared'],
+             'tracker': bar_track}, allow_nan=False)))
         serial = [{k: v.tolist() if isinstance(v, np.ndarray) else v for k, v in o.items()}
                   for o in observations]
         self.passages.publish(String(data=json.dumps({'schema_version': 1, 'frame_id': 'odom',
@@ -341,7 +421,8 @@ class WindowRGBDNode(Node):
         # --qos-reliability best_effort nao casa, nao conta, e o no nunca
         # publica. O tópico parece morto justamente para o comando mais
         # natural de inspecao, entao o numero de ouvintes vai no status.
-        if self.debug.get_subscription_count():
+        if debug_enabled:
+            self.draw_tracking_debug(bgr, track, bar_track, self.bar_decision)
             output = self.bridge.cv2_to_imgmsg(bgr, 'bgr8')
             output.header = rgb.header
             self.debug.publish(output)
@@ -349,11 +430,55 @@ class WindowRGBDNode(Node):
         self.status.publish(String(data=json.dumps({
             'state': 'OK', 'stamp': stamp, 'detections': len(observations),
             'depth_openings': len(candidates), 'unpainted_openings': unpainted,
-            'bars': len(obstacles), 'bars_armed': self.bars_armed,
-            'bars_measured': sum(1 for b in obstacles if b['range_m'] is not None),
+            'window_tracking_state': track['tracking_state'],
+            'window_measurement_source': track['measurement_source'],
+            'window_target_id': track.get('target_id'),
+            'window_panel_locked': track.get('panel_locked', False),
+            'window_projected_roi': track.get('projected_roi'),
+            'window_projected_corners': track.get('projected_corners'),
+            'window_visible_edges': track.get('visible_edges', []),
+            'window_observed_components': track.get('observed_components', []),
+            'window_side_support': track.get('panel_side_support', {}),
+            'window_measured_size_m': [track.get('measured_width_m'),
+                                       track.get('measured_height_m')],
+            'window_visual_age': track.get('visual_age'),
+            'window_geometry_age': track.get('geometry_age'),
+            'window_uncertainty_m': track.get('center_uncertainty_m'),
+            'window_bearing_uncertainty_rad': track.get('bearing_uncertainty_rad'),
+            'window_last_rejection': track.get('last_rejection'),
+            'bars': len(confirmed_bar), 'bar_candidates': len(raw_obstacles),
+            'bars_armed': self.bars_armed,
+            'bar_tracking_state': bar_track['tracking_state'],
+            'visual_cleared': bar_track['visual_cleared'],
+            'bar_lost_reason': bar_track['lost_reason'],
+            'bar_box': bar_track.get('box'),
+            'bar_segment': bar_track.get('segment'),
+            'bar_vertical_velocity_px_s': bar_track['vertical_velocity_px_s'],
+            'bar_bottom_proximity_ratio': bar_track['bottom_proximity_ratio'],
+            'lidar_cleared': self.bar_decision.get('lidar_cleared'),
+            'odom_cleared': self.bar_decision.get('odom_cleared'),
+            'bar_clearance_reason': self.bar_decision.get('clearance_reason'),
+            'bars_measured': sum(1 for b in confirmed_bar if b['range_m'] is not None),
             'lidar_available': scan is not None,
             'confidence_used': confidence_used, 'debug_subscribers': self.debug.get_subscription_count(),
             'processing_ms': (self.last_wall-started)*1000})))
+
+    #: Historico maximo para a triangulacao por paralaxe. Generoso o
+    #: suficiente para cobrir uma subida inteira a `max_rate` (30 Hz -> 4 s);
+    #: nao e um parametro publico porque nao ha decisao de hardware ou
+    #: cenario nele, so um teto de memoria.
+    _BAR_PARALLAX_HISTORY = 120
+
+    def _accumulate_bar_parallax(self, track_key, camera_odom, ray_odom):
+        """Guarda (camera, raio) da barra em foco, so enquanto a track dura."""
+        if track_key is None or track_key != self._bar_parallax_track:
+            self._bar_parallax_track = track_key
+            self._bar_parallax_observations = []
+        self._bar_parallax_observations.append(
+            (np.asarray(camera_odom, dtype=np.float64),
+             np.asarray(ray_odom, dtype=np.float64)))
+        if len(self._bar_parallax_observations) > self._BAR_PARALLAX_HISTORY:
+            del self._bar_parallax_observations[0]
 
     def crossbars(self, depth, masks, matrix, rotation, translation, bgr, openings):
         """Barras do caminho, com o topo em odom quando ha alcance medido.
@@ -364,34 +489,110 @@ class WindowRGBDNode(Node):
         instante. Sem alcance nao ha ponto — a barra e publicada vista e nao
         medida, e a decisao vertical fica com o LiDAR e com a cota do perfil
         (ADR 0015), que e onde ela ja estava.
+
+        Quando a profundidade nao sustenta `range_m` (baseline horizontal
+        contra estrutura horizontal, ADR 0016), a subida do proprio veiculo
+        oferece uma segunda tentativa: baseline **vertical** contra a mesma
+        estrutura, triangulada por `triangulate_bar_top_by_odom_parallax`.
+        Preenche o topo so quando a depth nao preencheu — nunca finge medida.
         """
         fx, fy = matrix[0][0], matrix[1][1]
         cx, cy = matrix[0][2], matrix[1][2]
         published = []
-        for bar in bars(depth, masks, matrix, self.cfg, openings=openings):
+        for index, bar in enumerate(bars(depth, masks, matrix, self.cfg, openings=openings)):
             x0, top, x1, bottom = bar['box']
+            middle = (x0+x1)/2
             point = None
+            range_source = None
+            top_uncertainty = None
             if bar['range_m'] is not None:
-                middle = (x0+x1)/2
                 camera = np.array([(middle-cx)/fx*bar['range_m'],
                                    (top-cy)/fy*bar['range_m'], bar['range_m']])
                 point = (rotation @ camera+translation).tolist()
+                range_source = 'depth'
+            if index == 0:
+                # So a barra que o tracker de fato segue (a mais alta,
+                # `bars()` ja devolve nessa ordem) acumula historico: as
+                # outras nao tem continuidade de track para triangular.
+                ray_camera = np.array([(middle-cx)/fx, (top-cy)/fy, 1.0])
+                ray_odom = rotation @ ray_camera
+                self._accumulate_bar_parallax(self.bar_tracker.first_seen,
+                                              translation, ray_odom)
+                if point is None:
+                    parallax = triangulate_bar_top_by_odom_parallax(
+                        self._bar_parallax_observations, fy,
+                        max_range_m=self.cfg['gate_depth'])
+                    if parallax is not None:
+                        # x,y do topo nao importam para a decisao (o
+                        # `bar_cross` so le a componente z); usa a posicao da
+                        # camera atual como aproximacao horizontal razoavel
+                        # para o marcador de depuracao.
+                        point = [float(translation[0]), float(translation[1]),
+                                float(parallax['top_height_m'])]
+                        range_source = 'climb_parallax'
+                        top_uncertainty = parallax['top_height_uncertainty_m']
             published.append({
                 'class': bar['class'], 'range_m': bar['range_m'],
+                'detection_state': bar['detection_state'],
                 'top_point': point, 'top_height_m': bar['top_height_m'],
+                'range_source': range_source,
+                'top_height_uncertainty_m': top_uncertainty,
                 'box': [float(v) for v in bar['box']],
+                'rotated_box': [[float(v) for v in point]
+                                for point in bar['rotated_box']],
+                'segment': [[float(v) for v in point]
+                            for point in bar['segment']],
+                'center_px': [float(v) for v in bar['center_px']],
+                'orientation_deg': bar['orientation_deg'],
                 'width_m': bar['width_m'], 'span_px': bar['span_px'],
                 'thickness_px': bar['thickness_px'], 'coverage': bar['coverage'],
                 'depth_support': bar['depth_support'],
                 'clearance_below_m': bar['below_m'],
                 'implied_thickness_m': bar['implied_thickness_m']})
-            colour = (255, 120, 0) if bar['class'] == 'blue' else (0, 120, 255)
-            cv2.rectangle(bgr, (int(x0), int(top)), (int(x1), int(bottom)), colour, 2)
-            label = ('barra sem alcance' if bar['range_m'] is None
-                     else f"barra {bar['range_m']:.2f} m")
-            cv2.putText(bgr, label, (int(x0), max(12, int(top)-4)),
-                        cv2.FONT_HERSHEY_SIMPLEX, .45, colour, 1)
+            if bgr is not None:
+                colour = (255, 120, 0) if bar['class'] == 'blue' else (0, 120, 255)
+                cv2.polylines(bgr, [np.rint(bar['rotated_box']).astype(np.int32)],
+                              True, colour, 2)
+                p0, p1 = np.rint(bar['segment']).astype(int)
+                cv2.line(bgr, tuple(p0), tuple(p1), (0, 255, 255), 1)
+                label = ('BAR_VISUAL_ONLY' if bar['range_m'] is None
+                         else f"BAR_DEPTH_MEASURED {bar['range_m']:.2f}m")
+                cv2.putText(bgr, label, (int(x0), max(12, int(top)-4)),
+                            cv2.FONT_HERSHEY_SIMPLEX, .42, colour, 1)
         return published
+
+    @staticmethod
+    def draw_tracking_debug(bgr, window, bar, decision=None):
+        """Compact overlay for tracker state, evidence and rejection reason."""
+        decision = decision or {}
+        roi = window.get('projected_roi')
+        if roi is not None:
+            cv2.rectangle(bgr, (int(roi[0]), int(roi[1])),
+                          (int(roi[2]), int(roi[3])), (255, 255, 0), 1)
+        corners = window.get('projected_corners')
+        if corners is not None:
+            cv2.polylines(bgr, [np.rint(corners).astype(np.int32)], True,
+                          (255, 255, 0), 1)
+        window_lines = [
+            f"WINDOW {window.get('tracking_state')} src={window.get('measurement_source')}",
+            f"edges={','.join(window.get('visible_edges', [])) or '-'} "
+            f"age={window.get('visual_age')} unc={window.get('center_uncertainty_m')}",
+            f"size={window.get('measured_width_m')}x{window.get('measured_height_m')} "
+            f"reject={window.get('last_rejection')}",
+            'sides='+','.join(f'{name}:{value:.2f}' for name, value in
+                             window.get('panel_side_support', {}).items()),
+        ]
+        bar_lines = [
+            f"BAR {bar.get('tracking_state')} vy={bar.get('vertical_velocity_px_s', 0):.1f}px/s",
+            f"bottom={bar.get('bottom_proximity_ratio')} clear={bar.get('visual_cleared')}",
+            f"lost={bar.get('lost_reason')}",
+            (f"2/3 v={decision.get('visual_cleared')} "
+             f"l={decision.get('lidar_cleared')} o={decision.get('odom_cleared')} "
+             f"why={decision.get('clearance_reason')}"),
+        ]
+        for index, label in enumerate(window_lines+bar_lines):
+            cv2.putText(bgr, label, (8, 18+16*index), cv2.FONT_HERSHEY_SIMPLEX,
+                        .38, (255, 255, 255), 1, cv2.LINE_AA)
 
     def refine(self, opening, quads):
         """Prefer the painted edge; fall back to the depth edge, and say which.

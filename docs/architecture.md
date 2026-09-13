@@ -99,7 +99,16 @@ câmera depth perfeita baseada em z-buffer.
 | `/ap/tf` | `tf2_msgs/TFMessage` | `external_nav_bridge` / AP_DDS |
 | `/scan` | `sensor_msgs/LaserScan` | sensor ou fault injection / safety |
 | `/range/down` | `sensor_msgs/Range` | sensor ou fault injection / supervisor |
+| `/perception/passages` | `std_msgs/String` JSON | `window_rgbd` / observações geométricas brutas e avaliadores |
+| `/perception/window_track` | `std_msgs/String` JSON | `window_rgbd` / `window_traverse` |
+| `/perception/bars` | `std_msgs/String` JSON | `window_rgbd` / `bar_cross` |
 | `/ap/cmd_vel` | `geometry_msgs/TwistStamped` | somente `vehicle_command_bridge` |
+
+A janela usa aquisição geométrica global, tracking de moldura na ROI do marco
+travado e, depois do commit, progresso por odometria. A barra separa detecção
+visual de medida métrica e clearance exige consenso 2-de-3. Estados, handover
+e limites estão centralizados no
+[ADR 0018](adr/0018-aquisicao-tracking-e-clearance-visual.md).
 
 ## Fluxo de comando
 

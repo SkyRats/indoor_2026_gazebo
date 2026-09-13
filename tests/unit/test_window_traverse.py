@@ -17,13 +17,18 @@ def node(stage='align'):
     cfg = yaml.safe_load((ROOT/'src/imav_bringup/config/profiles/base.yaml').read_text())['window_traverse']
     fake = NS(settings=cfg, stop_stage=stage, stage='align', enabled=False,
               passage=None, passage_at=-math.inf, passage_stamp=-math.inf,
+              measurement_stamp=-math.inf, tracking_state='SEARCH_PANEL',
+              measurement_source='NONE', target_id=None,
+              track_uncertainty=math.inf, committed=False,
+              plane_center=None, plane_normal=None,
               target=None, stable_since=None, segment_start=None,
               segment_direction=None, segment_length=None, completed=[],
               travelled=0., blind_from=None, now=lambda: 10.,
               rejected=collections.Counter(),
               ap=None, ap_at=-math.inf, odom=None, odom_at=-math.inf,
               healthy=lambda: True)
-    for name in ('on_passages', 'fresh', 'bearing', 'offset', 'behave', 'advance',
+    for name in ('on_window_track', 'on_passages', 'fresh', 'bearing', 'offset',
+                 'behave', 'advance',
                  'flight_ready', 'enable', 'position', 'start_segment'):
         setattr(fake, name, MethodType(getattr(WindowTraverse, name), fake))
     return fake
@@ -36,8 +41,30 @@ def passage(distance=1.5, **changes):
 
 
 def feed(fake, items, stamp=10.):
-    fake.on_passages(NS(data=json.dumps({'schema_version': 1, 'frame_id': 'odom',
-                                        'stamp': stamp, 'passages': items})))
+    if not items:
+        payload = {'schema_version': 1, 'frame_id': 'odom', 'stamp': stamp,
+                   'tracking_state': 'SEARCH_PANEL', 'measurement_source': 'NONE',
+                   'target_id': None, 'measurement_stamp': None}
+    else:
+        selected = max(items, key=lambda p: (float(p.get('border_colour_ratio', 0))
+                                             * float(p.get('depth_support_ratio', 0)),
+                                             -p.get('distance_m', math.inf)))
+        verified = selected.get('state') == 'DEPTH_VERIFIED'
+        payload = {
+            'schema_version': 1, 'frame_id': 'odom', 'stamp': stamp,
+            'tracking_state': 'GEOMETRY_LOCKED' if verified else 'ACQUIRING',
+            'measurement_source': 'GEOMETRY' if verified else 'NONE',
+            'target_id': selected.get('id', 0) if verified else None,
+            'measurement_stamp': stamp if verified else None,
+            'class': selected.get('class'),
+            'geometric_fit': selected.get('geometric_fit'),
+            'center': selected.get('center'),
+            'center_camera': selected.get('center_camera'),
+            'normal': selected.get('normal', [1., 0., 0.]),
+            'distance_m': selected.get('distance_m'),
+            'center_uncertainty_m': .01,
+        }
+    fake.on_window_track(NS(data=json.dumps(payload)))
 
 
 def test_cannot_enable_on_ground_even_when_supervisor_is_nominal():
@@ -60,7 +87,7 @@ def test_target_lock_prevents_switch_to_another_window():
     feed(fake, [passage()])
     target = fake.passage
     fake.now = lambda: 10.1
-    feed(fake, [passage(center=[4., -.35, 1.6])], stamp=10.1)
+    feed(fake, [passage(center=[4., -.35, 1.6], id=1)], stamp=10.1)
     assert fake.passage is target
 
 
@@ -157,27 +184,23 @@ def test_a_single_attempt_walks_align_then_approach_then_traverse():
 
 
 def test_every_discard_is_counted_by_reason():
-    """Um voo com 94 piscadas nao dizia se o detector parou de publicar ou se
-    o filtro daqui recusou o que chegou. Sao causas opostas."""
+    """O consumidor explica por que recusou estados do tracker."""
     fake = node()
-    feed(fake, [passage(state='POSE_ONLY'),
-                passage(**{'class': 'red'}),
-                passage(geometric_fit=False),
-                passage(distance_m=99.)])
-    assert fake.rejected['sem_depth'] == 1
-    assert fake.rejected['classe'] == 1
-    assert fake.rejected['nao_cabe'] == 1
+    feed(fake, [passage(state='POSE_ONLY')])
+    assert fake.rejected['aquisicao_sem_geometria'] == 1
+    assert fake.passage is None
+
+    fake.now = lambda: 10.1
+    feed(fake, [passage(distance_m=99.)], stamp=10.1)
     assert fake.rejected['fora_de_alcance'] == 1
-    assert fake.rejected['publicadas'] == 4
     assert fake.passage is None
 
 
 def test_an_empty_publication_is_counted_apart_from_a_rejected_one():
-    """Detector publicando sem nada dentro e 'nao achou'; publicar algo que o
-    filtro recusa e outro problema, com outra correcao."""
+    """Uma publicacao sem lock nao e confundida com uma nova medicao."""
     fake = node()
     feed(fake, [])
-    assert fake.rejected['vazio'] == 1 and fake.rejected['publicadas'] == 0
+    assert fake.rejected['aquisicao_sem_geometria'] == 1
 
 
 def odom_at(x, y, z=1.6, yaw=0.):
@@ -207,6 +230,9 @@ def test_a_long_silence_stops_instead_of_inventing_a_trajectory():
     fake.odom, fake.odom_at = odom_at(1.0, -.35), time.monotonic()
     feed(fake, [passage(distance=1.48)])
     fake.passage_at = time.monotonic()-fake.settings['coast_timeout']-.5
+    fake.tracking_state = 'LOST'
+    fake.track_uncertainty = float('inf')
+    fake.now = lambda: 10. + fake.settings['coast_timeout'] + .5
     assert fake.offset() is None
     velocity, note = fake.behave(.05)
     assert note == 'JANELA_PERDIDA' and velocity == (0., 0., 0., 0.)
