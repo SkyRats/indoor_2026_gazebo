@@ -37,6 +37,8 @@ STAGES = ('waiting', 'approach', 'climb', 'over', 'descend', 'done')
 #: para uma medida longe da memoria substitui-la.
 MEMORY_M = 0.3
 REPLACE_FRAMES = 10
+#: Quanto tempo a aproximacao espera parada pela camera antes de rastejar.
+SEARCH_HOLD_S = 3.0
 
 
 def _stamp_seconds(stamp):
@@ -429,6 +431,12 @@ class BarCrossPolicy:
         if seen is None:
             if self.travelled() > self.settings['search_distance']:
                 return self.give_up('BARRA_NAO_ENCONTRADA')
+            # Primeiro parado: a janela entrega a 0.4-0.9 m da barra, o embalo
+            # da travessia ja gasta 0.3 m, e o tracker leva 2-5 s para
+            # confirmar a barra que a camera ja ve daqui. Run 20260913T212119:
+            # avancando desde o primeiro tick, BARRA_NAO_ENCONTRADA em 1.4 s.
+            if time.monotonic()-self.entered < SEARCH_HOLD_S:
+                return (0.0, 0.0, 0.0, 0.0), 'PROCURANDO_PARADO'
             return (self.settings['approach_speed'], 0.0, 0.0, 0.0), 'PROCURANDO'
         distance, bearing, _, source = seen
         if (distance <= self.settings['standoff']+self.settings['bar_range_match']

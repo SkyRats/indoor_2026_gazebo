@@ -120,7 +120,7 @@ def test_an_echo_near_standoff_without_a_camera_measurement_is_not_an_obstacle()
     LiDAR a via, a camera ainda nao, e o veto disparou contra a propria barra."""
     p = policy('approach')
     velocity, note = p.approach(PROFILE['standoff']-.15)
-    assert note == 'PROCURANDO' and p.abort is None
+    assert note.startswith('PROCURANDO') and p.abort is None
 
 
 def test_a_blue_bar_at_manoeuvre_range_is_refused():
@@ -291,3 +291,15 @@ def test_a_bar_seen_above_the_axis_clears_the_visual_latch():
     settled(p)
     velocity, note = p.climb(math.inf)
     assert not p.visual_latched and p.stage == 'climb' and note == 'SUBINDO_CONTRADICAO'
+
+
+def test_the_search_waits_still_for_the_camera_before_creeping_forward():
+    """Run 20260913T212119: avancando desde o primeiro tick, o embalo da janela
+    gastou o search_distance em 1.4 s, antes de o tracker confirmar a barra."""
+    p = policy('approach')
+    p.bar_at = -math.inf
+    velocity, note = p.approach(math.inf)
+    assert note == 'PROCURANDO_PARADO' and velocity == (0., 0., 0., 0.)
+    p.entered = time.monotonic()-4.0
+    velocity, note = p.approach(math.inf)
+    assert note == 'PROCURANDO' and velocity[0] > 0

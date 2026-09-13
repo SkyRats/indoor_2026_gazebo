@@ -81,6 +81,8 @@ perception:
   min_quad_side_px: 8
   border_band_px: 9
   bar_classes: red
+  window_colour: blue
+  window_colour_after_release: blue
   bars_after_gate: false
   bar_min_area_px: 300
   bar_row_ratio: 0.5
@@ -128,7 +130,9 @@ window_traverse:
   approach_speed: 0.20
   cruise_speed: 0.50
   slow_distance: 0.50
-  crossing_speed: 0.60
+  # 0.40: a 0.60 o embalo levava o veiculo 0.3 m alem do trecho cego, em cima do
+  # obstaculo seguinte, e a aproximacao dele comecava recuando (operador, 13/set).
+  crossing_speed: 0.40
   max_lateral_speed: 0.25
   max_vertical_speed: 0.25
   standoff: 0.60
@@ -148,7 +152,8 @@ bar_cross:
   slow_distance: 0.50
   climb_speed: 0.30
   descend_speed: 0.25
-  crossing_speed: 0.40
+  # 0.30: por cima da barra devagar; a 0.40 a descida comecava ja perto das azuis.
+  crossing_speed: 0.30
   over_distance: 1.20
   # 0.5: a janela entrega a ~0.9 m da barra; procurar 1.5 m as cegas na altura
   # dela raspou o tubo (run 20260913T203321, topo do corpo 1.61 vs barra 1.57).
@@ -276,7 +281,8 @@ bar_under:
   slow_distance: 0.50
   descend_speed: 0.25
   climb_speed: 0.30
-  crossing_speed: 0.40
+  # 0.30: por baixo devagar; a 0.40 a subida terminava a 0.4 m do quadro de tubos.
+  crossing_speed: 0.30
   # 1.50: do standoff (0.80 antes da primeira azul) ate 0.15 m alem da segunda
   # (0.30 atras da primeira) e mais o meio corpo; o valor que passou tres vezes.
   under_distance: 1.50
@@ -311,12 +317,14 @@ tube_pass:
   lateral_speed: 0.20
   lateral_gain: 1.2
   lateral_tolerance: 0.05
-  crossing_speed: 0.30
+  crossing_speed: 0.25
   # Diagonal entre os planos (1.0 m): entra a 0.10 a esquerda do centro (0.18 m
-  # do poste frontal) e sai a 0.32 (0.10 m do poste de tras). Uma lateral so
-  # nos dois planos deixaria 33 mm por lado (run 20260913T200343).
+  # do poste frontal) e sai a 0.38 (0.16 m do poste de tras; a diagonal no pior
+  # lado ainda deixa 0.15 m de teto). Uma lateral so nos dois planos deixaria
+  # 33 mm por lado (run 20260913T200343); com 0.32 o P lateral chegava ao poste
+  # 6 cm atrasado e a borda dele entrava no corredor (runs 204725 e 211251).
   entry_offset: 0.10
-  exit_offset: 0.32
+  exit_offset: 0.38
   pass_distance: 1.90
   # Travessa a 0.461 (cota fixa da Fig. 13b) + raio 0.05 + 0.25 de folga: 0.17 m
   # sobre a travessa e 0.21 m sob a diagonal no pior lado, a 0.32 m do centro.

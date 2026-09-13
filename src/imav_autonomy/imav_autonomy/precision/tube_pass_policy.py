@@ -49,8 +49,10 @@ CLUSTER_GAP_M = 0.12
 CLUSTER_MAX_M = 0.25
 #: Rangefinder mais que isto abaixo da altura de passagem: e a travessa sob o nariz.
 OVER_TUBE_M = 0.25
-#: Fracao da profundidade do quadro em que a deriva lateral ja deve estar completa.
-DRIFT_FRACTION = 0.6
+#: A deriva lateral vai de `entry_offset`, DRIFT_BEFORE_M antes do plano frontal, a
+#: `exit_offset`, DRIFT_AFTER_M depois dele (o poste de tras esta a 1.0 m).
+DRIFT_BEFORE_M = 0.3
+DRIFT_AFTER_M = 0.3
 
 
 def _stamp_seconds(stamp):
@@ -233,6 +235,39 @@ class TubePassPolicy:
         return find_inside([tuple(p) for p in points], self.settings['frame_width'],
                            self.settings['frame_depth'], self.settings['frame_tolerance'])
 
+    def find_back_post(self):
+        """O poste central visto sozinho, ja dentro do quadro: (x, y) no corpo, ou None.
+
+        Depois do plano frontal os postes da frente ficam ao lado (x ~ 0) e
+        saem do filtro; o que sobra a frente, perto do eixo e a menos de
+        `frame_depth`+`standoff`, e o poste de tras.
+        """
+        if not self.scan_usable():
+            return None
+        points = scan_points(self.scan, self.settings['corridor_radius'])
+        if points is None:
+            return None
+        reach = self.settings['frame_depth']+self.settings['standoff']
+        posts = [c for c in clusters([tuple(p) for p in points])
+                 if NEAR_M < c[0] < reach and abs(c[1]) < self.settings['frame_width']*.6]
+        return min(posts, key=lambda c: c[0]) if posts else None
+
+    def lateral_reference(self):
+        """Centro do quadro no frame do corpo (y a esquerda) e a fonte.
+
+        Run 20260913T211706: com a lateral por odom a partir da linha do
+        alinhamento, o veiculo entrou a y ~ 0 e chegou ao poste de tras a
+        0.22 onde a diagonal pedia 0.38. Os postes sao ecos limpos: quem
+        os ve os usa.
+        """
+        frame = self.measure_frame()
+        if frame is not None:
+            return frame[1], 'postes'
+        post = self.find_back_post()
+        if post is not None:
+            return post[1], 'poste_de_tras'
+        return None, 'odom'
+
     def height_fresh(self):
         return self.height is not None and time.monotonic()-self.height_at < .5
 
@@ -386,15 +421,22 @@ class TubePassPolicy:
         if advanced >= self.settings['pass_distance']:
             self.advance('done')
             return (0.0, 0.0, 0.0, 0.0), 'ATRAVESSOU'
-        # A deriva termina a `DRIFT_FRACTION` da profundidade, nao no poste:
-        # com o alvo no poste o P lateral chegava atrasado (run 20260913T204725:
-        # y = 0.19 onde a diagonal pedia 0.27, a 0.22 m do poste) e a borda do
-        # poste (raio 0.05) entrava no corredor de 0.17.
-        progress = (advanced-self.settings['standoff'])/(self.settings['frame_depth']*DRIFT_FRACTION)
-        t = max(0.0, min(1.0, progress))
-        wanted = self.side*t*(self.settings['exit_offset']-self.settings['entry_offset'])
-        vy = clamp(self.settings['lateral_gain']*(wanted-self.lateral()), self.settings['lateral_speed'])
+        # A deriva comeca `DRIFT_BEFORE_M` antes do plano frontal e termina
+        # `DRIFT_AFTER_M` depois dele, nao no poste de tras: com o alvo no
+        # poste o P lateral chegava 6 cm atrasado (runs 20260913T204725,
+        # 211251 e 211706) e a borda do poste (raio 0.05) entrava no
+        # corredor de 0.17. No plano frontal o alvo ja e ~0.24, e o poste
+        # frontal ainda fica a 0.04 m do envelope; o atraso trabalha a favor.
+        past = advanced-self.settings['standoff']
+        t = max(0.0, min(1.0, (past+DRIFT_BEFORE_M)/(DRIFT_BEFORE_M+DRIFT_AFTER_M)))
+        wanted = self.settings['entry_offset']+t*(self.settings['exit_offset']-self.settings['entry_offset'])
+        centre, source = self.lateral_reference()
+        if centre is not None:
+            error = centre+self.side*wanted
+        else:
+            error = self.side*(wanted-self.settings['entry_offset'])-self.lateral()
+        vy = clamp(self.settings['lateral_gain']*error, self.settings['lateral_speed'])
         vz = self.vertical()
         if vz is None:
             return (0.0, vy, 0.0, 0.0), 'SEM_RANGEFINDER'
-        return (self.settings['crossing_speed'], vy, vz, 0.0), 'ATRAVESSANDO'
+        return (self.settings['crossing_speed'], vy, vz, 0.0), 'ATRAVESSANDO_'+source.upper()

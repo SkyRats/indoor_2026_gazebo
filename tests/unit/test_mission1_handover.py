@@ -102,3 +102,31 @@ def test_a_behaviour_without_the_previous_handover_is_rejected():
     profile = profiles.load('sim_m1_gps_circuit', config)
     profile['launch']['bar_under'] = False
     assert any('tube_pass' in error for error in profiles.validate(profile, schema))
+
+
+def test_the_tracker_wants_the_profile_colour_and_switches_to_the_second_one_on_release():
+    """V4: a vermelha vale 1 pt e a azul 0.5; qual delas e do perfil. No
+    circuito a janela 2 e a vermelha, em frente a onde o tube_pass entrega."""
+    from imav_autonomy.perception.window_geometry import WindowTargetTracker
+    cfg = dict(BASE['perception'], window_colour='blue', window_colour_after_release='red')
+    tracker = WindowTargetTracker(cfg)
+    assert tracker.wanted == 'blue'
+    tracker.release()
+    assert tracker.wanted == 'red'
+    from imav_bringup import profiles
+    from conftest import CONFIG
+    circuit = profiles.load('sim_m1_gps_circuit', CONFIG)
+    assert circuit['perception']['window_colour_after_release'] == 'red'
+    assert circuit['window_traverse']['lateral_tolerance'] <= (
+        circuit['perception']['red_aperture_width']-circuit['vehicle']['envelope_width'])/2
+
+
+def test_the_perception_node_tracks_the_frame_with_the_mask_of_the_target_colour():
+    """Run 20260913T212928: com a mascara azul fixa, a vermelha era adquirida e
+    perdida no tick seguinte ('insufficient_nonparallel_edges')."""
+    from pathlib import Path
+    source = (ROOT/'src/imav_autonomy/imav_autonomy/perception/rgbd_nodes.py').read_text()
+    phase2 = source[source.index('Phase 2: no global candidate search'):]
+    call = phase2[:phase2.index('track_payload')]
+    assert "masks['blue'], (rotation" not in call, 'a mascara do rastreio e a da cor do alvo'
+    assert "masks.get(colour" in call and "window_tracker.wanted" in call

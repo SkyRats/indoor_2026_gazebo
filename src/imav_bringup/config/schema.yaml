@@ -1343,6 +1343,18 @@ perception:
     max: 200
     safety: lado curto produz pose PnP instavel
     evidence: 8 px em 640x480; escala linear com a resolucao
+  window_colour:
+    type: str
+    unit: '-'
+    meaning: 'cor da abertura da primeira travessia: blue, red ou any'
+    safety: 'a vermelha (400 x 400) deixa 33 mm por lado para o envelope de 0.333; a azul (600 x 500), 133'
+    evidence: 'V4 Tab. 2: 1 pt por janela vermelha, 0.5 pt por azul; ADR 0019 rev. 5'
+  window_colour_after_release:
+    type: str
+    unit: '-'
+    meaning: 'cor da abertura procurada depois do bastao dos tubos (janela 2): blue, red ou any'
+    safety: 'mesma folga da chave anterior; o tube_pass entrega a ~0.3 m a esquerda do eixo, em frente a vermelha (y = +0.35)'
+    evidence: 'ADR 0019 rev. 5'
   bar_classes:
     type: str
     unit: '-'
@@ -2128,7 +2140,7 @@ tube_pass:
     min: 0.22
     max: 0.45
     safety: 'abaixo de 0.22 o envelope toca o poste de tras (raio 0.05 + meio envelope 0.167)'
-    evidence: '0.32 m: 0.10 m de folga do poste de tras; sob a diagonal no pior lado sobra 0.21 m a 0.76 de altura'
+    evidence: '0.38 m: 0.16 m de folga do poste de tras, 6 cm dos quais o P lateral come chegando atrasado (runs 20260913T204725 e 211251); sob a diagonal no pior lado sobra 0.15 m a 0.76 de altura'
   pass_distance:
     type: float
     unit: 'm'

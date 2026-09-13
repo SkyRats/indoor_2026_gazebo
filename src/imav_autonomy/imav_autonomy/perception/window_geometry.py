@@ -401,6 +401,11 @@ class WindowTargetTracker:
 
     def __init__(self, settings):
         self.settings = settings
+        # A cor da abertura desta travessia. A azul (600 x 500) vale 0,5 pt e
+        # a vermelha (400 x 400) vale 1 pt no V4; qual delas e um dado do
+        # perfil, nao do tracker. Depois de `release` vale
+        # `window_colour_after_release` (a janela 2 do circuito e a vermelha).
+        self.wanted = str(settings.get('window_colour', 'blue'))
         self.state = self.SEARCH_PANEL
         self.candidate = None
         self.candidate_since = None
@@ -439,6 +444,7 @@ class WindowTargetTracker:
         next_id, timeout = self.next_id, self.track_timeout
         self.__init__(self.settings)
         self.next_id, self.track_timeout = next_id, timeout
+        self.wanted = str(self.settings.get('window_colour_after_release', self.wanted))
         self.last_rejection = 'released_for_next_window'
 
     def _valid_geometry(self, observation):
@@ -458,7 +464,7 @@ class WindowTargetTracker:
         except (TypeError, ValueError):
             return False
         checks = (
-            observation.get('class') == 'blue',
+            self.wanted == 'any' or observation.get('class') == self.wanted,
             observation.get('state') == 'DEPTH_VERIFIED',
             observation.get('background_depth_state') == 'MEASURED_BACKGROUND',
             len(sides) == 4 and min(sides.values(), default=0.0)

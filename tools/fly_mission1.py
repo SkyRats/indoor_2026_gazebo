@@ -38,8 +38,10 @@ BLUE = {'x_first': 5.35, 'x_last': 5.65, 'bottom_z': 0.775}
 #: ao alto do esquerdo (y=+0.5, z=1.922); poste de tras em x=8.0, y=0.
 TUBES = {'front_x': 7.0, 'back_x': 8.0, 'half_width': 0.5, 'radius': 0.05,
          'bar_z': 0.461, 'diag': ((-0.5, 0.922), (0.5, 1.922))}
-#: Segunda janela: copia do painel de x=2.5 em x=10.0; moldura azul em 9.98.
-WINDOW2 = {'plane_x': 9.98, 'y': -0.35, 'z': 1.60}
+#: Segunda janela: copia do painel de x=2.5 em x=10.0; molduras em 9.98. A
+#: abertura medida e a da cor que o perfil manda procurar depois dos tubos.
+WINDOW2_BY_COLOUR = {'blue': {'plane_x': 9.98, 'y': -0.35, 'z': 1.60},
+                     'red': {'plane_x': 9.98, 'y': 0.35, 'z': 1.60}}
 
 CHAIN = (('bar', 'bar_cross', '/autonomy/bar/status', '/autonomy/bar/enable', 'descend'),
          ('under', 'bar_under', '/autonomy/under/status', '/autonomy/under/enable', 'climb'),
@@ -123,6 +125,12 @@ def main():
     half_width = profile['vehicle']['envelope_width']/2
     aperture_w = profile['perception']['blue_aperture_width']
     aperture_h = profile['perception']['blue_aperture_height']
+    colour2 = profile['perception'].get('window_colour_after_release', 'blue')
+    if colour2 not in WINDOW2_BY_COLOUR:
+        parser.error('window_colour_after_release precisa ser blue ou red para o circuito')
+    WINDOW2 = WINDOW2_BY_COLOUR[colour2]
+    aperture2_w = profile['perception'][colour2+'_aperture_width']
+    aperture2_h = profile['perception'][colour2+'_aperture_height']
     report = {'verdict': 'FAIL', 'scope': 'mission1_circuit',
               'takeoff_requested_m': args.altitude,
               'localization_provider': launch['localization_provider'],
@@ -229,10 +237,11 @@ def main():
         second = crossing([s for s in truth if s[0] >= marks['tubes']], WINDOW2['plane_x'])
         report['window_2'] = {
             'crossed': second is not None,
+            'colour': colour2,
             'lateral_margin_m': (None if second is None else
-                                 aperture_w/2-abs(second['y']-WINDOW2['y'])-half_width),
+                                 aperture2_w/2-abs(second['y']-WINDOW2['y'])-half_width),
             'vertical_margin_m': (None if second is None else
-                                  aperture_h/2-abs(second['z']-WINDOW2['z'])-half_height),
+                                  aperture2_h/2-abs(second['z']-WINDOW2['z'])-half_height),
             'status': {k: node.status[-1].get(k) for k in ('crossings', 'rearmed', 'completed_stages')}}
         report['max_altitude_m'] = max(s[3] for s in after_w1)
         report['altitude_ceiling_m'] = profile['safety_shield']['max_altitude']

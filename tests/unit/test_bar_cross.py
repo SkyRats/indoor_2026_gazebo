@@ -73,8 +73,11 @@ def test_the_baton_only_counts_when_the_window_really_finished():
 def test_with_the_baton_it_takes_over_and_starts_searching():
     fake = node(ahead=3.0, baton_at=time.monotonic())
     velocity, note = fake.behave()
-    assert fake.stage == 'approach' and note == 'PROCURANDO'
-    assert velocity[0] == pytest.approx(PROFILE['bar_cross']['approach_speed'])
+    assert fake.stage == 'approach' and note == 'PROCURANDO_PARADO'
+    assert velocity == (0., 0., 0., 0.), 'primeiro parado: a camera confirma a barra daqui'
+    fake.entered = time.monotonic()-4.0
+    velocity, note = fake.behave()
+    assert note == 'PROCURANDO' and velocity[0] == pytest.approx(PROFILE['bar_cross']['approach_speed'])
 
 
 def test_a_stuck_stage_gives_up_instead_of_pushing_against_a_veto():

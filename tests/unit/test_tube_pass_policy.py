@@ -90,7 +90,7 @@ def test_the_passage_height_clears_the_crossbar_and_the_diagonal_on_its_worst_si
     assert body_bottom-(CROSSBAR_Z+RADIUS) > .15
     # pior lado: a diagonal sobe para a direita; a esquerda (y=+exit) ela esta em 0.922 + (0.5 - exit)
     diag_at_exit = DIAG_LOW_Z+(.5-PROFILE['exit_offset'])
-    assert diag_at_exit-RADIUS-body_top > .18
+    assert diag_at_exit-RADIUS-body_top > .12
 
 
 def test_the_diagonal_keeps_clear_of_each_post_where_the_post_is():
@@ -127,20 +127,24 @@ def test_approach_without_a_rangefinder_or_a_frame_does_not_advance_blindly():
     assert note == 'PROCURANDO' and velocity[0] > 0
 
 
-def test_pass_drifts_from_the_entry_to_the_exit_offset_between_the_planes_and_hands_over():
-    p = policy('pass')
+def test_pass_drifts_from_the_entry_to_the_exit_offset_around_the_front_plane_and_hands_over():
+    p = policy('pass', x=PROFILE['standoff'], centre=-PROFILE['entry_offset'])   # postes a frente, ja na entrada
     p.side, p.course = 1, ((5.5, 0.), (1., 0.))
     velocity, note = p.pass_(3.0)
-    assert note == 'ATRAVESSANDO' and velocity[0] == PROFILE['crossing_speed'] and abs(velocity[1]) < 1e-6
-    p.odom = odom_at(5.5+PROFILE['standoff']+.6*PROFILE['frame_depth'])       # a 60% da profundidade
+    assert note == 'ATRAVESSANDO_POSTES' and velocity[0] == PROFILE['crossing_speed']
+    assert abs(velocity[1]) < 5e-3, 'a 0.6 m do plano a deriva ainda nao comecou'
+    p.odom = odom_at(5.5+PROFILE['standoff'])                                  # no plano frontal
+    p.scan = scan_of([(0.0, .5-PROFILE['entry_offset']), (0.0, -.5-PROFILE['entry_offset']), (1.0, -PROFILE['entry_offset'])])
     velocity, note = p.pass_(3.0)
-    assert velocity[1] > 0, 'deriva para a esquerda'
-    assert velocity[1] == pytest.approx(min(PROFILE['lateral_speed'],
-                                            PROFILE['lateral_gain']*(PROFILE['exit_offset']-PROFILE['entry_offset'])))
+    assert note == 'ATRAVESSANDO_POSTE_DE_TRAS' and velocity[1] > 0, 'meio caminho da deriva, pelo poste de tras'
+    p.odom = odom_at(5.5+PROFILE['standoff']+.5)
+    p.scan = scan_of([])
+    velocity, note = p.pass_(3.0)
+    assert note == 'ATRAVESSANDO_ODOM' and velocity[1] > 0
     p.odom.pose.pose.position.y = PROFILE['exit_offset']-PROFILE['entry_offset']
     velocity, note = p.pass_(3.0)
     assert abs(velocity[1]) < 1e-6, 'na lateral de saida a deriva para'
-    p.odom = odom_at(5.5+PROFILE['pass_distance']+.01, y=.22)
+    p.odom = odom_at(5.5+PROFILE['pass_distance']+.01, y=.28)
     velocity, note = p.pass_(3.0)
     assert note == 'ATRAVESSOU' and p.stage == 'done'
     assert p.behave() == (None, 'ENTREGUE')
@@ -169,7 +173,7 @@ def test_the_rangefinder_reading_the_crossbar_under_the_nose_freezes_the_altitud
     p = policy('pass', height=PROFILE['pass_height']-.5)
     p.side, p.course = 1, ((5.5, 0.), (1., 0.))
     velocity, note = p.pass_(3.0)
-    assert note == 'ATRAVESSANDO' and velocity[2] == 0.0
+    assert note.startswith('ATRAVESSANDO') and velocity[2] == 0.0
     q = policy('pass', height=PROFILE['pass_height']-.1)
     q.side, q.course = 1, ((5.5, 0.), (1., 0.))
     assert q.pass_(3.0)[0][2] > 0, 'um pouco baixo demais ainda e o chao: sobe'
@@ -200,4 +204,4 @@ def test_inside_the_frame_the_posts_beside_and_the_back_post_ahead_start_the_pas
     assert note == 'JA_DENTRO' and p.stage == 'pass' and p.course is not None
     assert p.progress_bias == pytest.approx(PROFILE['standoff']+.2, abs=.02)
     velocity, note = p.pass_(.8)
-    assert note == 'ATRAVESSANDO' and velocity[1] > 0, 'ja passou o plano: a deriva esta em curso'
+    assert note.startswith('ATRAVESSANDO') and velocity[1] > 0, 'ja passou o plano: a deriva esta em curso'

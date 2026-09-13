@@ -201,6 +201,35 @@ trás. Três versões num dia, e os números que decidiram:
    poste central). `safety_shield.radius` e os `corridor_radius` do
    circuito passaram a **0,17** (meio envelope).
 
+**Run `20260913T205849` — PASS.** Circuito inteiro em 121 s do arme ao
+segundo `ATRAVESSOU_ODOM`, pouso confirmado, nenhum aborto. Na verdade do
+Gazebo: vermelha +19 cm por cima; azuis +19 cm sob a barra e 28 cm do chão;
+tubos — poste frontal esquerdo +13 cm, poste de trás +9 cm, travessa
++18 cm, diagonal +28 cm; janela 2 +12 cm lateral, +17 cm vertical. Escudo:
+25 vetos por corredor e 5 por vertical no voo inteiro (`chain_delivery`).
+Os voos que faltaram, cada um com o que ensinou: 200343 (33 mm por lado não
+perdoam), 201747 (tubo vermelho sobre tapete vermelho: 1 em 66 no dataset),
+203850 (o filtro de ecos próprios não pode seguir o raio do corredor; o
+rangefinder lê a travessa sob o nariz), 204725 (a deriva lateral tem de
+terminar antes do poste), 205051 (o par de postes é reconhecido pela
+distância entre eles, não pelo alinhamento em x; o veículo pode já estar
+dentro do quadro quando o bastão chega).
+
+**Run `20260913T213650` — PASS pela janela vermelha** (revisão 5): o
+operador pediu a janela 2 pela vermelha (400 × 400, 1 pt contra 0,5 da
+azul). `perception.window_colour_after_release: red` no perfil do circuito;
+o tracker passa a querer a cor do perfil (`wanted`) e o rastreio de bordas
+recebe a máscara **da cor do alvo** — com a azul fixa no código a vermelha
+era adquirida e perdida no tick seguinte (`insufficient_nonparallel_edges`,
+run 212928). Margens na verdade: vermelha +26 cm, azuis +16 cm sob a barra,
+tubos +3 cm no poste frontal (a deriva começa 0,3 m antes do plano e passa
+perto dele de propósito) e +15 cm no de trás, **janela vermelha +2,6 cm
+lateral / +10 cm vertical** — dos 33 mm que ela deixa; repetido no run
+`20260913T214057` (148 s, vermelha +1,1 cm lateral / +10 cm). Velocidades de
+travessia reduzidas (janela 0,40, barras 0,30, tubos 0,25) para a entrega
+não cair em cima do obstáculo seguinte; a busca da vermelha espera 3 s
+parada antes de rastejar (run 212119 abortou em 1,4 s avançando).
+
 Fica em aberto, com o dataset pronto para medi-lo: um detector de bordas
 (Canny + Hough) para a travessa como par de bordas paralelas de espessura
 conhecida e a diagonal a 45° como assinatura do quadro — onde a cor não

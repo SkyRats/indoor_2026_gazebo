@@ -145,6 +145,9 @@ class WindowRGBDNode(Node):
              'bar_min_thickness_px', 'bar_geom_max_thickness_px', 'bar_probe_px', 'ground_min_points'))
         self.declare_parameter('bar_classes', rclpy.Parameter.Type.STRING)
         self.cfg['bar_classes'] = self.get_parameter('bar_classes').value
+        for name in ('window_colour', 'window_colour_after_release'):
+            self.declare_parameter(name, rclpy.Parameter.Type.STRING)
+            self.cfg[name] = self.get_parameter(name).value
         self.declare_parameter('bars_after_gate', rclpy.Parameter.Type.BOOL)
         # Procurar barra enquanto o veiculo ainda esta atravessando o portao
         # nao serve para nada — o `bar_cross` esta calado ate receber o bastao
@@ -409,9 +412,14 @@ class WindowRGBDNode(Node):
             track = self.window_tracker.update_geometry(observations, stamp)
         else:
             # Phase 2: no global candidate search.  Only the saved target's
-            # projected ROI is inspected for blue frame evidence.
+            # projected ROI is inspected for frame evidence — of the target's
+            # own colour. With the blue mask hard-coded, the red window (400 x
+            # 400, 1 pt) was acquired and lost on the next tick with
+            # 'insufficient_nonparallel_edges' (run 20260913T212928).
+            target = self.window_tracker.target or {}
+            colour = target.get('class') or self.window_tracker.wanted
             track = self.window_tracker.track_frame(
-                masks['blue'], (rotation, translation), matrix, stamp)
+                masks.get(colour, masks['blue']), (rotation, translation), matrix, stamp)
 
         track_payload = {'schema_version': 1, 'frame_id': 'odom', 'stamp': stamp,
                          **track}
