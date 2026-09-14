@@ -15,3 +15,8 @@ bar_cross:
   stop_stage: done
 perception:
   bars_after_gate: true
+  # A barra azul volta a ser procurada: agora ha manobra para ela (passar por
+  # baixo). O que a tirava antes era a travessa do portao azul virando barra,
+  # e isso morreu por dois caminhos — o anel da abertura, e o detector so
+  # acordar depois que o portao ficou para tras.
+  bar_classes: red,blue

@@ -48,6 +48,33 @@ def stamp_seconds(stamp):
     return stamp.sec + stamp.nanosec / 1e9
 
 
+def guarded_subscription(node, kind, topic, callback, qos, **extra):
+    """Assina tomando os bytes e desserializando com rede de protecao.
+
+    Uma amostra que o rclpy do Humble nao consegue converter levanta
+    `RuntimeError` **dentro do executor**, e isso mata o processo inteiro. O
+    projeto ja tinha decidido isso para `/ap/status`; `/scan` precisa do
+    mesmo, e por um motivo pior.
+
+    Medido em voo, duas vezes: uma amostra malformada de `/scan` derrubou
+    `safety_shield`, `health_supervisor` e `bar_cross` no mesmo instante —
+    exatamente os tres nos que a assinam. O `command_arbiter` e o
+    `vehicle_command_bridge`, que nao assinam, sobreviveram. Com o escudo
+    morto o veiculo ficou sem veto nenhum em pleno voo.
+
+    Descartar a amostra ruim e o comportamento certo: o consumidor ja trata
+    ausencia de leitura como condicao desconhecida, que e insegura por
+    definicao (invariante 3). O que nao pode e a leitura ruim derrubar quem
+    protege.
+    """
+    def receive(raw):
+        try:
+            callback(deserialize_message(raw, kind))
+        except (RuntimeError, TypeError, ValueError):
+            return
+    return node.create_subscription(kind, topic, receive, qos, raw=True, **extra)
+
+
 def finite_odom(msg, max_covariance):
     p, q = msg.pose.pose.position, msg.pose.pose.orientation
     values = [p.x, p.y, p.z, q.x, q.y, q.z, q.w, *msg.pose.covariance,
@@ -163,7 +190,7 @@ class SafetyShield(Base):
         self.speed = math.inf
         self.filter = TemporalObstacleFilter(self.settings['persistence'])
         self.create_subscription(String,'/autonomy/cmd_selected',self.on_command,10)
-        self.create_subscription(LaserScan,'/scan',self.on_scan,qos_profile_sensor_data)
+        guarded_subscription(self,LaserScan,'/scan',self.on_scan,qos_profile_sensor_data)
         self.create_subscription(Odometry,'/localization/odom',self.on_odom,qos_profile_sensor_data)
         self.create_subscription(Range,'/range/down',self.on_range,qos_profile_sensor_data)
         self.pub = self.create_publisher(String,'/autonomy/cmd_safe',10)
@@ -395,9 +422,14 @@ class HealthSupervisor(Base):
                     self.sensor_callbacks
                     if topic in HEALTH_SENSOR_CALLBACK_TOPICS
                     else self.critical_callbacks)
-                self.create_subscription(
-                    typ, topic, lambda msg,t=topic:self.observe(t,msg),
-                    qos, callback_group=callback_group)
+                # `/scan` carrega arrays dinamicos e ja derrubou este no duas
+                # vezes em voo, junto com o escudo. Mesma rede do /ap/status.
+                subscribe = (guarded_subscription
+                             if topic == '/scan' else
+                             lambda n,k,tp,cb,q,**e: n.create_subscription(k,tp,cb,q,**e))
+                subscribe(self, typ, topic,
+                          lambda msg,t=topic:self.observe(t,msg),
+                          qos, callback_group=callback_group)
         self.required = list(topics)
         self.tick(self.update, callback_group=self.critical_callbacks)
 
