@@ -67,7 +67,15 @@ export DISPLAY=:0 XAUTHORITY=/run/user/1000/gdm/Xauthority
 rtk ./tools/imav sim --profile sim_m3_circuit --gui true
 # noutro terminal, com o mesmo ambiente (source <(./tools/imav env)):
 rtk python3 tools/fly_mission1.py --run-dir <run> --altitude 1.37 --hotbox
+# opcional, para acompanhar: ZED com as inferências de janela e barra,
+# profundidade da percepção e as duas câmeras inferiores (RGB e térmica)
+rtk rviz2 -d src/imav_autonomy/rviz/circuit.rviz --ros-args -p use_sim_time:=true
 ```
+
+Validação de 14/set (HEAD 4f00891, três runs seguidos com rviz aberto):
+20260914T210015, 20260914T210353 e 20260914T210706, todos PASS com cone a
+no máximo 1,5 cm do centro da caixa 2 (offsets (0,015, −0,003),
+(−0,005, 0,013) e (0,003, −0,001) m) e pouso confirmado.
 
 O relatório ganha a seção `hotbox`: onde o cone parou pela verdade do
 Gazebo e se caiu dentro do topo da caixa 2 (|x − 11,2| ≤ 0,198 m,
