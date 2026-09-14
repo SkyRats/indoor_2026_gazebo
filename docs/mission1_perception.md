@@ -23,10 +23,21 @@ e `confidence`. Imagem e depth têm timestamp compatível; confiança só é usa
 para o quadro correspondente. Depth inválido não é espaço livre.
 
 Saídas propostas: `/perception/passages` (JSON versionado),
+`/perception/window_track` (JSON versionado), `/perception/bars` (JSON
+versionado),
 `/perception/markers` (MarkerArray), `/perception/debug/image` (Image) e
 `/perception/status` (JSON). Estado saudável significa processamento recente;
 nenhuma janela visível é um resultado válido. `POSE_ONLY` distingue estimativa
 PnP de uma observação `DEPTH_VERIFIED`. Nenhuma das duas autoriza voo sozinha.
+
+`/perception/passages` continua contendo somente observações geométricas brutas.
+`/perception/window_track` expõe aquisição, lock, tracking local da moldura,
+costa por odometria e perda sem renovar `measurement_stamp` durante predição.
+Após o lock a busca global é desligada e a máscara azul roda na ROI projetada.
+Em `/perception/bars`, os campos opcionais distinguem `BAR_VISUAL_ONLY` de
+`BAR_DEPTH_MEASURED`; consumidores antigos continuam lendo a lista `bars`.
+A política e suas limitações estão no
+[ADR 0018](adr/0018-aquisicao-tracking-e-clearance-visual.md).
 
 O frame da passagem tem X para a direita da janela, Y para baixo e Z na
 direção de travessia. Entrada é centro menos Z × distância de aproximação;
@@ -134,7 +145,7 @@ fundo não existe degrau para medir.
 | distância | 1,609 m | 1,779 m |
 | erro de translação | **13,5 mm** | 56,3 mm |
 | erro de normal | **1,76°** | **1,66°** |
-| origem da orientação | `lidar_panel` | `lidar_panel` |
+| origem da orientação | `scan_panel` | `scan_panel` |
 | `DEPTH_VERIFIED` | 100% | 100% |
 | `geometric_fit` | `true` | **`false`** |
 
@@ -185,6 +196,11 @@ naquele plano, tem a forma conhecida?
 
 ### O LiDAR resolve, e por uma razão que não é de ajuste (ADR 0010)
 
+> **13/set/2026:** o LiDAR queimou. A reta abaixo continua sendo ajustada,
+> agora sobre a faixa horizontal da profundidade estéreo publicada em `/scan`
+> pelo `depth_scan` ([ADR 0020](adr/0020-varredura-pela-profundidade-estereo.md)).
+> Os números desta seção são os do LiDAR e não foram remedidos.
+
 Nenhum estimador monocular ia consertar isto, porque a informação não está na
 imagem: de frente a câmera não tem baseline angular para a guinada. O LiDAR
 2D que já está no drone mede alcance ao longo de uma reta longa atravessando
@@ -214,7 +230,7 @@ câmera observa mal naquela direção simplesmente não sobrevive.
 
 Duas salvaguardas foram necessárias, ambas descobertas medindo. O scan precisa
 ser fresco, senão carrega a guinada de uma parede da qual o veículo já virou.
-E precisa concordar com o plano da visão dentro de `lidar_max_disagreement_deg`:
+E precisa concordar com o plano da visão dentro de `scan_max_disagreement_deg`:
 sem isso o RANSAC prefere a **parede do corredor**, com 15 m de extensão
 contra 1,5 m do painel, porque ela é mais longa e corre na direção do olhar.
 

@@ -196,8 +196,14 @@ def test_every_setting_the_detector_reads_is_declared_by_its_node():
     assert not read-declared, sorted(read-declared)
 
 
-def test_every_setting_the_behaviour_reads_is_declared_by_its_node():
-    source = ROOT/'src/imav_autonomy/imav_autonomy/precision/window_traverse.py'
+@pytest.mark.parametrize('behaviour', ['window_traverse', 'bar_cross', 'bar_under', 'tube_pass'])
+def test_every_setting_the_behaviour_reads_is_declared_by_its_node(behaviour):
+    precision = ROOT/'src/imav_autonomy/imav_autonomy/precision'
+    source = precision/f'{behaviour}.py'
+    # A decisao que le `self.settings[...]` vive em `<behaviour>_policy.py`
+    # (modulo puro, sem rclpy); a lista declarada continua no adaptador, que e
+    # quem fala com o ROS. As duas precisam concordar.
+    policy = precision/f'{behaviour}_policy.py'
     declared = set()
     for node in ast.walk(ast.parse(source.read_text())):
         if (isinstance(node, ast.Call) and getattr(node.func, 'attr', '') == '__init__'
@@ -205,5 +211,5 @@ def test_every_setting_the_behaviour_reads_is_declared_by_its_node():
             declared.update(e.value for e in getattr(node.args[1], 'elts', [])
                             if isinstance(e, ast.Constant))
     assert declared, 'nao achei a lista de parametros do comportamento'
-    read = literal_settings_keys([source], 'settings')
+    read = literal_settings_keys([source, policy], 'settings')
     assert not read-declared, sorted(read-declared)

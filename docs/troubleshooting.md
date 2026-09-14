@@ -43,8 +43,8 @@ grupo do run. O `imav down` confere e reclama se algo sobrar.
 ## `smoke_check` falha em `cameras`
 
 Sem `DISPLAY`, o Gazebo Classic não tem contexto GL e as câmeras não
-renderizam. Os sensores de raio (LiDAR, rangefinder) são de CPU e continuam
-funcionando — por isso o smoke pode passar em `lidar` e falhar em `cameras` no
+renderizam. O rangefinder é sensor de raio, de CPU, e continua funcionando —
+por isso o smoke pode passar em `rangefinder` e falhar em `cameras` e `scan` no
 mesmo run.
 
 Rode com o `DISPLAY` de um X ativo, ou instale `xvfb`. O `doctor` avisa antes.

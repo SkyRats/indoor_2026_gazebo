@@ -23,31 +23,50 @@ def test_generated_model_is_valid_xml_and_named_iris_imav(tmp_path):
     assert root.find('model').get('name') == 'iris_imav'
 
 
-def test_indoor_world_has_one_point_light():
+def test_indoor_world_has_two_balanced_ceiling_lights():
     root = ET.parse(SHARE / 'worlds' / 'imav2026_indoor.world').getroot()
     lights = root.findall('./world/light')
     assert [(light.get('name'), light.get('type')) for light in lights] == [
         ('hall_lamp', 'point'),
+        ('hall_lamp_rear', 'point'),
     ]
+    assert [float(light.findtext('pose').split()[0]) for light in lights] == [5.5, 10.5]
+    front, rear = lights
+    assert front.findtext('diffuse') == '0.45 0.45 0.48 1'
+    assert rear.findtext('diffuse') == '0.12 0.12 0.13 1'
+    assert float(rear.findtext('attenuation/constant')) == 1.0
+    assert float(rear.findtext('attenuation/quadratic')) == 0.02
 
 
 def test_sensor_values_come_from_the_profile(tmp_path):
     profile, root = build(tmp_path)
     sensors = profile['sensors']
-    lidar = root.find(".//sensor[@name='lidar_2d']")
-    assert int(lidar.find('ray/scan/horizontal/samples').text) == sensors['lidar_samples']
-    assert float(lidar.find('update_rate').text) == sensors['lidar_hz']
-    assert float(lidar.find('ray/range/max').text) == sensors['lidar_max']
     left = root.find(".//sensor[@name='zed_mini_left']")
     assert int(left.find('camera/image/width').text) == sensors['camera_width']
+    assert float(left.find('update_rate').text) == sensors['camera_hz']
+    down = root.find(".//sensor[@name='range_down']")
+    assert float(down.find('update_rate').text) == sensors['range_hz']
+    assert root.find(".//link[@name='thermal_cam_link']") is not None
+    assert root.find(".//joint[@name='thermal_cam_joint']/child").text == 'thermal_cam_link'
 
 
-def test_smoke_and_precision_generate_different_lidars(tmp_path):
+def test_the_model_has_no_lidar_and_no_ray_sensor_publishes_scan(tmp_path):
+    """O LiDAR queimou (ADR 0020). O /scan sai do depth_scan, e um segundo
+    produtor no modelo violaria "um topico, um produtor" (invariante 10)."""
+    _, root = build(tmp_path)
+    assert root.find(".//sensor[@name='lidar_2d']") is None
+    assert root.find(".//link[@name='lidar_link']") is None
+    for plugin in root.iter('plugin'):
+        remap = plugin.find('ros/remapping')
+        assert remap is None or 'scan' not in remap.text, plugin.get('name')
+
+
+def test_smoke_and_precision_generate_different_cameras(tmp_path):
     _, smoke = build(tmp_path / 'a', 'sim_smoke')
     _, precision = build(tmp_path / 'b', 'sim_precision')
-    def samples(root):
-        return int(root.find(".//sensor[@name='lidar_2d']/ray/scan/horizontal/samples").text)
-    assert samples(smoke) < samples(precision)
+    def rate(root):
+        return float(root.find(".//sensor[@name='zed_mini_left']/update_rate").text)
+    assert rate(smoke) < rate(precision)
 
 
 def test_fdm_ports_follow_the_instance(tmp_path):
@@ -61,14 +80,12 @@ def test_fdm_ports_follow_the_instance(tmp_path):
 
 def test_without_faults_gazebo_owns_the_canonical_topics(tmp_path):
     _, root = build(tmp_path)
-    remap = root.find(".//plugin[@name='lidar_2d_plugin']/ros/remapping").text
-    assert remap == '~/out:=/scan'
+    remap = root.find(".//plugin[@name='range_down_plugin']/ros/remapping").text
+    assert remap == '~/out:=/range/down'
 
 
 def test_with_faults_gazebo_publishes_raw_and_the_injector_owns_canonical(tmp_path):
     _, root = build(tmp_path, dropout=0.1)
-    assert root.find(".//plugin[@name='lidar_2d_plugin']/ros/remapping").text == \
-        '~/out:=/sim/raw/scan'
     assert root.find(".//plugin[@name='range_down_plugin']/ros/remapping").text == \
         '~/out:=/sim/raw/range/down'
 
@@ -80,16 +97,6 @@ def test_stereo_desync_reroutes_only_the_right_eye(tmp_path):
         'sim/raw/zed_mini'
     assert root.find(".//plugin[@name='zed_mini_left_plugin']/ros/namespace").text == \
         'zed_mini'
-
-
-def test_lidar_beam_clears_the_propeller_collision(tmp_path):
-    """Sem essa folga cada volta devolveria quatro ecos do proprio drone."""
-    _, root = build(tmp_path)
-    pose = root.find(".//link[@name='lidar_link']/pose").text.split()
-    beam_z = float(pose[2])
-    base_link_z = 0.09138          # <pose> do iris incluido
-    propeller_top = base_link_z + 0.023 + 0.005 / 2
-    assert beam_z > propeller_top
 
 
 @pytest.mark.parametrize('faults, expected', [

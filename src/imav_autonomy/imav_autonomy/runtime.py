@@ -21,7 +21,7 @@ from tf2_ros import Buffer, TransformListener
 from tf2_msgs.msg import TFMessage
 from imav_autonomy.vehicle.contracts import PRIORITIES, select, decode
 from imav_autonomy.safety.braking_model import stopping_distance
-from imav_autonomy.safety.corridor import clearance as corridor_clearance
+from imav_autonomy.safety.corridor import clearance as corridor_clearance, scan_points, scan_readable
 from imav_autonomy.safety.temporal_obstacle_filter import TemporalObstacleFilter
 
 
@@ -178,7 +178,7 @@ class SafetyShield(Base):
     def __init__(self):
         super().__init__('safety_shield', ['timeout','max_speed','max_yaw_rate','deceleration',
                                            'latency','margin','radius','persistence',
-                                           'max_climb_rate','max_altitude'])
+                                           'max_climb_rate','max_altitude','self_radius'])
         self.command = None
         self.command_received = self.scan_received = self.odom_received = -math.inf
         self.scan_stamp = -math.inf
@@ -194,26 +194,29 @@ class SafetyShield(Base):
         self.create_subscription(Odometry,'/localization/odom',self.on_odom,qos_profile_sensor_data)
         self.create_subscription(Range,'/range/down',self.on_range,qos_profile_sensor_data)
         self.pub = self.create_publisher(String,'/autonomy/cmd_safe',10)
+        # Por que o escudo fez o que fez, a cada tick: no run 20260913T203850
+        # 56% dos comandos viraram envelope e so se deduziu de fora, cruzando
+        # o chain_delivery com o que mudara (raio do corredor a 0.17 arrastando
+        # o filtro de ecos proprios), que era o anel da propria fuselagem.
+        self.diag = self.create_publisher(String,'/autonomy/shield/status',10)
         self.tick(self.update)
 
     def on_command(self,msg):
         self.command,self.command_received = msg,time.monotonic()
 
     def on_scan(self,msg):
-        values = list(msg.ranges)
-        if (not values or msg.header.frame_id != 'lidar_link'
-                or any(math.isnan(x) or x < msg.range_min for x in values)):
-            self.points = None
+        # Raio a raio, a mesma leitura do `bar_cross` (`safety/corridor.py`):
+        # eco no minimo do sensor e retorno invalido, e eco dentro da propria
+        # fuselagem (`self_radius`) e o veiculo, nao obstaculo a 0.10 m. O raio
+        # da fuselagem e do veiculo, nao do corredor: quando o corredor caiu
+        # para 0.17 (quadro de tubos) e o filtro o seguia, os ecos proprios de
+        # 0.17-0.19 m entraram no corredor e vetaram 56% dos comandos (run
+        # 20260913T203850).
+        self.points = scan_points(msg, self.settings['self_radius'])
+        if self.points is None:
             return
         self.scan_stamp = stamp_seconds(msg.header.stamp)
         self.scan_received = time.monotonic()
-        ranges = numpy.asarray(values, dtype=float)
-        angles = msg.angle_min+numpy.arange(len(ranges))*msg.angle_increment
-        usable = numpy.isfinite(ranges) & (ranges <= msg.range_max)
-        # O frame do LiDAR so difere do base_link em z, entao x e y do eco
-        # sao os do corpo e a projecao no rumo comandado e direta.
-        self.points = numpy.column_stack((ranges[usable]*numpy.cos(angles[usable]),
-                                          ranges[usable]*numpy.sin(angles[usable])))
 
     def clearance(self,vx,vy):
         """Distancia ao obstaculo no corredor da direcao comandada.
@@ -277,23 +280,48 @@ class SafetyShield(Base):
         out = self.envelope()
         t = self.settings['timeout']
         p = self.proposal(self.command,self.command_received,t)
-        if (p and self.healthy() and time.monotonic()-self.scan_received < t
-                and time.monotonic()-self.odom_received < t
-                and -0.05 <= self.now()-self.scan_stamp < t):
+        now = time.monotonic()
+        scan_age = self.now()-self.scan_stamp
+        reason, stop = 'ok', None
+        if not p:
+            reason = 'sem_proposta'
+        elif not self.healthy():
+            reason = 'saude'
+        elif now-self.scan_received >= t:
+            reason = 'scan_ausente'
+        elif now-self.odom_received >= t:
+            reason = 'odom_ausente'
+        # 50 ms de tolerancia ao carimbo a frente do relogio, como nos demais
+        # topicos carimbados: com tempo de simulacao a varredura chega antes
+        # do /clock do mesmo instante (mediana -2 ms medida).
+        elif not -0.05 <= scan_age < t:
+            reason = 'scan_velho'
+        else:
             vx,vy,vz,yaw = p['velocity']
             speed = max(self.speed,math.hypot(vx,vy))
             stop = stopping_distance(speed,self.settings['latency'],self.settings['deceleration'],self.settings['margin'])
             # O filtro guarda o minimo recente, entao ele segue conservador
             # mesmo quando o rumo muda: um eco proximo visto ha pouco continua
             # vetando ate expirar.
-            self.distance = self.filter.update(self.clearance(vx,vy),time.monotonic())
+            self.distance = self.filter.update(self.clearance(vx,vy),now)
             vertical_stop = stopping_distance(abs(vz),self.settings['latency'],
                                               self.settings['deceleration'],self.settings['margin'])
-            if (self.distance > stop+self.settings['radius'] and math.hypot(vx,vy) <= self.settings['max_speed']
-                    and self.vertical_allowed(vz,vertical_stop)
-                    and abs(yaw) <= self.settings['max_yaw_rate']):
+            if not self.distance > stop+self.settings['radius']:
+                reason = 'corredor'
+            elif math.hypot(vx,vy) > self.settings['max_speed']:
+                reason = 'velocidade'
+            elif not self.vertical_allowed(vz,vertical_stop):
+                reason = 'vertical'
+            elif abs(yaw) > self.settings['max_yaw_rate']:
+                reason = 'guinada'
+            else:
                 out = p
         self.pub.publish(String(data=json.dumps(out)))
+        self.diag.publish(String(data=json.dumps({
+            'reason': reason, 'stamp': self.now(),
+            'distance_m': None if not math.isfinite(self.distance) else self.distance,
+            'stop_m': stop, 'scan_age_s': None if not math.isfinite(scan_age) else scan_age,
+            'speed_mps': None if not math.isfinite(self.speed) else self.speed})))
 
 
 class VehicleCommandBridge(Base):
@@ -457,7 +485,7 @@ class HealthSupervisor(Base):
                 self.seen.pop(topic,None)
                 return
             self.odom = msg
-        if topic == '/scan' and (not msg.ranges or any(math.isnan(x) or x < msg.range_min for x in msg.ranges)):
+        if topic == '/scan' and not scan_readable(msg):
             return
         if topic == '/range/down' and not (math.isfinite(msg.range) and msg.min_range <= msg.range <= msg.max_range):
             self.seen.pop(topic,None)
@@ -517,20 +545,73 @@ class HealthSupervisor(Base):
         self.state = state
 
 
+
+def release_after_failed_take(node):
+    """Desfaz o que um `take_message` que levanta deixa para tras no rclpy Humble.
+
+    Em `executors.py` o handler chama `beginning_execution(entity)` ANTES do
+    take (linha 469) e so limpa `_executor_event` e chama `ending_execution`
+    depois dele (481, 490). Se o take levanta — 'Unable to convert call
+    argument to Python object', visto em tres nos ao mesmo tempo no run
+    20260913T064735 — o grupo mutuamente exclusivo fica com a entidade como
+    ativa para sempre e a entidade nunca volta ao wait set: tudo o que esta no
+    grupo para de rodar, em silencio. O supervisor passou 2 min vendo todos os
+    sensores ausentes e a pilha inteira em HOLD. Aqui o grupo e liberado e as
+    entidades voltam ao wait set; a mensagem ruim ja foi consumida pelo rmw.
+    """
+    # `node.subscriptions` e afins sao geradores no Humble: materializados,
+    # porque sao percorridos duas vezes.
+    entity_lists = [list(node.subscriptions), list(node.timers), list(node.services),
+                    list(node.clients), list(node.guards), list(node.waitables)]
+    # O rclpy Humble nao expoe `node.callback_groups`: o grupo de cada entidade
+    # esta nela mesma. Run 20260914T021720: o AttributeError daqui derrubou o
+    # escudo, o supervisor e o bar_under no instante do failsafe — exatamente
+    # quando a recuperacao existia para segurar a pilha.
+    groups = [g for g in [getattr(node, 'default_callback_group', None)] if g is not None]
+    groups += list(getattr(node, 'callback_groups', []))
+    for entities in entity_lists:
+        for entity in entities:
+            group = getattr(entity, 'callback_group', None)
+            if group is not None and not any(group is g for g in groups):
+                groups.append(group)
+    for group in groups:
+        lock = getattr(group, '_lock', None)
+        if hasattr(group, '_active_entity'):
+            if lock is not None:
+                with lock:
+                    group._active_entity = None
+            else:
+                group._active_entity = None
+    for entities in entity_lists:
+        for entity in entities:
+            if getattr(entity, '_executor_event', False):
+                entity._executor_event = False
+
 def run(cls,args=None,executor_threads=1):
     rclpy.init(args=args)
     node = cls()
     executor = (MultiThreadedExecutor(num_threads=executor_threads)
                 if executor_threads > 1 else None)
     try:
-        rclpy.spin(node,executor=executor)
+        spinner = executor if executor is not None else rclpy.get_global_executor()
+        spinner.add_node(node)
+        while rclpy.ok():
+            try:
+                spinner.spin_once(timeout_sec=0.1)
+            except RuntimeError as error:
+                # Um `take` que falha na desserializacao ('Unable to convert
+                # call argument', visto no health_supervisor no run
+                # 20260913T060824) derrubava o no e, pela politica de processos
+                # criticos, a pilha inteira em voo. Com o contexto vivo o erro
+                # e de uma mensagem, nao do no: registra e segue.
+                if not rclpy.ok():
+                    break
+                release_after_failed_take(node)
+                node.get_logger().warning(f'take descartado e grupo liberado: {error}')
     except KeyboardInterrupt:
         pass
-    except (RuntimeError,ExternalShutdownException):
-        # Corrida de desligamento: o executor tenta tomar uma mensagem depois
-        # que o contexto caiu. Se o contexto ainda esta de pe, o erro e real.
-        if rclpy.ok():
-            raise
+    except ExternalShutdownException:
+        pass
     finally:
         if isinstance(node, VehicleCommandBridge) and rclpy.ok():
             node.pub.publish(node.zero())

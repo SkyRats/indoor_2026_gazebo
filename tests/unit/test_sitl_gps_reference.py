@@ -110,3 +110,87 @@ def test_invalid_ap_reference_cannot_produce_canonical_odometry(failure):
     else:
         pose.pose.orientation.w = 0.
     assert compose(pose, velocity, fix, .01) is None
+
+
+# ---- desvio de relogio AP <-> /clock ---------------------------------------
+
+def test_clock_offset_is_the_recent_minimum_and_forgets_old_samples():
+    """Latencia de transporte nunca e negativa: o minimo recente e o desvio."""
+    from imav_localization.sitl_gps_reference import ClockOffset
+    offset = ClockOffset(window=2.0)
+    assert offset.update(0.0, .10) == pytest.approx(.10)
+    assert offset.update(1.0, .12) == pytest.approx(.10)   # pico nao abaixa
+    assert offset.update(2.5, .13) == pytest.approx(.12)   # amostra de t=0 saiu
+    assert offset.update(2.6, .09) == pytest.approx(.09)   # deriva para tras tambem
+
+
+def reference(now, timeout=.5):
+    pytest.importorskip('rclpy')
+    import time
+    from types import SimpleNamespace as NS, MethodType
+    from imav_localization.sitl_gps_reference import SITLGPSReference, ClockOffset
+    _, velocity, fix = inputs()
+    fix.header.stamp.sec = 12                       # inputs() so carimba pose e velocidade
+    out, status = [], []
+    fake = NS(velocity=velocity, fix=fix, velocity_at=time.monotonic(), fix_at=time.monotonic(),
+              last_stamp=-math.inf, last_out_stamp=-math.inf, timeout=timeout, variance=.01,
+              clock_offset=ClockOffset(), pub=NS(publish=out.append),
+              status=NS(publish=status.append), now=lambda: now[0])
+    for name in ('on_pose', 'report'):
+        setattr(fake, name, MethodType(getattr(SITLGPSReference, name), fake))
+    return fake, out, status
+
+
+def pose_at(seconds):
+    pose, _, _ = inputs()
+    pose.header.stamp.sec = int(seconds)
+    pose.header.stamp.nanosec = int(round((seconds-int(seconds))*1e9))
+    return pose
+
+
+def test_a_drifted_ap_clock_beyond_the_timeout_still_produces_the_reference():
+    """Medido: 0 ms no arranque, 530 ms aos 14 min, taxas normais. Sem
+    compensacao o no calava aos 500 ms e a pilha caia em HOLD."""
+    import json
+    now = [12.53]                                   # AP 530 ms atras do /clock
+    fake, out, status = reference(now)
+    fake.on_pose(pose_at(12.0))
+    assert len(out) == 1
+    published = out[0].header.stamp.sec+out[0].header.stamp.nanosec/1e9
+    assert published == pytest.approx(12.53, abs=1e-6)
+    report = json.loads(status[-1].data)
+    assert report['state'] == 'OK'
+    assert report['clock_offset_s'] == pytest.approx(.53)
+    assert report['latency_s'] == pytest.approx(0., abs=1e-6)
+    now[0] = 12.5664                                # proxima amostra, deriva +0.4 ms
+    fake.velocity.header.stamp.sec = fake.fix.header.stamp.sec = 12
+    fake.on_pose(pose_at(12.036))
+    assert len(out) == 2
+    later = out[1].header.stamp.sec+out[1].header.stamp.nanosec/1e9
+    assert later > published
+
+
+def test_real_latency_is_not_hidden_by_the_clock_compensation():
+    """O desvio e o minimo; um atraso de verdade continua a ser rejeitado."""
+    import json
+    now = [12.53]
+    fake, out, status = reference(now)
+    fake.on_pose(pose_at(12.0))
+    assert len(out) == 1
+    now[0] = 13.17                                  # 0.6 s de atraso real
+    fake.on_pose(pose_at(12.04))
+    assert len(out) == 1
+    assert json.loads(status[-1].data)['state'] == 'STALE'
+    assert json.loads(status[-1].data)['latency_s'] == pytest.approx(.6)
+
+
+def test_no_offset_is_sampled_before_the_simulation_clock_exists():
+    """Sem /clock o relogio rclpy vale 0; amostrar ai poria -stamp no minimo
+    e o no carimbaria o passado durante a janela inteira."""
+    now = [0.0]
+    fake, out, status = reference(now)
+    fake.on_pose(pose_at(12.0))
+    assert out == [] and status == [] and not fake.clock_offset.samples
+    now[0] = 12.53
+    fake.on_pose(pose_at(12.036))
+    assert len(out) == 1 and fake.clock_offset.value == pytest.approx(.494)

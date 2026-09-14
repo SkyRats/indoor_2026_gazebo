@@ -1,0 +1,46 @@
+# Circuito completo da Missao 1, em sequencia e por bastao (ADR 0019):
+# janela azul -> por cima da barra vermelha -> por baixo das barras azuis ->
+# atravessa o quadro de tubos por dentro -> segunda janela azul. Cada comportamento cala
+# ao terminar (`handover`) e o seguinte so assume quando le no status que o
+# anterior terminou de fato. O detector de barras passa a procurar tambem as
+# azuis; a manobra para elas agora existe.
+extends: sim_m1_gps_bar
+launch:
+  bar_under: true
+  tube_pass: true
+bar_cross:
+  handover: true
+  # 0.25 m acima do topo medido pela camera (meia altura do envelope e 0.08):
+  # o operador pediu folga sobre a vermelha; a subida para no primeiro consenso.
+  vertical_clearance: 0.25
+  corridor_radius: 0.17
+bar_under:
+  stop_stage: done
+  handover: true
+  corridor_radius: 0.17
+  # 0.20 m entre o topo do corpo e o fundo medido: o valor que passou tres
+  # vezes (7ca1516, folgas +18 a +181 mm na verdade). Com 0.15 o alvo fica a
+  # 5 cm do erro de altitude em odom (10-20 cm ao longo do run, ADR 0019).
+  vertical_clearance: 0.20
+tube_pass:
+  stop_stage: done
+  handover: true
+  corridor_radius: 0.17
+# Corredor do escudo a 0.17 m = meio envelope (0.167). Com 0.23 a fita azul da
+# borda do vao da janela entrava no corredor com 5.5 cm de erro lateral (run
+# 20260913T052339, 80 s parado alternando ATRAVESSANDO/RECENTRANDO); 0.20
+# resolveu a janela. O quadro de tubos cobra mais: 0.40 m livres para 0.333 de
+# drone, 33 mm por lado (Fig. 13b do V4) — com 0.20 os postes ficam dentro do
+# corredor em qualquer alinhamento e nada passa. E o mesmo preco que a janela
+# vermelha de 400 mm cobra. Os comportamentos leem o corredor com o mesmo raio
+# do escudo (invariante).
+safety_shield:
+  radius: 0.17
+perception:
+  bar_classes: red,blue
+  # Janela 2 pela vermelha (400 x 400, 1 pt): o tube_pass entrega a ~0.3 m a
+  # esquerda do eixo, em frente a ela. 33 mm por lado — por isso a tolerancia
+  # lateral da janela cai para 0.03 neste perfil.
+  window_colour_after_release: red
+window_traverse:
+  lateral_tolerance: 0.03

@@ -151,7 +151,7 @@ publisher em `/localization/odom`, uma autoridade `odom -> base_link` e uma
 
 Cada backend precisa de cinco repetições nos cenários nominal, movimento
 rápido, pouca textura, pouca luz, oclusão temporária, vibração e carga completa.
-A carga completa inclui depth da ZED, LiDAR, detector de vão, `safety_shield` e
+A carga completa inclui depth da ZED, `depth_scan`, detector de vão, `safety_shield` e
 gravação mínima de logs. Medir VIO isolada não permite concluir que há recursos
 para o voo.
 

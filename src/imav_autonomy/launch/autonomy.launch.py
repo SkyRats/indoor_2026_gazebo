@@ -42,15 +42,34 @@ def _setup(context, *args, **kwargs):
                           name='bar_cross', output='screen',
                           parameters=[{'use_sim_time': use_sim_time},
                                       profile['bar_cross']]))
-    if profile['launch']['perception']:
-        nodes.append(IncludeLaunchDescription(PythonLaunchDescriptionSource(str(
-            Path(get_package_share_directory('imav_autonomy')) / 'launch' / 'perception.launch.py')),
-            launch_arguments={'profile_file': LaunchConfiguration('profile_file').perform(context)}.items()))
+    if profile['launch']['bar_under']:
+        nodes.append(Node(package='imav_autonomy', executable='bar_under',
+                          name='bar_under', output='screen',
+                          parameters=[{'use_sim_time': use_sim_time},
+                                      profile['bar_under']]))
+    if profile['launch']['tube_pass']:
+        nodes.append(Node(package='imav_autonomy', executable='tube_pass',
+                          name='tube_pass', output='screen',
+                          parameters=[{'use_sim_time': use_sim_time},
+                                      profile['tube_pass']]))
+    if profile['launch']['hotbox_release']:
+        nodes.append(Node(package='imav_autonomy', executable='hotbox_release',
+                          name='hotbox_release', output='screen',
+                          parameters=[{'use_sim_time': use_sim_time},
+                                      profile['hotbox_release']]))
+    # Sempre: a profundidade e o /scan derivado dela (ADR 0020) sao entrada
+    # do supervisor e do escudo. O detector dentro dele obedece a launch.perception.
+    nodes.append(IncludeLaunchDescription(PythonLaunchDescriptionSource(str(
+        Path(get_package_share_directory('imav_autonomy')) / 'launch' / 'perception.launch.py')),
+        launch_arguments={'profile_file': LaunchConfiguration('profile_file').perform(context),
+                          'scan_topic': LaunchConfiguration('scan_topic').perform(context)}.items()))
     return nodes
 
 
 def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('profile_file', description='perfil ja resolvido e validado'),
+        DeclareLaunchArgument('scan_topic', default_value='/scan',
+                              description='onde o depth_scan publica a varredura'),
         OpaqueFunction(function=_setup),
     ])

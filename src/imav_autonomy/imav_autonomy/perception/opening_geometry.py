@@ -14,13 +14,41 @@ located geometrically.
 import cv2
 import numpy as np
 
-from .window_geometry import back_project, ordered_quad, plane_depth, plane_fit
+from .window_geometry import (back_project, ordered_quad, plane_depth, plane_fit,
+                              quad_on_plane)
 
 
 def range_gate(depth, settings):
     """Pixels carrying a usable metric return inside the working range."""
     return (np.isfinite(depth) & (depth >= settings['min_depth'])
             & (depth <= settings['gate_depth']))
+
+
+def panel_side_support(quad, near, opening, reach):
+    """Near-surface support outside each opening side, independently.
+
+    A global ring ratio can stay high when one entire side is absent.  Four
+    outward strips make that failure explicit and observable.
+    """
+    quad = ordered_quad(quad)
+    centre = quad.mean(axis=0)
+    names = ('top', 'right', 'bottom', 'left')
+    result = {}
+    for index, name in enumerate(names):
+        start, end = quad[index], quad[(index+1) % 4]
+        middle = (start+end)/2
+        outward = middle-centre
+        length = np.linalg.norm(outward)
+        if length < 1e-6:
+            result[name] = 0.0
+            continue
+        outward = outward/length*reach
+        polygon = np.rint(np.array([start, end, end+outward, start+outward])).astype(np.int32)
+        strip = np.zeros(near.shape, np.uint8)
+        cv2.fillConvexPoly(strip, polygon, 1)
+        usable = (strip > 0) & ~opening
+        result[name] = float((usable & near).sum())/max(1, int(usable.sum()))
+    return result
 
 
 def openings(depth, camera_matrix, settings, trace=None):
@@ -141,6 +169,16 @@ def openings(depth, camera_matrix, settings, trace=None):
             if shortest < settings['min_quad_side_px']:
                 reject('min_quad_side_px', side_px=shortest)
                 continue
+            side_support = panel_side_support(quad, near, component, radius)
+            weakest = min(side_support.values(), default=0.0)
+            if weakest < settings['window_side_support_min']:
+                reject('window_side_support_min', weakest=weakest,
+                       sides=side_support, area=int(area))
+                continue
+            metric = quad_on_plane(quad, camera_matrix, normal, centre)
+            if metric is None:
+                reject('opening_metric_projection', area=int(area))
+                continue
             filled = np.zeros(depth.shape, np.uint8)
             cv2.drawContours(filled, [contour], -1, 255, cv2.FILLED)
             far_ratio = float(component.sum())/max(1, int((filled > 0).sum()))
@@ -151,12 +189,27 @@ def openings(depth, camera_matrix, settings, trace=None):
             # Anel fino, da largura da tinta, para classificar cor. O anel
             # largo de suporte e dominado pelo painel e dilui a moldura.
             rim = (cv2.dilate(component.astype(np.uint8), rim_kernel) > 0) & ~component
+            filled_mask = filled > 0
+            measured_background = (filled_mask & np.isfinite(depth)
+                                   & (depth > plane+settings['background_step_m']))
+            missing_depth = filled_mask & ~np.isfinite(depth)
+            panel_surface = (filled_mask & np.isfinite(depth)
+                             & (np.abs(depth-plane) <= settings['surround_plane_tolerance']))
+            filled_count = max(1, int(filled_mask.sum()))
             found.append({'component': component, 'ring': ring, 'rim': rim,
                           'depth_quad': quad, 'plane_normal': normal,
                           'plane_centre': centre, 'surround_ratio': surround_ratio,
                           'surround_depth_m': surround_depth,
                           'surround_plane_residual_m': residual, 'far_ratio': far_ratio,
                           'background_step_m': step, 'depth_evidence': evidence,
+                          'background_depth_state': 'MEASURED_BACKGROUND',
+                          'background_measured_ratio': float(measured_background.sum())/filled_count,
+                          'missing_depth_ratio': float(missing_depth.sum())/filled_count,
+                          'panel_surface_ratio': float(panel_surface.sum())/filled_count,
+                          'panel_side_support': side_support,
+                          'measured_width_m': metric['width_m'],
+                          'measured_height_m': metric['height_m'],
+                          'metric_corners_camera': metric['corners'],
                           'area_px': int(component.sum())})
     return found
 
@@ -189,3 +242,39 @@ def classify_border(opening, masks, settings):
     if best < settings['border_colour_ratio'] or best < 2*runner_up:
         return None, ratios
     return name, ratios
+
+
+def colour_on_opening_plane(mask, depth, camera_matrix, opening, settings):
+    """Keep a candidate's colour only on its supporting panel plane.
+
+    A second object with the same paint can be visible through the opening.
+    In HSV both depths become one connected component, filling the frame hole
+    before :func:`colour_hole_quads` can recover its inner edge.  Depth has
+    already established which pixels are the opening and which plane encloses
+    it, so use that evidence to separate the two colour layers.
+
+    Missing depth outside the opening stays eligible: thin painted bars are
+    exactly where stereo commonly has no return.  Pixels geometrically inside
+    the measured opening are always removed, while finite returns outside it
+    must agree with the panel plane.
+    """
+    expected = plane_depth(opening['plane_normal'], opening['plane_centre'],
+                           depth.shape, camera_matrix)
+    finite = np.isfinite(depth) & np.isfinite(expected)
+    on_plane = ~finite | (np.abs(depth-expected) <= settings['depth_tolerance'])
+
+    component = opening['component'].astype(bool)
+    reach = max(settings['surround_ring_px'], settings['border_band_px'])
+    local = cv2.dilate(component.astype(np.uint8),
+                       np.ones((2*reach+1, 2*reach+1), np.uint8)) > 0
+    # Missing stereo on the thin frame can make the geometric component grow
+    # over the paint itself.  Preserve only a narrow unknown band at that
+    # component boundary; unknown same-colour background deeper in the hole
+    # must not fill it again.
+    inside_distance = cv2.distanceTransform(component.astype(np.uint8),
+                                             cv2.DIST_L2, 3)
+    unknown_edge = (component & ~finite
+                    & (inside_distance <= settings['border_band_px']))
+    selected = ((mask > 0) & local & on_plane
+                & (~component | unknown_edge))
+    return (selected.astype(np.uint8)*255)

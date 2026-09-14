@@ -3,11 +3,13 @@
 Cada teste aqui corresponde a uma rejeicao medida no dataset `barra`, e nao a
 uma preocupacao imaginada. Os numeros dos comentarios sao os medidos.
 """
+import cv2
 import numpy as np
 import pytest
 
 from conftest import CONFIG
-from imav_autonomy.perception.bar_geometry import bars, ground, row_bands
+from imav_autonomy.perception.bar_geometry import (BarTracker, ClimbRateEstimator,
+                                                    bars, ground, row_bands)
 from imav_bringup.profiles import load
 
 MATRIX = np.array([[320., 0, 320], [0, 320, 240], [0, 0, 1]])
@@ -103,12 +105,14 @@ def test_bar_with_sparse_depth_is_reported_seen_and_not_measured():
     assert found[0]['top_height_m'] is None
 
 
-def test_band_with_no_return_at_all_is_refused():
-    """Sem nenhuma medida nao da para separar barra de parede sem textura.
-    Condicao desconhecida e insegura: a faixa nao e publicada."""
+def test_band_with_no_return_is_visual_only_when_context_is_measured():
+    """Depth da propria barra pode sumir; fundo medido e forma ainda a veem."""
     depth, masks = scene(distance=0.6)
     depth[np.isfinite(depth) & (depth < 1.0)] = np.nan
-    assert not bars(depth, masks, MATRIX, settings())
+    found = bars(depth, masks, MATRIX, settings())
+    assert len(found) == 1
+    assert found[0]['detection_state'] == 'BAR_VISUAL_ONLY'
+    assert found[0]['range_m'] is None and found[0]['top_height_m'] is None
 
 
 def test_range_that_implies_an_absurd_diameter_is_not_published():
@@ -195,3 +199,184 @@ def test_row_bands_separates_a_bar_from_the_carpet_it_touches():
     bands = row_bands(component, 60, .5)
     assert (200, 215) in bands
     assert all(bottom < 216 or top >= 400 for top, bottom in bands)
+
+
+def test_oriented_detector_recovers_a_bar_joined_to_red_posts():
+    """A caixa do componente inteiro não pode esconder a travessa."""
+    cfg = settings()
+    depth = np.full((480, 640), 7.0, np.float32)
+    mask = np.zeros(depth.shape, np.uint8)
+    mask[190:207, 120:520] = 255
+    mask[206:360, 120:138] = 255
+    mask[206:360, 502:520] = 255
+    depth[mask > 0] = 1.2
+    found = bars(depth, {'red': mask, 'blue': np.zeros_like(mask)}, MATRIX, cfg)
+    assert len(found) == 1
+    assert found[0]['span_px'] > 350
+    assert abs(found[0]['orientation_deg']) < 3.0
+
+
+@pytest.mark.parametrize('angle', [-25.0, 25.0])
+def test_bar_detection_is_robust_to_positive_and_negative_roll(angle):
+    cfg = settings()
+    depth = np.full((480, 640), 7.0, np.float32)
+    mask = np.zeros(depth.shape, np.uint8)
+    box = np.rint(cv2.boxPoints(((320., 240.), (380., 16.), angle))).astype(np.int32)
+    cv2.fillConvexPoly(mask, box, 255)
+    depth[mask > 0] = 1.2
+    found = bars(depth, {'red': mask, 'blue': np.zeros_like(mask)}, MATRIX, cfg)
+    assert len(found) == 1
+    assert abs(found[0]['orientation_deg']-angle) < 3.0
+
+
+def tracker_observation(y, measured=False):
+    result = {
+        'class': 'red', 'detection_state': ('BAR_DEPTH_MEASURED' if measured
+                                            else 'BAR_VISUAL_ONLY'),
+        'box': [120., y-8., 520., y+8.], 'center_px': [320., y],
+        'segment': [[120., y], [520., y]], 'span_px': 400.,
+        'thickness_px': 16., 'orientation_deg': 0.,
+        'range_m': 1.0 if measured else None,
+        'top_point': [2., 0., 1.65] if measured else None,
+    }
+    return result
+
+
+def confirmed_tracker(y=240., measured=False):
+    cfg = settings()
+    tracker = BarTracker(cfg)
+    tracker.update([tracker_observation(y)], 1.0, 480, climbing=False)
+    result = tracker.update([tracker_observation(y+2, measured)],
+                            1.0+cfg['bar_confirmation_time']+.01, 480,
+                            climbing=False)
+    assert result['tracking_state'] == 'TRACKED'
+    return tracker
+
+
+def test_visual_only_and_depth_measured_are_separate_confirmed_states():
+    visual = confirmed_tracker()
+    assert visual.last_observation['detection_state'] == 'BAR_VISUAL_ONLY'
+    assert visual.last_range_m is None
+    measured = confirmed_tracker(measured=True)
+    assert measured.last_observation['detection_state'] == 'BAR_DEPTH_MEASURED'
+    assert measured.last_range_m == pytest.approx(1.0)
+
+
+def test_metric_top_is_not_remembered_before_visual_confirmation():
+    tracker = BarTracker(settings())
+    result = tracker.update([tracker_observation(240., measured=True)],
+                            1.0, 480, climbing=False)
+    assert result['tracking_state'] == 'CANDIDATE'
+    assert result['last_range_m'] is None and result['last_top_point'] is None
+
+
+def test_disappearance_in_the_image_middle_is_lost_unknown():
+    cfg = settings()
+    tracker = confirmed_tracker(y=240.)
+    result = tracker.update([], tracker.last_seen+cfg['bar_missing_time']+.01,
+                            480, climbing=True)
+    assert result['tracking_state'] == 'LOST_UNKNOWN'
+    assert not result['visual_cleared']
+
+
+def test_one_missing_frame_keeps_track_without_declaring_clear():
+    cfg = settings()
+    tracker = confirmed_tracker(y=430.)
+    result = tracker.update([], tracker.last_seen+.5*cfg['bar_missing_time'],
+                            480, climbing=True)
+    assert result['tracking_state'] == 'TRACKED'
+    assert not result['visual_cleared']
+
+
+def test_coherent_downward_motion_and_bottom_exit_clears_visual():
+    cfg = settings()
+    tracker = BarTracker(cfg)
+    tracker.update([tracker_observation(350.)], 1.0, 480, climbing=True)
+    tracker.update([tracker_observation(405.)],
+                   1.0+cfg['bar_confirmation_time']+.01, 480, climbing=True)
+    exiting = tracker.update([tracker_observation(455.)], 1.5, 480, climbing=True)
+    assert exiting['tracking_state'] == 'EXITING_BOTTOM'
+    cleared = tracker.update([], 1.5+cfg['bar_missing_time']+.01,
+                             480, climbing=True)
+    assert cleared['tracking_state'] == 'CLEARED_VISUAL'
+    assert cleared['visual_cleared']
+    same_event = tracker.update([], cleared['clearance_stamp']+.1,
+                                480, climbing=True)
+    assert same_event['tracking_state'] == 'CLEARED_VISUAL'
+    assert same_event['clearance_stamp'] == cleared['clearance_stamp']
+
+
+# ---- subida medida por odom, nao pelo estagio proposto -------------------
+#
+# `climbing` costumava vir de ler o proprio estagio/velocidade que o
+# `bar_cross` propunha de volta na percepcao — um laco pela camada que devia
+# so consumir percepcao. Os dois testes abaixo dirigem `climbing` pelo mesmo
+# `ClimbRateEstimator` que `rgbd_nodes.py` usa, alimentado por z de odom
+# sintetico, para provar que a marca so fecha quando o corpo de fato sobe.
+
+def test_a_stalled_climb_proposal_with_stopped_odom_never_clears_visual():
+    """O controlador pode estar no estagio 'climb' propondo subida — mas se a
+    odometria continua parada isso e ruido de controle (retentativa, veto do
+    escudo, saturacao), nao corpo ganhando altura. A marca nunca deve fechar."""
+    cfg = settings()
+    tracker = BarTracker(cfg)
+    climb = ClimbRateEstimator()
+    z = 1.60  # odom parada: nenhum ganho de altura
+    climbing = climb.update(tracker.first_seen, z, 1.0)
+    tracker.update([tracker_observation(350.)], 1.0, 480, climbing=climbing)
+    t2 = 1.0+cfg['bar_confirmation_time']+.01
+    climbing = climb.update(tracker.first_seen, z, t2)
+    tracker.update([tracker_observation(405.)], t2, 480, climbing=climbing)
+    t3 = 1.5
+    climbing = climb.update(tracker.first_seen, z, t3)
+    exiting = tracker.update([tracker_observation(455.)], t3, 480, climbing=climbing)
+    # Sem subida medida, nem a saida visual e reconhecida como coerente.
+    assert exiting['tracking_state'] == 'TRACKED'
+    t4 = t3+cfg['bar_missing_time']+.01
+    climbing = climb.update(tracker.first_seen, z, t4)
+    result = tracker.update([], t4, 480, climbing=climbing)
+    assert result['tracking_state'] == 'LOST_UNKNOWN'
+    assert not result['visual_cleared']
+
+
+def test_odom_rising_while_the_bar_exits_the_bottom_clears_visual():
+    """A mesma sequencia visual do teste acima, mas com odom subindo a uma
+    taxa acima do piso de ruido: agora a subida e real, e a marca fecha."""
+    cfg = settings()
+    tracker = BarTracker(cfg)
+    climb = ClimbRateEstimator()
+    rate = 0.10  # m/s, acima do piso de 0.03 m/s
+
+    def z_at(stamp):
+        return 1.60+rate*(stamp-1.0)
+
+    climbing = climb.update(tracker.first_seen, z_at(1.0), 1.0)
+    tracker.update([tracker_observation(350.)], 1.0, 480, climbing=climbing)
+    t2 = 1.0+cfg['bar_confirmation_time']+.01
+    climbing = climb.update(tracker.first_seen, z_at(t2), t2)
+    tracker.update([tracker_observation(405.)], t2, 480, climbing=climbing)
+    t3 = 1.5
+    climbing = climb.update(tracker.first_seen, z_at(t3), t3)
+    exiting = tracker.update([tracker_observation(455.)], t3, 480, climbing=climbing)
+    assert exiting['tracking_state'] == 'EXITING_BOTTOM'
+    t4 = t3+cfg['bar_missing_time']+.01
+    climbing = climb.update(tracker.first_seen, z_at(t4), t4)
+    cleared = tracker.update([], t4, 480, climbing=climbing)
+    assert cleared['tracking_state'] == 'CLEARED_VISUAL'
+    assert cleared['visual_cleared']
+
+
+def test_climb_rate_estimator_ignores_gains_below_the_noise_floor():
+    climb = ClimbRateEstimator()
+    assert climb.update(None, 1.6, 0.0) is False
+    assert climb.update('t1', 1.6, 0.0) is False
+    # 1 mm em 0.5 s: jitter de localizacao, nao subida.
+    assert climb.update('t1', 1.601, 0.5) is False
+
+
+def test_climb_rate_estimator_resets_the_origin_on_a_new_track():
+    climb = ClimbRateEstimator()
+    climb.update('t1', 1.60, 0.0)
+    assert climb.update('t1', 1.90, 1.0) is True   # 0.30 m/s, track t1
+    # Track nova: a origem reinicia, e o mesmo z absoluto nao conta subida.
+    assert climb.update('t2', 1.90, 1.0) is False

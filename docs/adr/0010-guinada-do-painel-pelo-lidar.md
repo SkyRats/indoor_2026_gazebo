@@ -1,6 +1,8 @@
 # ADR 0010 — Guinada do painel pelo LiDAR 2D
 
-**Status:** aceito para protótipo de observação · **Data:** 12/set/2026
+**Status:** superado em parte pelo [ADR 0020](0020-varredura-pela-profundidade-estereo.md)
+(13/set/2026: o LiDAR queimou; a reta continua, ajustada sobre a faixa da
+profundidade estéreo, sem ser evidência independente) · **Data:** 12/set/2026
 **Estende:** [ADR 0009](0009-busca-por-profundidade-antes-da-cor.md)
 
 ## Decisão

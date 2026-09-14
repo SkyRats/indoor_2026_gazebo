@@ -35,8 +35,13 @@ setup(
     entry_points={'console_scripts': [
         'window_traverse = imav_autonomy.precision.window_traverse:main',
         'bar_cross = imav_autonomy.precision.bar_cross:main',
+        'bar_under = imav_autonomy.precision.bar_under:main',
+        'tube_pass = imav_autonomy.precision.tube_pass:main',
         'stereo_depth = imav_autonomy.perception.rgbd_nodes:stereo_main',
+        'depth_scan = imav_autonomy.perception.depth_scan:main',
         'window_rgbd = imav_autonomy.perception.rgbd_nodes:window_main',
+        'thermal_detector = imav_autonomy.perception.thermal_detector:main',
+        'hotbox_release = imav_autonomy.mission.hotbox_release:main',
         'command_arbiter = imav_autonomy.command_arbiter:main',
         'safety_shield = imav_autonomy.safety_shield:main',
         'vehicle_command_bridge = imav_autonomy.vehicle_command_bridge:main',

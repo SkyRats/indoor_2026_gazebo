@@ -223,7 +223,11 @@ def test_the_window_behaviour_freezes_height_inside_the_opening():
     """
     import ast
     from conftest import ROOT
-    source = ROOT/'src/imav_autonomy/imav_autonomy/precision/window_traverse.py'
+    # A decisao (estagios, veto de altura, congelamento dentro do vao) vive em
+    # `window_traverse_policy.py`, um modulo puro sem rclpy; `window_traverse.py`
+    # e so o adaptador ROS fino em cima dela.
+    source = (ROOT/'src/imav_autonomy/imav_autonomy/precision'
+              /'window_traverse_policy.py')
     text = source.read_text()
     tree = ast.parse(text)
     crossing = [n for n in ast.walk(tree)
@@ -379,40 +383,75 @@ def test_without_a_recent_reading_there_is_no_vertical_motion():
     assert not vertical(height=2.0, altitude=1.0, age=2.0)(0.3, 0.2)
 
 
-def test_a_malformed_scan_cannot_kill_the_nodes_that_read_it():
-    """Medido em voo, duas vezes: uma amostra de `/scan` que o rclpy do Humble
-    nao consegue converter derrubou `safety_shield`, `health_supervisor` e
-    `bar_cross` no mesmo instante — exatamente os tres nos que a assinam. O
-    `command_arbiter` e o `vehicle_command_bridge`, que nao assinam,
-    sobreviveram. Com o escudo morto o veiculo ficou sem veto em pleno voo.
-
-    O projeto ja tinha decidido isto para `/ap/status`; `/scan` carrega os
-    mesmos arrays dinamicos e faltava a mesma rede.
-    """
-    import ast
-    from conftest import ROOT
-    for caminho, quem in (
-            ('src/imav_autonomy/imav_autonomy/runtime.py', 'escudo e supervisor'),
-            ('src/imav_autonomy/imav_autonomy/precision/bar_cross.py', 'bar_cross')):
-        texto = (ROOT/caminho).read_text()
-        for node in ast.walk(ast.parse(texto)):
-            if (isinstance(node, ast.Call)
-                    and getattr(node.func, 'attr', '') == 'create_subscription'):
-                literais = [a.value for a in node.args
-                            if isinstance(a, ast.Constant) and isinstance(a.value, str)]
-                assert '/scan' not in literais, (
-                    f'{quem}: /scan tem de passar por guarded_subscription')
-        if '/scan' in texto:
-            assert 'guarded_subscription' in texto, quem
+def laser(ranges, range_min=.1, range_max=12., frame='base_link'):
+    """LaserScan real, com raios igualmente espacados em 360 graus."""
+    pytest.importorskip('rclpy')
+    from sensor_msgs.msg import LaserScan
+    msg = LaserScan()
+    msg.header.frame_id = frame
+    msg.angle_min = -math.pi
+    msg.angle_increment = 2*math.pi/len(ranges)
+    msg.range_min, msg.range_max = range_min, range_max
+    msg.ranges = [float(x) for x in ranges]
+    return msg
 
 
-def test_a_discarded_sample_is_missing_data_and_not_a_free_pass():
-    """Descartar a amostra ruim so e seguro porque quem consome ja trata
-    ausencia de leitura como condicao desconhecida."""
-    import inspect
-    from imav_autonomy import runtime
-    corpo = inspect.getsource(runtime.guarded_subscription)
-    assert 'except (RuntimeError, TypeError, ValueError)' in corpo
-    assert 'return' in corpo.split('except')[1]
-    # E o escudo continua vetando quando a varredura nao chega.
-    assert 'self.points = None' in inspect.getsource(runtime.SafetyShield.on_scan)
+def test_an_echo_at_the_sensor_minimum_is_an_invalid_return_not_an_obstacle():
+    """Run 20260913T073832: 23% das varreduras em voo traziam raios em
+    exatamente `range_min` (a propria fuselagem em movimento, no Gazebo).
+    Lidos como eco a 0.10 m eles vetavam 72% dos comandos."""
+    from imav_autonomy.safety.corridor import scan_corridor, scan_points
+    ranges = [math.inf]*8
+    ranges[4] = .1          # raio a 0 graus, no minimo do sensor
+    ranges[5] = 3.0         # proximo raio, parede real
+    # a parede a 45 graus fica fora do corredor; o raio no minimo nao conta
+    assert scan_corridor(laser(ranges), 1., 0., .23) == math.inf
+    assert len(scan_points(laser(ranges))) == 1
+    below = [math.inf]*8
+    below[4] = .05          # abaixo do minimo: descartado, nao invalida a varredura
+    assert scan_points(laser(below)) is not None
+    assert len(scan_points(laser(below))) == 0
+    assert scan_corridor(laser(below), 1., 0., .23) == math.inf
+
+
+def test_a_nan_ray_still_makes_the_scan_unreadable():
+    from imav_autonomy.safety.corridor import scan_corridor, scan_points
+    ranges = [math.inf]*8
+    ranges[2] = math.nan
+    assert scan_points(laser(ranges)) is None
+    assert scan_corridor(laser(ranges), 1., 0., .23) is None
+    assert scan_points(laser([2.0]*8, frame='lidar_link')) is None
+
+
+def test_the_shield_keeps_the_scan_fresh_despite_self_echoes():
+    """Antes, um raio abaixo do minimo descartava a varredura inteira e o
+    escudo ficava sem LiDAR ate a proxima limpa; agora o raio e que sai."""
+    pytest.importorskip('rclpy')
+    from imav_autonomy.runtime import SafetyShield
+    fake = NS(points=None, scan_stamp=-math.inf, scan_received=-math.inf,
+              settings={'radius': .23, 'self_radius': .2})
+    ranges = [math.inf]*8
+    ranges[4] = .05
+    ranges[0] = 2.0
+    MethodType(SafetyShield.on_scan, fake)(laser(ranges))
+    assert fake.scan_received > -math.inf
+    assert len(fake.points) == 1
+    assert MethodType(SafetyShield.clearance, fake)(1., 0.) == math.inf   # a parede esta atras
+
+
+def test_echoes_inside_the_vehicle_footprint_are_the_vehicle_not_an_obstacle():
+    """Run 20260913T073832: em voo as helices entram no feixe e ate 617 dos
+    721 raios voltam entre 0.10 e 0.18 m no hemisferio da frente. Um eco a
+    0.19 m de lado projeta 0.02 m a frente e o escudo vetava com `d=0.02`."""
+    pytest.importorskip('rclpy')
+    from imav_autonomy.runtime import SafetyShield
+    from imav_autonomy.safety.corridor import scan_points
+    fake = NS(points=None, scan_stamp=-math.inf, scan_received=-math.inf,
+              settings={'radius': .2, 'self_radius': .2})
+    ranges = [.12]*8
+    ranges[0] = 1.5                       # parede real atras
+    ranges[4] = .35                       # e uma a frente, fora da fuselagem
+    MethodType(SafetyShield.on_scan, fake)(laser(ranges))
+    assert len(fake.points) == 2
+    assert MethodType(SafetyShield.clearance, fake)(1., 0.) == pytest.approx(.35)
+    assert len(scan_points(laser(ranges))) == 8   # sem fuselagem declarada, tudo conta

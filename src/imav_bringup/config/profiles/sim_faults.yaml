@@ -9,8 +9,8 @@ fault_injection:
   jitter: 0.02
   dropout: 0.02
   noise: 0.02
-  lidar_loss_start: 20.0
-  lidar_loss_duration: 2.0
+  scan_loss_start: 20.0
+  scan_loss_duration: 2.0
   odom_loss_start: 40.0
   odom_loss_duration: 2.0
   freeze_start: 60.0

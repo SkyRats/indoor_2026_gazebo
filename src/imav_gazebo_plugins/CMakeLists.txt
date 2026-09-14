@@ -10,6 +10,10 @@ endif()
 
 find_package(ament_cmake REQUIRED)
 find_package(gazebo_dev REQUIRED)
+find_package(gazebo_ros REQUIRED)
+find_package(rclcpp REQUIRED)
+find_package(std_msgs REQUIRED)
+find_package(std_srvs REQUIRED)
 
 # Aciona a plataforma de pouso movel (models/landing_platform).
 add_library(MovingPlatformPlugin SHARED src/moving_platform_plugin.cc)
@@ -17,7 +21,14 @@ target_include_directories(MovingPlatformPlugin PUBLIC ${GAZEBO_INCLUDE_DIRS})
 target_link_directories(MovingPlatformPlugin PUBLIC ${GAZEBO_LIBRARY_DIRS})
 target_link_libraries(MovingPlatformPlugin ${GAZEBO_LIBRARIES})
 
-install(TARGETS MovingPlatformPlugin
+# Desprende fisicamente o cone quando o contrato ROS do atuador e acionado.
+add_library(PayloadReleasePlugin SHARED src/payload_release_plugin.cc)
+target_include_directories(PayloadReleasePlugin PUBLIC ${GAZEBO_INCLUDE_DIRS})
+target_link_directories(PayloadReleasePlugin PUBLIC ${GAZEBO_LIBRARY_DIRS})
+target_link_libraries(PayloadReleasePlugin ${GAZEBO_LIBRARIES})
+ament_target_dependencies(PayloadReleasePlugin gazebo_ros rclcpp std_msgs std_srvs)
+
+install(TARGETS MovingPlatformPlugin PayloadReleasePlugin
   LIBRARY DESTINATION lib
   ARCHIVE DESTINATION lib
   RUNTIME DESTINATION bin)

@@ -46,6 +46,40 @@ Visualization Manager:
         Reliability Policy: Best Effort
         Durability Policy: Volatile
         Depth: 1
+    - Class: rviz_default_plugins/LaserScan
+      Name: Lidar (clearance da barra/janela)
+      Enabled: true
+      Topic:
+        Value: /scan
+        Reliability Policy: Best Effort
+        Durability Policy: Volatile
+        Depth: 5
+      Size (m): 0.05
+      Color Transformer: Intensity
+    - Class: rviz_default_plugins/Odometry
+      Name: Odometria (pose + covariancia)
+      Enabled: true
+      Topic:
+        Value: /localization/odom
+        Reliability Policy: Best Effort
+        Durability Policy: Volatile
+        Depth: 5
+      Keep: 200
+      Shape:
+        Value: Axes
+      Covariance:
+        Position:
+          Value: true
+        Orientation:
+          Value: true
+    - Class: rviz_default_plugins/Image
+      Name: Camera direita
+      Enabled: false
+      Topic:
+        Value: /zed_mini/right/image_raw
+        Reliability Policy: Best Effort
+        Durability Policy: Volatile
+        Depth: 1
   Views:
     Current:
       Class: rviz_default_plugins/Orbit

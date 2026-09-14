@@ -23,8 +23,14 @@ proxy conservador de posição, **não a covariância do EKF**; a incerteza angu
 GPS; os limites existentes foram mantidos, sem relaxar o perfil cuVSLAM.
 
 `BRD_RTC_TYPES=0` impede que o fix GPS troque os carimbos DDS pelo epoch UTC.
-AP_DDS continua usando o relógio do SITL, compatível com `/clock`, sem renovar
-carimbos na recepção para esconder a diferença de relógios.
+AP_DDS continua usando o relógio do SITL. Esse relógio **não** é o `/clock`
+do Gazebo: os dois derivam lentamente um do outro (ver evidência abaixo). O
+`sitl_gps_reference` estima o desvio pelo mínimo recente de
+`/clock − carimbo` (a latência de transporte em localhost nunca é negativa),
+publica o Odometry com o carimbo compensado e expõe o valor medido em
+`/localization/backend/status` (`clock_offset_s`). A diferença de relógios
+não é escondida — é medida e publicada; latência real continua sendo
+rejeitada pelos mesmos limites.
 
 O perfil GPS habilita `vehicle_command_bridge.invert_body_y` para o AP_DDS
 `cbe0c39`: `AP_DDS_ExternalControl.cpp` envia `(x,y,-z)` a `body_to_earth`
@@ -64,6 +70,20 @@ O operador posteriormente autorizou uma tentativa completa. O perfil
 `sim_m1_gps_full_attempt` e a opção `--attempt-all` dispensam apenas a prova
 prévia em runs separados. Não pulam estados nem removem vetos. O resultado da
 tentativa deve ser acrescentado aqui com o run correspondente.
+
+Run `20260913T033431.829909Z-sim-sim_m1_gps_full_attempt`, domínio 75,
+`--attempt-all`: FAIL por `timeout aguardando estagio traverse`, e a causa não
+foi a janela. Medido no relógio da simulação, `/ap/pose/filtered`,
+`/ap/twist/filtered` e `/ap/navsat` chegavam nas taxas normais (27,8 / 5 / 2
+Hz) com carimbo cada vez mais atrasado em relação ao `/clock`: 0 ms no
+arranque, ~197 ms aos 7,6 min, 530 ms aos 14 min — deriva de ~0,04 %, não
+latência. Aos 200 ms o `odometry_adapter` (`max_latency`) passou a rejeitar a
+referência e deixou de publicar `odom -> base_link`; aos 500 ms o próprio
+`sitl_gps_reference` (`timeout`) calou. Sem TF, `window_rgbd` fica em
+`WAITING_TF`, o supervisor vai a HOLD e o comportamento pára — parecia
+percepção travada. Os ensaios anteriores (20–60 s) nunca chegaram perto do
+limite; o smoke test (300 s) também não. A compensação descrita acima veio
+desse run.
 
 A odometria observadora cuVSLAM e a referência ENU/home do AP têm origens
 diferentes. Não sobrepor sua point cloud à TF GPS nem comparar poses absolutas

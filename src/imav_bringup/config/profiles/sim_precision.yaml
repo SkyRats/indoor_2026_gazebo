@@ -1,8 +1,6 @@
-# Perfil de referencia para navegacao fina: LiDAR em 0.25 grau e 20 Hz.
+# Perfil de referencia para navegacao fina. Os sensores sao os do base: nao
+# ha LiDAR desde o ADR 0020, e o /scan sai da profundidade estereo.
 extends: base
 target: sim
 launch:
   timeout: 300.0
-sensors:
-  lidar_samples: 1441
-  lidar_hz: 20.0

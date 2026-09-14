@@ -17,13 +17,18 @@ def node(stage='align'):
     cfg = yaml.safe_load((ROOT/'src/imav_bringup/config/profiles/base.yaml').read_text())['window_traverse']
     fake = NS(settings=cfg, stop_stage=stage, stage='align', enabled=False,
               passage=None, passage_at=-math.inf, passage_stamp=-math.inf,
+              measurement_stamp=-math.inf, tracking_state='SEARCH_PANEL',
+              measurement_source='NONE', target_id=None,
+              track_uncertainty=math.inf, committed=False,
+              plane_center=None, plane_normal=None,
               target=None, stable_since=None, segment_start=None,
               segment_direction=None, segment_length=None, completed=[],
               travelled=0., blind_from=None, now=lambda: 10.,
-              rejected=collections.Counter(),
+              rejected=collections.Counter(), candidates=0, crossings=0, rearmed=False,
               ap=None, ap_at=-math.inf, odom=None, odom_at=-math.inf,
-              healthy=lambda: True)
-    for name in ('on_passages', 'fresh', 'bearing', 'offset', 'behave', 'advance',
+              healthy=lambda: True, vertical_blocked=False)
+    for name in ('on_window_track', 'on_passages', 'fresh', 'bearing', 'offset',
+                 'behave', 'advance', 'blind_lateral',
                  'flight_ready', 'enable', 'position', 'start_segment'):
         setattr(fake, name, MethodType(getattr(WindowTraverse, name), fake))
     return fake
@@ -36,8 +41,31 @@ def passage(distance=1.5, **changes):
 
 
 def feed(fake, items, stamp=10.):
-    fake.on_passages(NS(data=json.dumps({'schema_version': 1, 'frame_id': 'odom',
-                                        'stamp': stamp, 'passages': items})))
+    if not items:
+        payload = {'schema_version': 1, 'frame_id': 'odom', 'stamp': stamp,
+                   'tracking_state': 'SEARCH_PANEL', 'measurement_source': 'NONE',
+                   'target_id': None, 'measurement_stamp': None, 'candidates': 0}
+    else:
+        selected = max(items, key=lambda p: (float(p.get('border_colour_ratio', 0))
+                                             * float(p.get('depth_support_ratio', 0)),
+                                             -p.get('distance_m', math.inf)))
+        verified = selected.get('state') == 'DEPTH_VERIFIED'
+        payload = {
+            'schema_version': 1, 'frame_id': 'odom', 'stamp': stamp,
+            'tracking_state': 'GEOMETRY_LOCKED' if verified else 'ACQUIRING',
+            'measurement_source': 'GEOMETRY' if verified else 'NONE',
+            'target_id': selected.get('id', 0) if verified else None,
+            'measurement_stamp': stamp if verified else None,
+            'candidates': len(items),
+            'class': selected.get('class'),
+            'geometric_fit': selected.get('geometric_fit'),
+            'center': selected.get('center'),
+            'center_camera': selected.get('center_camera'),
+            'normal': selected.get('normal', [1., 0., 0.]),
+            'distance_m': selected.get('distance_m'),
+            'center_uncertainty_m': .01,
+        }
+    fake.on_window_track(NS(data=json.dumps(payload)))
 
 
 def test_cannot_enable_on_ground_even_when_supervisor_is_nominal():
@@ -60,7 +88,7 @@ def test_target_lock_prevents_switch_to_another_window():
     feed(fake, [passage()])
     target = fake.passage
     fake.now = lambda: 10.1
-    feed(fake, [passage(center=[4., -.35, 1.6])], stamp=10.1)
+    feed(fake, [passage(center=[4., -.35, 1.6], id=1)], stamp=10.1)
     assert fake.passage is target
 
 
@@ -157,33 +185,30 @@ def test_a_single_attempt_walks_align_then_approach_then_traverse():
 
 
 def test_every_discard_is_counted_by_reason():
-    """Um voo com 94 piscadas nao dizia se o detector parou de publicar ou se
-    o filtro daqui recusou o que chegou. Sao causas opostas."""
+    """O consumidor explica por que recusou estados do tracker."""
     fake = node()
-    feed(fake, [passage(state='POSE_ONLY'),
-                passage(**{'class': 'red'}),
-                passage(geometric_fit=False),
-                passage(distance_m=99.)])
-    assert fake.rejected['sem_depth'] == 1
-    assert fake.rejected['classe'] == 1
-    assert fake.rejected['nao_cabe'] == 1
+    feed(fake, [passage(state='POSE_ONLY')])
+    assert fake.rejected['aquisicao_sem_geometria'] == 1
+    assert fake.passage is None
+
+    fake.now = lambda: 10.1
+    feed(fake, [passage(distance_m=99.)], stamp=10.1)
     assert fake.rejected['fora_de_alcance'] == 1
-    assert fake.rejected['publicadas'] == 4
     assert fake.passage is None
 
 
 def test_an_empty_publication_is_counted_apart_from_a_rejected_one():
-    """Detector publicando sem nada dentro e 'nao achou'; publicar algo que o
-    filtro recusa e outro problema, com outra correcao."""
+    """Uma publicacao sem lock nao e confundida com uma nova medicao."""
     fake = node()
     feed(fake, [])
-    assert fake.rejected['vazio'] == 1 and fake.rejected['publicadas'] == 0
+    assert fake.rejected['aquisicao_sem_geometria'] == 1
 
 
-def odom_at(x, y, z=1.6, yaw=0.):
+def odom_at(x, y, z=1.6, yaw=0., vy=0., vz=0., vx=0.):
     return NS(pose=NS(pose=NS(position=NS(x=x, y=y, z=z),
                               orientation=NS(x=0., y=0., z=math.sin(yaw/2),
-                                             w=math.cos(yaw/2)))))
+                                             w=math.cos(yaw/2)))),
+              twist=NS(twist=NS(linear=NS(x=vx, y=vy, z=vz))))
 
 
 def test_a_short_blink_keeps_the_vehicle_moving_on_the_locked_target():
@@ -201,12 +226,24 @@ def test_a_short_blink_keeps_the_vehicle_moving_on_the_locked_target():
     assert abs(lateral) < .01
 
 
-def test_a_long_silence_stops_instead_of_inventing_a_trajectory():
+def test_a_long_silence_keeps_the_locked_target_by_odometry_and_never_closes_a_stage():
+    """A referencia e a posicao do vao em odom, sem prazo: silencio longo nao
+    e motivo para parar (run 20260913T053754: sem referencia, 24 cm de deriva
+    no plano). Sem alvo nenhum, ai sim: parar, nao adivinhar."""
     fake = node()
     fake.enabled = True
     fake.odom, fake.odom_at = odom_at(1.0, -.35), time.monotonic()
     feed(fake, [passage(distance=1.48)])
     fake.passage_at = time.monotonic()-fake.settings['coast_timeout']-.5
+    fake.tracking_state = 'LOST'
+    fake.track_uncertainty = float('inf')
+    fake.now = lambda: 10. + fake.settings['coast_timeout'] + .5
+    lateral, vertical, forward, source = fake.offset()
+    assert source == 'ODOM' and forward == pytest.approx(1.48, abs=.02)
+    fake.stable_since = time.monotonic()-fake.settings['hold_duration']-1
+    velocity, note = fake.behave(.05)
+    assert note.endswith('_ODOM') and not fake.completed, 'so a camera fecha um estagio'
+    fake.target = None
     assert fake.offset() is None
     velocity, note = fake.behave(.05)
     assert note == 'JANELA_PERDIDA' and velocity == (0., 0., 0., 0.)
@@ -281,6 +318,75 @@ def test_the_vertical_correction_never_exceeds_what_the_shield_accepts():
     assert (base['window_traverse']['max_vertical_speed']
             <= base['safety_shield']['max_climb_rate']), (
         'proposta acima do teto e recusada inteira, junto com a correcao lateral')
+
+
+def test_lateral_damping_brakes_the_approach_when_already_closing_in():
+    """P puro sobre a malha de velocidade atrasada do autopiloto cacava o
+    alvo: 8 cruzamentos de zero em 495 amostras (run 20260914T025237). Com
+    velocidade lateral medida positiva (ja indo para o alvo), o termo em
+    velocidade freia o comando; com velocidade medida zero, o resultado e o
+    P puro de antes."""
+    fake = node('align')
+    fake.odom = odom_at(0., 0., vy=.1)
+    feed(fake, [passage(distance=2.0, center_camera=[-.05, 0., 2.0])])
+    gain, lateral = fake.settings['align_gain'], .05
+    vy_damped = fake.behave(.05)[0][1]
+    assert vy_damped < gain*lateral
+
+    fake2 = node('align')
+    fake2.odom = odom_at(0., 0., vy=0.)
+    feed(fake2, [passage(distance=2.0, center_camera=[-.05, 0., 2.0])])
+    vy_undamped = fake2.behave(.05)[0][1]
+    assert vy_undamped == pytest.approx(gain*lateral)
+
+    fake3 = node('align')
+    fake3.odom = NS(pose=odom_at(0., 0.).pose, twist=None)
+    feed(fake3, [passage(distance=2.0, center_camera=[-.05, 0., 2.0])])
+    fake3.behave(.05)  # nao deve lancar excecao com twist ausente/None
+
+
+def test_lateral_speed_never_exceeds_the_profile_ceiling_of_zero_point_one_five():
+    fake = node('align')
+    assert fake.settings['max_lateral_speed'] == pytest.approx(.15)
+    fake.odom = odom_at(0., 0., vy=-1.)
+    feed(fake, [passage(distance=2.0, center_camera=[-5., 0., 2.0])])
+    vy = fake.behave(.05)[0][1]
+    assert abs(vy) <= fake.settings['max_lateral_speed']
+
+
+def test_vertical_veto_has_hysteresis_around_the_tolerance_edge():
+    """Sem histerese, ALTURA_FORA apareceu em 98 de ~430 ticks (run
+    20260914T025237) porque o veto entrava e saia a cada oscilacao na borda
+    da tolerancia de 8 cm. Agora so libera abaixo da metade dela."""
+    fake = node('align')
+    tol = fake.settings['vertical_tolerance']
+    assert tol == pytest.approx(.08)
+    distance = fake.settings['align_distance']+.5  # fora de distance_tolerance
+    feed(fake, [passage(distance=distance, center_camera=[0., -.09, distance])], stamp=10.)
+    velocity, note = fake.behave(.05)
+    assert velocity[0] == 0. and note == 'ALTURA_FORA'
+
+    feed(fake, [passage(distance=distance, center_camera=[0., -.06, distance])], stamp=10.001)
+    velocity, note = fake.behave(.05)
+    assert velocity[0] == 0. and note == 'ALTURA_FORA', 'ainda bloqueado: 0.06 > metade da tolerancia'
+
+    feed(fake, [passage(distance=distance, center_camera=[0., -.03, distance])], stamp=10.002)
+    velocity, note = fake.behave(.05)
+    assert note != 'ALTURA_FORA' and velocity[0] > 0., 'liberado abaixo da metade da tolerancia'
+
+
+def test_blind_crossing_speed_is_unaffected_by_damping_or_hysteresis():
+    """O trecho cego continua propondo crossing_speed do perfil, sem freio:
+    o amortecimento e a histerese so atuam com a janela visivel."""
+    fake = node('traverse')
+    fake.stage = 'traverse'
+    fake.segment_start = (0., 0., 1.6)
+    fake.segment_direction = (1., 0., 0.)
+    fake.segment_length = 2.0
+    fake.odom = odom_at(.5, 0., vy=.5)
+    velocity, note = fake.behave(.05)
+    assert note == 'CEGO_ODOM'
+    assert velocity[0] == pytest.approx(fake.settings['crossing_speed'])
 
 
 def test_height_is_frozen_inside_the_opening():

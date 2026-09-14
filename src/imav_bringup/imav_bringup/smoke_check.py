@@ -40,7 +40,7 @@ OWN_AP_TOPICS = {'/ap/tf', '/ap/cmd_vel'}
 
 #: Ordem do relatorio. O nome e o que aparece em docs/runbook.md.
 CHECKS = ('clock', 'gazebo', 'sitl', 'dds_session', 'ap_status', 'cameras',
-          'lidar', 'rangefinder', 'odometry', 'single_odom_publisher',
+          'scan', 'rangefinder', 'odometry', 'single_odom_publisher',
           'tracking', 'odom_continuity', 'tf', 'single_odom_tf_publisher',
           'supervisor_state', 'single_cmd_publisher', 'no_duplicate_nodes',
           'external_nav_bridge', 'no_rtabmap_odom_dependency')
@@ -226,7 +226,7 @@ class SmokeCheck(Node):
         sizes = ', '.join(f'{t.split("/")[-2]}={w}x{h}' for t, (w, h) in self.images.items())
         return PASS, sizes
 
-    def check_lidar(self):
+    def check_scan(self):
         if self.scan is None:
             return FAIL, 'nenhuma mensagem em /scan'
         values = list(self.scan.ranges)
@@ -234,7 +234,7 @@ class SmokeCheck(Node):
             return FAIL, '/scan sem raios'
         if any(math.isnan(v) for v in values):
             return FAIL, '/scan com NaN'
-        if self.scan.header.frame_id != 'lidar_link':
+        if self.scan.header.frame_id != 'base_link':
             return FAIL, f'/scan no frame {self.scan.header.frame_id}'
         finite = [v for v in values if math.isfinite(v)]
         return PASS, (f'{len(values)} raios, {len(finite)} com retorno, '
@@ -260,7 +260,13 @@ class SmokeCheck(Node):
         norm = math.sqrt(q.x ** 2 + q.y ** 2 + q.z ** 2 + q.w ** 2)
         if abs(norm - 1) > 0.02:
             return FAIL, f'quaternion com norma {norm:.3f}'
-        if not all(math.isfinite(v) and v >= 0 for v in self.odom.pose.covariance):
+        # So a diagonal precisa ser nao-negativa; fora dela sao covariancias
+        # cruzadas, e correlacao negativa e valida (mesmo criterio de
+        # odometry_adapter.py e external_nav_bridge.py).
+        diagonal = [self.odom.pose.covariance[i] for i in (0, 7, 14, 21, 28, 35)]
+        if not all(math.isfinite(v) for v in self.odom.pose.covariance):
+            return FAIL, 'covariancia invalida'
+        if not all(v >= 0 for v in diagonal):
             return FAIL, 'covariancia invalida'
         age = self.latest_clock-(self.odom.header.stamp.sec+self.odom.header.stamp.nanosec/1e9)
         if not -0.05 <= age < self.freshness:
@@ -345,7 +351,7 @@ class SmokeCheck(Node):
         results = {}
         required = {'clock':['/clock'],'gazebo':['/model_states'],'sitl':['/ap/status'],
             'ap_status':['/ap/status'],'cameras':['/zed_mini/left/image_raw','/zed_mini/right/image_raw','/down_cam/image_raw'],
-            'lidar':['/scan'],'rangefinder':['/range/down'],'odometry':['/localization/odom'],
+            'scan':['/scan'],'rangefinder':['/range/down'],'odometry':['/localization/odom'],
             'single_odom_publisher':['/localization/odom'],
             'tracking':['/localization/status'],
             'supervisor_state':['/autonomy/state'],'single_cmd_publisher':['/ap/cmd_vel']}

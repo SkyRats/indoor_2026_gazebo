@@ -13,7 +13,7 @@ scenarios:
 full_system_load:
   required_components:
     - zed_depth
-    - lidar
+    - depth_scan
     - gate_detector
     - safety_shield
     - minimal_logging

@@ -1,7 +1,7 @@
 """Gera o SDF do drone a partir do template e do perfil da execucao.
 
-O SDF nao le YAML, e os parametros de sensor (resolucao do LiDAR, taxa da
-camera, portas do SITL) mudam por perfil. Em vez de manter uma copia estatica
+O SDF nao le YAML, e os parametros de sensor (taxa e resolucao das cameras,
+portas do SITL) mudam por perfil. Em vez de manter uma copia estatica
 por perfil — que divergiria — o modelo e gerado uma vez por execucao dentro do
 diretorio do run, e o run guarda o arquivo gerado como evidencia do que rodou.
 """
@@ -14,9 +14,11 @@ from ament_index_python.packages import get_package_share_directory
 FDM_PORT_IN_BASE = 9002
 FDM_PORT_OUT_BASE = 9003
 
-#: Topicos canonicos e o desvio usado quando ha injecao de falhas.
-CANONICAL = {'scan': '/scan', 'range': '/range/down'}
-RAW = {'scan': '/sim/raw/scan', 'range': '/sim/raw/range/down'}
+#: Topicos canonicos e o desvio usado quando ha injecao de falhas. O /scan
+#: nao esta aqui: desde o ADR 0020 ele nao sai de sensor do modelo, e sim do
+#: no `depth_scan`, e quem o desvia e o sim.launch.py.
+CANONICAL = {'range': '/range/down'}
+RAW = {'range': '/sim/raw/range/down'}
 
 
 def sensor_topics(active):
@@ -31,7 +33,7 @@ def sensor_topics(active):
 def faults_active(faults):
     return any(float(faults[k]) > 0 for k in (
         'latency', 'jitter', 'dropout', 'noise', 'freeze_duration',
-        'lidar_loss_duration', 'odom_loss_duration', 'stereo_offset'))
+        'scan_loss_duration', 'odom_loss_duration', 'stereo_offset'))
 
 
 def build(profile, out_dir, share=None):
@@ -55,16 +57,10 @@ def build(profile, out_dir, share=None):
         'down_camera_width': int(sensors['down_camera_width']),
         'down_camera_height': int(sensors['down_camera_height']),
         'down_camera_hz': float(sensors['down_camera_hz']),
-        'lidar_samples': int(sensors['lidar_samples']),
-        'lidar_hz': float(sensors['lidar_hz']),
-        'lidar_min': float(sensors['lidar_min']),
-        'lidar_max': float(sensors['lidar_max']),
-        'lidar_noise': float(sensors['lidar_noise']),
         'range_hz': float(sensors['range_hz']),
         'range_min': float(sensors['range_min']),
         'range_max': float(sensors['range_max']),
         'range_noise': float(sensors['range_noise']),
-        'lidar_topic': topics['scan'],
         'range_topic': topics['range'],
         # A camera direita so desvia quando ha dessincronizacao a injetar:
         # relayar 1280x720 em Python custa caro e nao ha motivo sem falha.

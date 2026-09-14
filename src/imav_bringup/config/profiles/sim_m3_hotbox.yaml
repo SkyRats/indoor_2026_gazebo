@@ -1,0 +1,13 @@
+# Bancada da Missao 3: percebe uma unica caixa quente e habilita a guarda de
+# soltura. O no nao voa; ele libera somente quando outro comportamento ou o
+# operador posiciona o drone centralizado, NOMINAL e dentro do envelope.
+extends: sim_m1_perception
+target: sim
+launch:
+  thermal_detection: true
+  hotbox_release: true
+  # Bancada isolada: pode rodar ao lado da Missao 1 sem disputar Gazebo,
+  # XRCE-DDS ou as portas FDM do SITL.
+  instance: 21
+  dds_port: 2229
+  gazebo_port: 11575

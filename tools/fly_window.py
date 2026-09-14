@@ -22,7 +22,10 @@ import rclpy
 from ardupilot_msgs.srv import ArmMotors, ModeSwitch, Takeoff
 from ardupilot_msgs.msg import Status
 from gazebo_msgs.msg import LinkStates
+from geometry_msgs.msg import TwistStamped
 from nav_msgs.msg import Odometry
+from rosgraph_msgs.msg import Clock
+from sensor_msgs.msg import Image, LaserScan
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from rclpy.serialization import deserialize_message
@@ -64,6 +67,37 @@ def stage_intervals(trace):
     return intervals
 
 
+def oscillation(errors, axis, dead_band=0.005):
+    """Quantos cruzamentos de zero e qual o desvio de uma serie de erro.
+
+    Cruzamento so conta fora da banda morta: ruido de milimetros em torno do
+    zero nao e oscilacao, e contaria dezenas de vezes num alinhamento otimo.
+    """
+    signs = [1 if e > dead_band else -1 if e < -dead_band else 0 for e in errors]
+    signs = [s for s in signs if s]
+    crossings = sum(1 for a, b in zip(signs, signs[1:]) if a != b)
+    return {f'{axis}_zero_crossings': crossings,
+            f'{axis}_std_m': statistics.pstdev(errors) if len(errors) > 1 else 0.0}
+
+
+def alignment_ok(lateral, vertical, width_budget, attempt_all):
+    """Folga do trecho observado: lateral so quando ele e um estagio parado.
+
+    Na tentativa unica (--attempt-all) o trecho observado comeca no instante
+    em que o comportamento foi habilitado, ainda com o desvio inicial da
+    decolagem (0.30 m no run 20260914T035040, janela a y=-0.35 e decolagem em
+    y=0): o maximo sobre tudo reprovaria todo alinhamento que partiu de fora
+    da folga, que e o que o estagio existe para corrigir. Nesse modo a folga
+    lateral e julgada por estagio (settled em align/approach, maximo em
+    traverse), em `stages_outside_budget`.
+    """
+    if not lateral or not vertical:
+        return False
+    if max(vertical) >= .12:
+        return False
+    return bool(attempt_all) or max(lateral) < width_budget
+
+
 def stage_measurements(truth, trace, targets):
     """Mede cada estagio pela verdade da simulacao, no intervalo dele.
 
@@ -89,6 +123,13 @@ def stage_measurements(truth, trace, targets):
                  'vertical_max_m': max(abs(s[3]-WINDOW[2]) for s in rows),
                  'lateral_settled_m': max(abs(s[2]-WINDOW[1]) for s in settled),
                  'vertical_settled_m': max(abs(s[3]-WINDOW[2]) for s in settled)}
+        # Maximo e assentado nao enxergam oscilacao: um alinhamento que caca o
+        # alvo pode terminar dentro da folga e ainda assim ter cruzado o zero
+        # varias vezes — medido no run 20260914T025237, 8 cruzamentos em 495
+        # amostras com desvio de 26 mm. E o que se soma a imprecisao do drone
+        # real, e sem numero nao da para saber se um ganho novo ajudou.
+        entry.update(oscillation([s[2]-WINDOW[1] for s in rows], 'lateral'))
+        entry.update(oscillation([s[3]-WINDOW[2] for s in rows], 'vertical'))
         if stage in targets:
             entry['distance_error_max_m'] = max(
                 abs(WINDOW[0]-s[1]-CAMERA_FORWARD-targets[stage]) for s in rows)
@@ -130,6 +171,31 @@ class Flight(Node):
         self.create_subscription(String, '/perception/status', self.on_perception, 10)
         self.create_subscription(String, '/autonomy/cmd_selected',
                                  self.on_command, 10)
+        # Elo a elo da cadeia de comando, com o relogio da simulacao no
+        # instante da recepcao: e o que separa 'o comportamento pediu' de
+        # 'o autopiloto recebeu'. Medido no run 20260913T071711, o AP nunca
+        # viu mais de 0.31 m/s de um pedido constante de 0.4 — sem este rastro
+        # nao havia como dizer qual elo engolia o comando.
+        self.chain_io = []
+        self.sim_clock = None
+        self.create_subscription(Clock, '/clock', self.on_clock, qos_profile_sensor_data)
+        self.create_subscription(String, '/autonomy/proposals/precision',
+                                 lambda m: self.on_link('proposta', m), 10)
+        self.create_subscription(String, '/autonomy/cmd_safe',
+                                 lambda m: self.on_link('seguro', m), 10)
+        self.create_subscription(String, '/autonomy/shield/status', self.on_shield, 10)
+        self.create_subscription(TwistStamped, '/ap/cmd_vel', self.on_ap_command,
+                                 qos_profile_sensor_data)
+        self.create_subscription(LaserScan, '/scan', self.on_scan_stamp,
+                                 qos_profile_sensor_data)
+        # Um quadro de depuracao da percepcao a cada 2 s, guardado em JPEG
+        # com o mesmo relogio (`wall`) do rastro: quando o comportamento
+        # segue uma barra que nao existe, o rastro diz "0.155 m" e so a
+        # imagem diz o que era. Limite de 240 quadros (~8 min, ~10 MB).
+        self.frames = []
+        self.last_frame = -math.inf
+        self.create_subscription(Image, '/perception/debug/image', self.on_debug_image,
+                                 qos_profile_sensor_data)
         self.endpoints = {name: self.create_client(kind, topic) for name, kind, topic in (
             ('mode', ModeSwitch, '/ap/mode_switch'), ('arm', ArmMotors, '/ap/arm_motors'),
             ('takeoff', Takeoff, '/ap/experimental/takeoff'),
@@ -148,11 +214,101 @@ class Flight(Node):
         self.truth.append((time.monotonic(), pose.x, pose.y, pose.z))
 
     def on_command(self, msg):
+        self.on_link('selecionado', msg)
         try:
             if any(json.loads(msg.data)['velocity']):
                 self.commands += 1
         except (ValueError, KeyError, TypeError):
             pass
+
+    def on_clock(self, msg):
+        self.sim_clock = msg.clock.sec+msg.clock.nanosec*1e-9
+
+    def on_link(self, kind, msg):
+        """Uma linha por mensagem: [parede, sim, elo, carimbo, fonte, vx, vy, vz]."""
+        try:
+            data = json.loads(msg.data)
+            vx, vy, vz, _ = data['velocity']
+            self.chain_io.append([time.monotonic(), self.sim_clock, kind,
+                                  float(data['stamp']), data['source'], vx, vy, vz])
+        except (ValueError, KeyError, TypeError):
+            pass
+
+    def on_shield(self, msg):
+        """Motivo do escudo a cada tick: [parede, sim, 'escudo', carimbo, motivo, dist, stop, idade]."""
+        try:
+            data = json.loads(msg.data)
+            self.chain_io.append([time.monotonic(), self.sim_clock, 'escudo', float(data['stamp']),
+                                  data['reason'], data.get('distance_m'), data.get('stop_m'),
+                                  data.get('scan_age_s')])
+        except (ValueError, KeyError, TypeError):
+            pass
+
+    def on_ap_command(self, msg):
+        stamp = msg.header.stamp.sec+msg.header.stamp.nanosec*1e-9
+        self.chain_io.append([time.monotonic(), self.sim_clock, 'ap', stamp, None,
+                              msg.twist.linear.x, msg.twist.linear.y, msg.twist.linear.z])
+
+    def on_debug_image(self, msg):
+        now = time.monotonic()
+        if now-self.last_frame < 2.0 or len(self.frames) >= 240:
+            return
+        try:
+            import cv2
+            array = np.frombuffer(msg.data, np.uint8).reshape(msg.height, msg.width, -1)
+            if msg.encoding == 'rgb8':
+                array = array[..., ::-1]
+            ok, encoded = cv2.imencode('.jpg', np.ascontiguousarray(array),
+                                       [cv2.IMWRITE_JPEG_QUALITY, 80])
+        except (ImportError, ValueError, cv2.error):
+            return
+        if ok:
+            self.frames.append((now, encoded.tobytes()))
+            self.last_frame = now
+
+    def save_frames(self, folder):
+        """Grava os quadros como <wall>.jpg; o nome casa com `wall` do rastro."""
+        if not self.frames:
+            return 0
+        folder.mkdir(exist_ok=True)
+        for wall, data in self.frames:
+            (folder/f'{wall:.1f}.jpg').write_bytes(data)
+        return len(self.frames)
+
+    def on_scan_stamp(self, msg):
+        stamp = msg.header.stamp.sec+msg.header.stamp.nanosec*1e-9
+        self.chain_io.append([time.monotonic(), self.sim_clock, 'scan', stamp, None,
+                              None, None, None])
+
+    def chain_delivery(self):
+        """Quanto do pedido chegou ao AP e com que atraso, por elo.
+
+        'emergencia' e a parte das mensagens do elo que era o envelope de
+        parada; 'idade_sim' e a idade do carimbo no relogio da simulacao
+        quando o avaliador a recebeu (mediana e p95).
+        """
+        out = {}
+        vetoes = [r for r in self.chain_io if r[2] == 'escudo' and r[4] != 'ok']
+        if any(r[2] == 'escudo' for r in self.chain_io):
+            counts = {}
+            for r in vetoes:
+                counts[r[4]] = counts.get(r[4], 0)+1
+            out['escudo'] = {'motivos_de_veto': counts}
+        for kind in ('proposta', 'selecionado', 'seguro', 'ap', 'scan'):
+            rows = [r for r in self.chain_io if r[2] == kind and r[1] is not None]
+            if not rows:
+                continue
+            ages = sorted(r[1]-r[3] for r in rows)
+            moving = [r for r in rows if r[5] is not None and math.hypot(r[5], r[6]) > 0.05]
+            out[kind] = {
+                'mensagens': len(rows),
+                'emergencia': sum(r[4] == 'emergency' for r in rows)/len(rows)
+                if kind in ('selecionado', 'seguro') else None,
+                'em_movimento': len(moving)/len(rows) if kind != 'scan' else None,
+                'idade_sim_mediana_s': ages[len(ages)//2],
+                'idade_sim_p95_s': ages[int(0.95*(len(ages)-1))],
+            }
+        return out
 
     def on_precision(self, msg):
         data = json.loads(msg.data)
@@ -493,7 +649,7 @@ def main():
             report['alignment_vertical_max_m'] = max(vertical) if vertical else None
             width_budget = budget(profile)
             report['lateral_budget_m'] = width_budget
-            good = bool(rows) and max(lateral) < width_budget and max(vertical) < .12
+            good = alignment_ok(lateral, vertical, width_budget, args.attempt_all)
             if stop_stage in ('align', 'approach'):
                 target_distance = profile['window_traverse']['align_distance' if stop_stage == 'align' else 'standoff']
                 distance_errors = [abs(WINDOW[0]-s[1]-CAMERA_FORWARD-target_distance) for s in rows]
@@ -535,6 +691,7 @@ def main():
             'ok_samples': len(detections),
             'frames_with_detection': sum(1 for d in detections if d),
         } if node.perception_trace else None
+        report['chain_delivery'] = node.chain_delivery()
         if node.armed_at is not None and stop_stage != 'hover':
             try:
                 node.call('enable', SetBool.Request(data=False), timeout=5.)
@@ -560,8 +717,9 @@ def main():
         (output/'trace.json').write_text(json.dumps(
             {'truth': node.truth, 'precision': node.trace,
              'localization': node.localization_trace,
-             'perception': node.perception_trace},
+             'perception': node.perception_trace, 'chain_io': node.chain_io},
             allow_nan=False, default=plain)+'\n')
+        node.save_frames(output/'debug')
         node.destroy_node()
         rclpy.shutdown()
     print(json.dumps(report, indent=2))

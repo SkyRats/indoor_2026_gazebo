@@ -79,7 +79,10 @@ CHAIN = {'command_arbiter', 'safety_shield', 'vehicle_command_bridge', 'health_s
 #: Comportamentos: propoem em /autonomy/proposals/*, nunca comandam. Entrar
 #: nesta lista e ato deliberado, para que um no de cadeia novo nao se esconda
 #: como comportamento e escape das checagens acima.
-BEHAVIOURS = {'window_traverse', 'bar_cross'}
+BEHAVIOURS = {'window_traverse', 'bar_cross', 'bar_under', 'tube_pass'}
+# Atuador de missao: nao publica velocidade nem proposta; apenas guarda a
+# chamada unica ao backend do servo/cone.
+AUXILIARY = {'hotbox_release'}
 
 
 def test_the_command_chain_starts_exactly_once():
@@ -91,7 +94,7 @@ def test_the_command_chain_starts_exactly_once():
         'command_arbiter', 'safety_shield', 'vehicle_command_bridge',
         'health_supervisor'].index)
     assert not CHAIN & BEHAVIOURS
-    assert not started - CHAIN - BEHAVIOURS
+    assert not started - CHAIN - BEHAVIOURS - AUXILIARY
 
 
 @pytest.mark.parametrize('name', sorted(BEHAVIOURS))
@@ -111,8 +114,11 @@ def test_only_one_behaviour_can_hold_the_vehicle_at_a_time():
     escolhe pelo carimbo mais novo — entao publicar juntos alternaria entre os
     dois a cada tick. O `bar_cross` espera calado ate ver o bastao, e a janela
     so cala com `handover`; sem esse par, a sequencia nao e determinada."""
-    window = (ROOT/'src/imav_autonomy/imav_autonomy/precision/window_traverse.py').read_text()
-    bar = (ROOT/'src/imav_autonomy/imav_autonomy/precision/bar_cross.py').read_text()
+    precision = ROOT/'src/imav_autonomy/imav_autonomy/precision'
+    # O no e a politica pura sao dois arquivos desde a separacao node/policy;
+    # o contrato (`handover`, calar com ENTREGUE) vive na politica.
+    window = (precision/'window_traverse.py').read_text()+(precision/'window_traverse_policy.py').read_text()
+    bar = (precision/'bar_cross.py').read_text()+(precision/'bar_cross_policy.py').read_text()
     assert "'/autonomy/proposals/precision'" in window
     assert "'/autonomy/proposals/precision'" in bar
     # A janela precisa saber calar, e o bastao precisa sair do status dela.

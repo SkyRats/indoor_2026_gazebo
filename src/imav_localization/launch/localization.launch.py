@@ -35,7 +35,7 @@ def _setup(context, *args, **kwargs):
     faults = profile.get('fault_injection', {})
     faulted_odom = profile['target'] == 'sim' and any(float(faults.get(key, 0)) > 0 for key in (
         'latency', 'jitter', 'dropout', 'noise', 'freeze_duration',
-        'lidar_loss_duration', 'odom_loss_duration', 'stereo_offset'))
+        'scan_loss_duration', 'odom_loss_duration', 'stereo_offset'))
 
     if provider == 'zed_sdk':
         backend_output = '/zed/zed_node/odom'

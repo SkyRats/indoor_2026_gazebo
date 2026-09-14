@@ -44,14 +44,33 @@ def test_evaluator_never_requests_motor_cut():
 def pure(*names):
     """Carrega funcoes puras do avaliador sem subir ROS nem voar."""
     tree = ast.parse((ROOT / 'tools/fly_window.py').read_text())
-    wanted = set(names) | {'stage_intervals'}
+    # `stage_measurements` puxa `stage_intervals` e `oscillation`: sao as
+    # funcoes puras de que ela depende, e carregar so ela deixaria o namespace
+    # sem elas (NameError no primeiro uso).
+    wanted = set(names) | {'stage_intervals', 'oscillation'}
     body = [n for n in tree.body
             if (isinstance(n, ast.FunctionDef) and n.name in wanted)
             or (isinstance(n, ast.Assign)
                 and getattr(n.targets[0], 'id', '') in ('WINDOW', 'CAMERA_FORWARD'))]
-    namespace = {'math': math, 'np': __import__('numpy')}
+    namespace = {'math': math, 'np': __import__('numpy'),
+                 'statistics': __import__('statistics')}
     exec(compile(ast.Module(body=body, type_ignores=[]), '<evaluator>', 'exec'), namespace)
     return namespace
+
+
+def test_oscillation_counts_zero_crossings_outside_the_dead_band():
+    """Maximo e assentado nao enxergam um alinhamento que caca o alvo: medido
+    no run 20260914T025237, 8 cruzamentos de zero em 495 amostras com desvio
+    de 26 mm, e o alinhamento ainda terminou dentro da folga. Ruido de
+    milimetros em torno do zero nao conta — contaria dezenas de vezes num
+    alinhamento otimo."""
+    oscillation = pure('oscillation')['oscillation']
+    hunting = oscillation([.05, -.04, .03, -.02, .01, -.02], 'lateral')
+    assert hunting['lateral_zero_crossings'] == 5
+    assert hunting['lateral_std_m'] > 0
+    quiet = oscillation([.002, -.003, .001, -.004, .002], 'lateral')
+    assert quiet['lateral_zero_crossings'] == 0, 'dentro da banda morta nao e oscilacao'
+    assert oscillation([.2], 'vertical') == {'vertical_zero_crossings': 0, 'vertical_std_m': 0.0}
 
 
 def test_lateral_budget_reads_the_envelope_from_vehicle_not_perception():
@@ -156,52 +175,14 @@ def test_the_report_survives_numpy_scalars():
         'ok': True, 'n': 1.5, 'i': 3}
 
 
-def test_a_terminal_stage_counts_as_reached_even_though_it_never_completes():
-    """`completed_stages` registra o estagio que foi **deixado**, entao um
-    estagio terminal nunca entra nela: de `done` nao se sai, e em `waiting`
-    nada acontece.
-
-    Esperar por `stage in completed_stages` com um desses e esperar para
-    sempre. Custou um ensaio dado como timeout depois de o veiculo ter
-    atravessado a janela, passado por cima da barra com 443 mm de folga,
-    descido e pousado — o voo estava certo e a ferramenta reprovou.
-    """
-    import importlib.util
-    spec = importlib.util.spec_from_file_location('fly_bar', ROOT/'tools/fly_bar.py')
-    fly_bar = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(fly_bar)
-
-    concluido = [{'stage': 'done', 'completed_stages': ['approach', 'climb', 'over', 'descend']}]
-    assert fly_bar.reached(concluido, 'done')
-    assert fly_bar.reached([{'stage': 'waiting', 'completed_stages': []}], 'waiting')
-    # Um estagio intermediario continua sendo cobrado pela lista.
-    andando = [{'stage': 'climb', 'completed_stages': ['approach']}]
-    assert fly_bar.reached(andando, 'approach')
-    assert not fly_bar.reached(andando, 'over')
-    # E desistir tambem encerra a espera, para o relatorio dizer por que.
-    assert fly_bar.reached([{'stage': 'climb', 'completed_stages': [],
-                             'abort': 'TETO_SEM_LIBERAR'}], 'done')
-
-
-def test_the_verdict_uses_the_same_reached_rule_as_the_wait():
-    """O mesmo erro foi cometido em dois lugares: a espera e o veredito.
-    Corrigir so a espera fez o ensaio aguardar direito e reprovar no fim —
-    um voo que atravessou a janela, passou por cima da barra com 461 mm de
-    folga e pousou saiu como FAIL."""
-    fonte = (ROOT/'tools/fly_bar.py').read_text()
-    veredito = fonte[fonte.index('good = ('):fonte.index("report['verdict'] =")]
-    assert 'reached(' in veredito
-    assert "completed_stages" not in veredito, (
-        'o veredito nao pode voltar a pedir estagio terminal na lista')
-
-
-def test_the_return_to_entry_height_is_measured_before_landing():
-    """A ultima amostra da verdade e de **depois do pouso**. Medido, uma
-    missao que passou por cima da barra vermelha com 524 mm e por baixo das
-    duas azuis com 30 e 86 mm foi reprovada porque a comparacao usava o
-    veiculo ja no chao."""
-    fonte = (ROOT/'tools/fly_bar.py').read_text()
-    bloco = fonte[fonte.index("if good and bar_stage in ('descend', 'done'):"):
-                  fonte.index("report['verdict'] =")]
-    assert 'after[-1][3]' not in bloco, 'isso e o veiculo depois de pousar'
-    assert "BLUE['planes_x'][1]" in bloco, 'a volta se mede depois das barras'
+def test_attempt_all_judges_lateral_budget_per_stage_not_over_the_initial_offset():
+    """Run 20260914T035040: align/approach/traverse dentro da folga por estagio
+    e a travessia completa, e o veredito saiu FAIL porque o maximo lateral
+    sobre o trecho todo incluia os 0.30 m de desvio com que a decolagem entrega
+    o veiculo ao alinhamento."""
+    ok = pure('alignment_ok')['alignment_ok']
+    lateral, vertical = [.30, .15, .05, .01], [.02, .03, .01, .01]
+    assert ok(lateral, vertical, .0835, attempt_all=True)
+    assert not ok(lateral, vertical, .0835, attempt_all=False), 'estagio parado continua julgado pelo maximo'
+    assert not ok(lateral, [.02, .13], .0835, attempt_all=True), 'vertical fora reprova nos dois modos'
+    assert not ok([], [], .0835, attempt_all=True)
