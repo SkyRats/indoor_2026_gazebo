@@ -38,6 +38,20 @@ def tubes_handover_complete(status):
     return _finished(status, 'pass')
 
 
+def window2_handover_complete(status):
+    """`window_traverse` entregou a segunda vez: o circuito da Missao 1 fechou.
+
+    Nao e um estagio de trabalho concluido como os outros bastoes acima — a
+    primeira travessia ja deixa `stage=='done'` e `abort is None`, e esse e
+    o bastao de `perception.window_geometry.window_handover_complete` para o
+    `bar_cross`. O que distingue a segunda travessia da primeira e a
+    contagem: `crossings >= 2`. Bastao do `hotbox_seek` (Missao 3).
+    """
+    return (status.get('stage') == 'done'
+            and status.get('abort') is None
+            and status.get('crossings', 0) >= 2)
+
+
 #: Nome antigo, do desvio lateral que o rulebook V4 nao permite (o quadro se
 #: atravessa, Fig. 13b). Mantido so para quem ainda o importa.
 dodge_handover_complete = tubes_handover_complete

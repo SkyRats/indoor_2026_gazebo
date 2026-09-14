@@ -109,3 +109,45 @@ def test_faults_active_only_when_something_degrades(faults, expected):
     base = profiles.load('sim_precision', CONFIG)['fault_injection']
     base.update(faults)
     assert model_builder.faults_active(base) is expected
+
+
+def _pose_z(element):
+    pose = element.find('pose')
+    return float(pose.text.split()[2]) if pose is not None else 0.0
+
+
+def _z_extent(link, collision, offset=0.0):
+    """(z_min, z_max) da colisao no frame do modelo externo, so para caixa ou
+    cilindro sem rotacao — o que os links do iris usam."""
+    geometry = collision.find('geometry')
+    if geometry.find('box') is not None:
+        half = float(geometry.find('box/size').text.split()[2])/2
+    else:
+        half = float(geometry.find('cylinder/length').text)/2
+    centre = offset+_pose_z(link)+_pose_z(collision)
+    return centre-half, centre+half
+
+
+def test_no_extra_link_collision_hangs_below_the_body(tmp_path):
+    """Run 20260914T161315: a colisao do cone (cilindro de 0.10 centrado em
+    z=-0.015 do modelo externo) ficava abaixo da caixa do corpo; o veiculo
+    pousava sobre ela, tombava e deslizava a 0.15 m/s ate a parede do hall —
+    'Not Armable' a 9 m do spawn. Um link preso ao corpo nao pode ser o pe do
+    drone. O corpo vem do modelo incluido (`imav_iris_small`), cujas poses
+    sao relativas a ele; os links extras do template sao relativos ao modelo
+    externo, que o inclui sem pose."""
+    _, root = build(tmp_path)
+    outer = root.find('model')
+    include = outer.find('include')
+    assert include.find('pose') is None, 'o teste supoe include sem pose'
+    inner = ET.parse(SHARE / 'models' / include.find('uri').text.split('//')[1]
+                     / 'model.sdf').getroot().find('model')
+    body = next(link for link in inner.findall('link') if link.get('name') == 'base_link')
+    body_bottom = min(_z_extent(body, c, _pose_z(inner))[0] for c in body.findall('collision'))
+    checked = 0
+    for link in outer.findall('link'):
+        for collision in link.findall('collision'):
+            bottom, _ = _z_extent(link, collision)
+            assert bottom >= body_bottom, (link.get('name'), bottom, body_bottom)
+            checked += 1
+    assert checked >= 1, 'o cone tem colisao; sem ela nao ha o que checar'

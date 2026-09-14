@@ -15,6 +15,9 @@ from imav_autonomy.precision.window_traverse import WindowTraverse
 
 def node(stage='align'):
     cfg = yaml.safe_load((ROOT/'src/imav_bringup/config/profiles/base.yaml').read_text())['window_traverse']
+    # Os testes descrevem o vao ja no frame do corpo; a correcao da camera
+    # (lateral_bias_m) tem teste proprio e aqui ficaria somada a todo erro.
+    cfg = dict(cfg, lateral_bias_m=0.0)
     fake = NS(settings=cfg, stop_stage=stage, stage='align', enabled=False,
               passage=None, passage_at=-math.inf, passage_stamp=-math.inf,
               measurement_stamp=-math.inf, tracking_state='SEARCH_PANEL',
@@ -28,7 +31,7 @@ def node(stage='align'):
               ap=None, ap_at=-math.inf, odom=None, odom_at=-math.inf,
               healthy=lambda: True, vertical_blocked=False)
     for name in ('on_window_track', 'on_passages', 'fresh', 'bearing', 'offset',
-                 'behave', 'advance', 'blind_lateral',
+                 'behave', 'advance', 'blind_lateral', 'biased',
                  'flight_ready', 'enable', 'position', 'start_segment'):
         setattr(fake, name, MethodType(getattr(WindowTraverse, name), fake))
     return fake
@@ -401,3 +404,31 @@ def test_height_is_frozen_inside_the_opening():
     feed(fake, [passage(distance=.5, center_camera=[0., 0., .5])])
     velocity, note = fake.behave(.05)
     assert note == 'ATRAVESSANDO' and velocity[2] == 0.0
+
+
+def test_the_camera_offset_is_added_to_the_lateral_error():
+    """O detector dizia "centrado" e a verdade do Gazebo dava o corpo 6-9 cm
+    a direita do vao nas duas janelas (runs 20260914T035040, 161805, 164726):
+    o comportamento centralizava a camera, que fica a esquerda do corpo. No
+    run 164726 isso fechou o corredor no plano da janela 2 e o veiculo bateu."""
+    n = node()
+    n.settings = dict(n.settings, lateral_bias_m=.07)
+    n.passage, n.passage_at = passage(distance=.6), math.inf
+    n.passage_stamp = n.measurement_stamp = 10.
+    n.tracking_state, n.measurement_source = 'FRAME_TRACKED', 'FRAME'
+    lateral, vertical, forward, _ = n.offset()
+    assert lateral == pytest.approx(.07)
+    assert vertical == 0. and forward == pytest.approx(.6)
+
+
+def test_the_odom_target_carries_the_same_lateral_bias_as_the_camera():
+    """Run 20260914T165649: com a correcao so no caminho da camera, a linha
+    cega ia do commit (corrigido) ao centro em odom (nao corrigido) e saia em
+    diagonal — o veiculo cruzou o plano a y=-0.65, 30 cm a direita."""
+    n = node()
+    n.settings = dict(n.settings, lateral_bias_m=.07)
+    n.odom = NS(pose=NS(pose=NS(position=NS(x=0., y=0., z=1.6),
+                                orientation=NS(x=0., y=0., z=0., w=1.))))
+    assert n.biased([2.48, -.35, 1.6]) == pytest.approx([2.48, -.28, 1.6])
+    n.odom.pose.pose.orientation = NS(x=0., y=0., z=math.sin(math.pi/4), w=math.cos(math.pi/4))
+    assert n.biased([2.48, -.35, 1.6]) == pytest.approx([2.48-.07, -.35, 1.6])

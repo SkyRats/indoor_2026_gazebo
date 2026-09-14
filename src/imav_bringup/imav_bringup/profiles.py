@@ -217,6 +217,11 @@ def validate(profile, schema):
             errors.append('launch.tube_pass exige launch.bar_under com bar_under.handover: true')
         if launch['hotbox_release'] and not launch['thermal_detection']:
             errors.append('launch.hotbox_release exige launch.thermal_detection')
+        if launch['hotbox_seek'] and not (launch['window_traverse']
+                                          and launch['thermal_detection']
+                                          and launch['hotbox_release']):
+            errors.append('launch.hotbox_seek exige launch.window_traverse, '
+                          'launch.thermal_detection e launch.hotbox_release')
         if profile['perception']['blue_h_min'] >= profile['perception']['blue_h_max']:
             errors.append('perception.blue_h_min deve ser menor que blue_h_max')
         if profile['perception']['min_depth'] >= profile['perception']['max_depth']:

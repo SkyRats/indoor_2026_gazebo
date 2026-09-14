@@ -1,0 +1,12 @@
+# Circuito completo com a Missao 3 no fim: janela azul -> por cima da barra
+# vermelha -> por baixo das barras azuis -> tubos por dentro -> segunda
+# janela azul -> busca e centralizacao sobre a caixa quente -> a guarda
+# solta o cone (mission.hotbox_release, independente deste circuito). ADR
+# 0021. `hotbox_seek` assume pelo mesmo bastao que hoje so parava em
+# "travessou a segunda janela" (fly_mission1.py); a guarda ja existia
+# (bancada de sim_m3_hotbox) e continua sendo quem decide soltar.
+extends: sim_m1_gps_circuit_blue
+launch:
+  thermal_detection: true
+  hotbox_release: true
+  hotbox_seek: true

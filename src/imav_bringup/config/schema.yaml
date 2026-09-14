@@ -42,6 +42,12 @@ launch:
     meaning: habilita a guarda que libera o cone sobre uma unica regiao quente
     safety: aciona o atuador; somente perfil dedicado da Missao 3 pode habilitar
     evidence: fluxo testado em test_hotbox_release.py; sem comando de voo
+  hotbox_seek:
+    type: bool
+    unit: '-'
+    meaning: sobe o comportamento que leva o drone da segunda janela ate a caixa quente e centraliza, pelo bastao do window_traverse
+    safety: propoe movimento com base em servo visual; exige window_traverse, thermal_detection e hotbox_release no mesmo perfil
+    evidence: ADR 0021
   perception:
     type: bool
     unit: '-'
@@ -531,7 +537,7 @@ thermal_camera_sim:
     min: 32
     max: 1024
     safety: resolucao muito baixa pode apagar uma caixa distante
-    evidence: 256 px, resolucao do backend virtual usado pela equipe em sky_sim_2026
+    evidence: 32 px, resolucao da camera termica real informada em 14/set/2026 (antes 256 do backend virtual sky_sim_2026)
   thermal_camera_height:
     type: int
     unit: px
@@ -539,7 +545,7 @@ thermal_camera_sim:
     min: 24
     max: 1024
     safety: resolucao muito baixa pode apagar uma caixa distante
-    evidence: 192 px, resolucao do backend virtual usado pela equipe em sky_sim_2026
+    evidence: 32 px, resolucao da camera termica real informada em 14/set/2026 (antes 192 do backend virtual sky_sim_2026)
   thermal_camera_hz:
     type: float
     unit: Hz
@@ -596,6 +602,22 @@ thermal_detection:
 hotbox_release:
   _owner: imav_autonomy/mission/hotbox_release.py
   _kind: ros
+  drop_back_m:
+    type: float
+    unit: m
+    meaning: distancia ATRAS (corpo) do ponto de queda do cone em relacao a camera termica; positivo porque runtime.Base so declara >= 0
+    min: 0.0
+    max: 0.5
+    safety: errado desloca a queda pelo mesmo tanto; a tolerancia da guarda e de ~2.6 cm a 0.6 m
+    evidence: 'iris_imav.sdf.in: cone em x=0 e camera em x=0.0094 -> 0.0094 m atras'
+  drop_right_m:
+    type: float
+    unit: m
+    meaning: distancia a DIREITA (corpo) do ponto de queda do cone em relacao a camera termica; positivo porque runtime.Base so declara >= 0
+    min: 0.0
+    max: 0.5
+    safety: errado desloca a queda pelo mesmo tanto; com 0 o cone caiu 14 cm ao lado da caixa (run 20260914T163949)
+    evidence: 'iris_imav.sdf.in: cone em y=-0.075 e camera em y=+0.055 -> 0.130 m a direita; run 20260914T163949 mediu cone em y=-0.14 com o corpo em +0.03'
   centre_tolerance_ratio:
     type: float
     unit: quadro
@@ -636,6 +658,152 @@ hotbox_release:
     max: 5.0
     safety: alto demais aumenta deriva e energia do impacto
     evidence: envelope inicial de simulacao; requer ensaio do servo e cone reais
+
+hotbox_seek:
+  _owner: imav_autonomy/mission/hotbox_seek.py
+  _kind: ros
+  drop_back_m:
+    type: float
+    unit: m
+    meaning: distancia ATRAS (corpo) do ponto de queda do cone em relacao a camera termica; positivo porque runtime.Base so declara >= 0
+    min: 0.0
+    max: 0.5
+    safety: errado desloca a queda pelo mesmo tanto; a tolerancia da guarda e de ~2.6 cm a 0.6 m
+    evidence: 'iris_imav.sdf.in: cone em x=0 e camera em x=0.0094 -> 0.0094 m atras'
+  drop_right_m:
+    type: float
+    unit: m
+    meaning: distancia a DIREITA (corpo) do ponto de queda do cone em relacao a camera termica; positivo porque runtime.Base so declara >= 0
+    min: 0.0
+    max: 0.5
+    safety: errado desloca a queda pelo mesmo tanto; com 0 o cone caiu 14 cm ao lado da caixa (run 20260914T163949)
+    evidence: 'iris_imav.sdf.in: cone em y=-0.075 e camera em y=+0.055 -> 0.130 m a direita; run 20260914T163949 mediu cone em y=-0.14 com o corpo em +0.03'
+  stop_stage:
+    type: str
+    unit: '-'
+    meaning: ultimo estagio permitido - waiting, search, centre, done
+    safety: cada estagio so e liberado depois que o anterior produziu numero medido; nenhum voo mediu esta manobra ainda
+    evidence: 'nenhum numero desta manobra vem de voo ainda (ADR 0021); waiting e o unico estagio com evidencia'
+  search_height:
+    type: float
+    unit: m
+    meaning: altura pelo rangefinder mantida na visita as caixas e na centralizacao
+    min: 0.10
+    max: 3.0
+    safety: fora do envelope de soltura (hotbox_release.min/max_release_height) a guarda nunca libera, por mais centralizado que esteja; acima de ~0.7 m o quadro de 32x32 px passa a ver mais de uma caixa
+    evidence: '0.60 m: camera termica real de 32x32 px (14/set/2026); com FOV 0.977 rad o quadro cobre 0.64 m no chao, uma caixa inteira (0.40x0.28, ~20x14 px) e nada da vizinha (0.45 entre centros); dentro do envelope 0.50-1.50 (ADR 0021). Sem medida de voo ainda'
+  box_ahead_m:
+    type: float
+    unit: m
+    meaning: distancia a frente, a partir da pose do bastao da janela 2, da fileira de caixas
+    min: 0.0
+    max: 5.0
+    safety: errado em mais de ~0.3 m a caixa fica fora do quadro de 0.64 m e a busca desiste sem calor
+    evidence: 'fileira em x=11.2; bastao chegou com o veiculo em x=10.56 (ATRAVESSOU_ODOM) e 10.79 parado no run 20260914T161805 -> 0.5 m'
+  row_lateral_m:
+    type: float
+    unit: m
+    meaning: deslocamento a esquerda (corpo) do centro da fileira em relacao a linha de cruzamento da janela 2
+    min: -2.0
+    max: 2.0
+    safety: sinal trocado leva a busca para o lado errado e as tres visitas caem fora das caixas
+    evidence: 'janela 2 azul em y=-0.35, fileira centrada em y=0 do mundo -> +0.35 (esquerda); o veiculo cruzou a y=-0.44 no run 20260914T161805'
+  box_spacing_m:
+    type: float
+    unit: m
+    meaning: distancia entre centros de caixas vizinhas na fileira
+    min: 0.1
+    max: 2.0
+    safety: espacamento errado visita o vao entre caixas
+    evidence: '0.45 m: caixas em y=-0.45, 0, +0.45 (imav2026_arena/model.sdf)'
+  boxes:
+    type: float
+    unit: '-'
+    meaning: numero de caixas na fileira a visitar (float porque runtime.Base declara toda configuracao como DOUBLE; a politica arredonda)
+    min: 1
+    max: 10
+    safety: menos que o real deixa caixa sem visita; mais visita o vazio
+    evidence: '3 caixas (rulebook Missao 3; imav2026_arena/model.sdf)'
+  visit_speed:
+    type: float
+    unit: m/s
+    meaning: teto do P de posicao entre posicoes de caixa
+    min: 0.05
+    max: 1.0
+    safety: rapido demais passa da posicao antes do detector confirmar 3 amostras seguidas
+    evidence: '0.20 m/s, a mesma ordem de approach_speed dos outros comportamentos do circuito'
+  arrive_tolerance:
+    type: float
+    unit: m
+    meaning: raio em odom dentro do qual a posicao de caixa conta como alcancada e o dwell comeca
+    min: 0.02
+    max: 0.5
+    safety: larga demais le a caixa com metade dela fora do quadro; estreita demais nunca chega por ruido de odom
+    evidence: '0.08 m: quadro de 0.64 m contra caixa de 0.28 m de largura deixa 0.18 m por lado; a odometria do circuito deriva 10-20 cm ao longo do run (ADR 0019)'
+  dwell_s:
+    type: float
+    unit: s
+    meaning: tempo parado sobre cada posicao de caixa lendo o detector antes de dar a caixa por fria
+    min: 0.2
+    max: 10.0
+    safety: curto demais nao da tempo de 3 amostras a 20 Hz depois de parar; longo demais gasta tempo de missao
+    evidence: '1.0 s: vinte quadros da camera termica a 20 Hz contra os 3 exigidos'
+  max_age:
+    type: float
+    unit: s
+    meaning: idade maxima de uma deteccao de /perception/hot_boxes aceita
+    min: 0.02
+    max: 2.0
+    safety: deteccao velha confirma a busca sobre onde a caixa estava, nao onde esta
+    evidence: 'cinco periodos e meio da camera termica a 20 Hz, mesma ordem de thermal_detection.max_age'
+  lost_timeout:
+    type: float
+    unit: s
+    meaning: tempo sem deteccao unica fresca antes de voltar de centre para search
+    min: 0.1
+    max: 10.0
+    safety: tempo curto demais volta a buscar por uma piscada isolada do detector; longo demais insiste centralizando as cegas
+    evidence: '2.0 s: quarenta periodos da camera termica a 20 Hz, folga generosa sem medida de voo (ADR 0021)'
+  centre_gain:
+    type: float
+    unit: 1/s
+    meaning: ganho do P que fecha o erro de centralizacao (metros no chao) em velocidade do corpo
+    min: 0.1
+    max: 5.0
+    safety: ganho alto oscila sobre o alvo; baixo demora a centralizar antes do timeout de estagio
+    evidence: '0.8, mesma ordem de lateral_gain em bar_cross/bar_under; sem medida de voo (ADR 0021)'
+  max_centre_speed:
+    type: float
+    unit: m/s
+    meaning: teto de velocidade horizontal e vertical durante a centralizacao
+    min: 0.02
+    max: 0.5
+    safety: rapido demais passa do centro da caixa a cada correcao
+    evidence: '0.15 m/s, mesma ordem de max_lateral_speed do window_traverse'
+  baton_timeout:
+    type: float
+    unit: s
+    meaning: quanto tempo o bastao da segunda janela continua valendo sem status novo
+    min: 0.2
+    max: 10.0
+    safety: mesma folga do baton_timeout dos outros comportamentos do circuito
+    evidence: '2.0 s, igual a bar_cross.baton_timeout e bar_under.baton_timeout'
+  stage_timeout:
+    type: float
+    unit: s
+    meaning: teto de tempo em cada estagio antes de desistir por estouro
+    min: 5.0
+    max: 120.0
+    safety: sem teto um estagio poderia travar a manobra indefinidamente sem dar a evidencia de que nao vai terminar
+    evidence: '30.0 s, igual ao stage_timeout dos outros comportamentos do circuito'
+  proposal_ttl:
+    type: float
+    unit: s
+    meaning: validade da proposta publicada
+    min: 0.05
+    max: 1.0
+    safety: TTL longo deixa comando vencido continuar valendo
+    evidence: '0.3 s; o no propoe a 20 Hz, igual aos outros comportamentos do circuito'
 
 fault_injection:
   _owner: imav_sim/fault_injection.py
@@ -1804,6 +1972,14 @@ window_traverse:
     max: 5
     safety: amortecimento alto atrasa a chegada ao alinhamento; sem ele a malha de velocidade do autopiloto, que atrasa, faz o proporcional puro cacar o alvo
     evidence: '0.8; sem amortecimento o erro lateral teve desvio-padrao 26 mm, faixa -74..+31 mm e 8 cruzamentos de zero em 495 amostras (run 20260914T025237)'
+  lateral_bias_m:
+    type: float
+    unit: m
+    meaning: correcao a esquerda somada ao erro lateral medido pela camera (o comportamento centraliza a camera, nao o corpo)
+    min: 0.0
+    max: 0.3
+    safety: errado desloca o corpo pelo mesmo tanto dentro de um vao com 0.135 m de folga por lado; zero deixou o corpo 6-9 cm a direita e o run 20260914T164726 bateu na moldura da janela 2
+    evidence: '0.07 m: camera 0.032 m a esquerda do base_link (TF) mais residuo medido; com o detector dizendo centrado a verdade deu o corpo a -0.06 (run 20260914T035040), -0.04/-0.09 (161805) e -0.08/-0.09 m (164726) do centro do vao'
   standoff:
     type: float
     unit: 'm'

@@ -11,6 +11,11 @@ em silencio.
 Ground truth do Gazebo e entrada exclusiva do avaliador, nunca do controle.
 Cada obstaculo ganha uma secao no relatorio com a margem medida onde ela
 decide se bateu ou passou.
+
+Com `--hotbox` (Missao 3, ADR 0021, perfil `sim_m3_circuit`): depois da
+janela 2, espera `hotbox_seek` concluir ou a guarda `hotbox_release` soltar o
+cone, deixa o cone assentar e mede onde ele parou pela verdade do Gazebo
+(`/link_states`, link `payload_cone_link`). Sem a flag nada muda.
 """
 import argparse
 import json
@@ -24,6 +29,7 @@ from pathlib import Path
 import rclpy
 import yaml
 from ardupilot_msgs.srv import ArmMotors, ModeSwitch, Takeoff
+from gazebo_msgs.msg import LinkStates
 from std_msgs.msg import String
 from std_srvs.srv import SetBool
 
@@ -42,6 +48,14 @@ TUBES = {'front_x': 7.0, 'back_x': 8.0, 'half_width': 0.5, 'radius': 0.05,
 #: abertura medida e a da cor que o perfil manda procurar depois dos tubos.
 WINDOW2_BY_COLOUR = {'blue': {'plane_x': 9.98, 'y': -0.35, 'z': 1.60},
                      'red': {'plane_x': 9.98, 'y': 0.35, 'z': 1.60}}
+#: Caixa quente (Missao 3, ADR 0021): x=11.2, y=0, 0.396x0.278x0.132, topo em
+#: 0.132. Tolerancia de PASS = meio-lado da caixa (0.198, 0.139); teto de
+#: 0.30 m separa "o cone caiu perto da caixa" de "ainda preso ou no ar".
+HOTBOX = {'x': 11.2, 'y': 0.0, 'half_width': 0.198, 'half_depth': 0.139, 'ceiling_z': 0.30}
+#: O cone e um link direto do modelo iris_imav (nao aninhado sob o submodelo
+#: iris, ao contrario do base_link) — ver payload_cone_link no
+#: iris_imav.sdf.in e o plugin PayloadReleasePlugin.
+CONE_LINK = 'iris_imav::payload_cone_link'
 
 CHAIN = (('bar', 'bar_cross', '/autonomy/bar/status', '/autonomy/bar/enable', 'descend'),
          ('under', 'bar_under', '/autonomy/under/status', '/autonomy/under/enable', 'climb'),
@@ -90,6 +104,11 @@ def main():
     parser.add_argument('--window-timeout', type=float, default=150.0)
     parser.add_argument('--stage-timeout', type=float, default=120.0,
                         help='por elo: barra, barras azuis, tubos, janela 2')
+    parser.add_argument('--hotbox', action='store_true',
+                        help='Missao 3: depois da janela 2, busca e centraliza sobre a '
+                             'caixa quente e mede onde o cone caiu, pela verdade do Gazebo')
+    parser.add_argument('--cone-settle', type=float, default=5.0,
+                        help='tempo parado apos a soltura antes de medir onde o cone parou')
     args = parser.parse_args()
     if not (args.run_dir/'profile_resolved.yaml').is_file():
         parser.error('run-dir precisa conter o perfil registrado')
@@ -108,6 +127,10 @@ def main():
         parser.error('a janela precisa ir ate traverse para haver o que entregar')
     if launch['localization_provider'] != 'sitl_gps':
         parser.error('o circuito exige a referencia GPS isolada no SITL')
+    if args.hotbox:
+        for flag in ('thermal_detection', 'hotbox_release', 'hotbox_seek'):
+            if not launch.get(flag):
+                parser.error(f'--hotbox exige {flag}: use sim_m3_circuit')
     output = args.run_dir/'flight'
     if (output/'report.json').exists():
         parser.error('ensaio ja registrado; use uma nova execucao para preservar a evidencia')
@@ -120,6 +143,23 @@ def main():
         node.create_subscription(String, topic,
                                  lambda m, k=key: node.chain[k].append(json.loads(m.data)), 10)
         node.endpoints[key+'_enable'] = node.create_client(SetBool, service)
+    if args.hotbox:
+        node.chain['hotbox_seek'] = []
+        node.chain['hotbox_release'] = []
+        node.create_subscription(String, '/autonomy/hotbox_seek/status',
+                                 lambda m: node.chain['hotbox_seek'].append(json.loads(m.data)), 10)
+        node.create_subscription(String, '/autonomy/hotbox/status',
+                                 lambda m: node.chain['hotbox_release'].append(json.loads(m.data)), 10)
+        node.endpoints['hotbox_seek_enable'] = node.create_client(
+            SetBool, '/autonomy/hotbox_seek/enable')
+        node.cone_truth = []
+
+        def on_cone_links(msg, node=node):
+            if CONE_LINK not in msg.name:
+                return
+            pose = msg.pose[msg.name.index(CONE_LINK)].position
+            node.cone_truth.append((time.monotonic(), pose.x, pose.y, pose.z))
+        node.create_subscription(LinkStates, '/link_states', on_cone_links, 10)
 
     half_height = profile['vehicle']['envelope_height']/2
     half_width = profile['vehicle']['envelope_width']/2
@@ -178,6 +218,12 @@ def main():
         for key, name, _, _, _ in CHAIN:
             node.wait_for(lambda k=key: last(k).get('flight_ready', False), 30., f'{name} pronto em voo')
             enable(name, key+'_enable')
+        if args.hotbox:
+            # hotbox_seek fica em `waiting` ate o bastao da janela 2; habilitar
+            # cedo nao inicia nada, como os demais (ADR 0011).
+            node.wait_for(lambda: last('hotbox_seek').get('flight_ready', False),
+                          30., 'hotbox_seek pronto em voo')
+            enable('hotbox_seek', 'hotbox_seek_enable')
 
         # --- janela 1 -------------------------------------------------------
         node.wait_for(lambda: node.status and node.status[-1].get('crossings', 0) >= 1,
@@ -200,6 +246,20 @@ def main():
                       args.window_timeout, 'travessia da janela 2 concluida')
         marks['window_2'] = time.monotonic()
         node.spin(args.observe)
+
+        # --- Missao 3: busca, centralizacao e soltura do cone -----------------
+        if args.hotbox:
+            node.wait_for(
+                lambda: (last('hotbox_seek').get('stage') == 'done'
+                         or last('hotbox_seek').get('abort')
+                         or last('hotbox_release').get('state') == 'RELEASED'),
+                args.stage_timeout, 'hotbox_seek concluir ou a guarda soltar o cone')
+            marks['hotbox'] = time.monotonic()
+            if last('hotbox_seek').get('abort'):
+                raise RuntimeError(f"hotbox_seek abortou: {last('hotbox_seek')['abort']}")
+            # A queda e fisica, nao instantanea: espera o cone assentar antes
+            # de ler onde ele parou.
+            node.spin(args.cone_settle)
 
         # --- medidas na verdade do Gazebo ----------------------------------------
         truth = node.truth
@@ -246,6 +306,27 @@ def main():
         report['max_altitude_m'] = max(s[3] for s in after_w1)
         report['altitude_ceiling_m'] = profile['safety_shield']['max_altitude']
 
+        if args.hotbox:
+            # Ground truth do Gazebo, nunca do controle (ver docstring do
+            # modulo): onde o cone realmente parou, depois de assentar.
+            cone_final = node.cone_truth[-1] if node.cone_truth else None
+            cone_xy = None if cone_final is None else [cone_final[1], cone_final[2]]
+            cone_z = None if cone_final is None else cone_final[3]
+            cone_offset = (None if cone_xy is None else
+                          [cone_xy[0]-HOTBOX['x'], cone_xy[1]-HOTBOX['y']])
+            hotbox_pass = (cone_offset is not None
+                           and abs(cone_offset[0]) <= HOTBOX['half_width']
+                           and abs(cone_offset[1]) <= HOTBOX['half_depth']
+                           and cone_z < HOTBOX['ceiling_z'])
+            report['hotbox'] = {
+                'seeked': last('hotbox_seek').get('stage') == 'done',
+                'released': last('hotbox_release').get('state') == 'RELEASED',
+                'cone_seen': cone_final is not None,
+                'cone_xy': cone_xy, 'cone_z_m': cone_z, 'cone_offset_m': cone_offset,
+                'pass': hotbox_pass,
+                'status': {k: last('hotbox_seek').get(k) for k in
+                          ('completed_stages', 'abort', 'ground_error_m', 'release_state')}}
+
         margins = [report['red_bar']['vertical_clearance_m'], report['red_bar']['lowest_clearance_m'],
                    report['blue_bars']['clearance_below_bar_m'],
                    report['blue_bars']['lowest_body_above_ground_m'],
@@ -254,7 +335,8 @@ def main():
         good = (all(m is not None and m > 0 for m in margins)
                 and all(report[k]['crossed'] for k in ('red_bar', 'blue_bars', 'tubes', 'window_2'))
                 and not any(last(key).get('abort') for key, *_ in CHAIN)
-                and report['max_altitude_m'] <= report['altitude_ceiling_m'])
+                and report['max_altitude_m'] <= report['altitude_ceiling_m']
+                and (not args.hotbox or report['hotbox']['pass']))
         report['verdict'] = 'PASS' if good else 'FAIL'
         if not good:
             report['error'] = 'alguma margem nao foi medida positiva; ver secoes por obstaculo'
@@ -266,7 +348,11 @@ def main():
         report['last_window_status'] = node.status[-1] if node.status else None
         for key, *_ in CHAIN:
             report[f'last_{key}_status'] = last(key) or None
-        for name in ['enable']+[key+'_enable' for key, *_ in CHAIN]:
+        if args.hotbox:
+            report['last_hotbox_seek_status'] = last('hotbox_seek') or None
+            report['last_hotbox_release_status'] = last('hotbox_release') or None
+        for name in (['enable']+[key+'_enable' for key, *_ in CHAIN]
+                     +(['hotbox_seek_enable'] if args.hotbox else [])):
             if node.armed_at is not None:
                 try:
                     node.call(name, SetBool.Request(data=False), timeout=5.)
