@@ -444,7 +444,11 @@ def cmd_env(args):
     exported = dict(interactive_environment())
     for name in ('ROS_DISTRO', 'ROS_DOMAIN_ID', 'AMENT_PREFIX_PATH', 'PATH',
                  'PYTHONPATH', 'LD_LIBRARY_PATH', 'ARDUPILOT_DIR',
-                 'ARDUPILOT_GAZEBO_DIR', 'MICROXRCEAGENT_BIN', 'IMAV_ROOT'):
+                 'ARDUPILOT_GAZEBO_DIR', 'MICROXRCEAGENT_BIN', 'IMAV_ROOT',
+                 # numpy/OpenBLAS com varias threads fica em spin-wait apos
+                 # cada operacao pequena (ver tools/imav); todo processo da
+                 # pilha precisa herdar isto, entao entra no `env` tambem.
+                 'OPENBLAS_NUM_THREADS', 'OMP_NUM_THREADS', 'MKL_NUM_THREADS'):
         if os.environ.get(name):
             exported.setdefault(name, os.environ[name])
     for name, value in sorted(exported.items()):

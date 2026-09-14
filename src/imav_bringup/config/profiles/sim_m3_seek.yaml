@@ -1,0 +1,17 @@
+# Ensaio isolado da Missao 3: o veiculo nasce 0,42 m depois do plano da
+# janela 2 (imav2026_hotbox.world) e hotbox_seek dispensa o bastao. Bar_cross,
+# bar_under e tube_pass (Missao 1) nao sobem. window_traverse continua ligado
+# porque profiles.py exige launch.window_traverse sempre que launch.hotbox_seek
+# esta ligado (o bastao existe no caso geral); o no sobe mas nunca e habilitado
+# por este perfil e fica parado propondo nada, sem custo funcional. ADR 0021.
+extends: sim_m3_circuit
+launch:
+  world: imav2026_hotbox.world
+  bar_cross: false
+  bar_under: false
+  tube_pass: false
+hotbox_seek:
+  require_baton: false
+  # Spawn em x=10,4; fileira em x=11,2 -> 0,8 m a frente (no circuito o
+  # bastao chega em x~10,7 -> 0,5).
+  box_ahead_m: 0.8

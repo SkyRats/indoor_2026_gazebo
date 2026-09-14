@@ -40,12 +40,45 @@ HEALTH_SENSOR_CALLBACK_TOPICS = frozenset({
     '/zed_mini/right/image_raw',
     '/down_cam/image_raw',
 })
+#: Subconjunto de HEALTH_SENSOR_CALLBACK_TOPICS que carrega sensor_msgs/Image.
+#: health_supervisor le so o header dessas (ver header_stamp_from_raw); nao
+#: precisa da imagem inteira para saber se o topico esta fresco.
+HEALTH_IMAGE_TOPICS = frozenset({
+    '/zed_mini/left/image_raw',
+    '/zed_mini/right/image_raw',
+    '/down_cam/image_raw',
+})
 HEALTH_RELIABLE_QOS = QoSProfile(
     depth=10, reliability=ReliabilityPolicy.RELIABLE)
 
 
 def stamp_seconds(stamp):
     return stamp.sec + stamp.nanosec / 1e9
+
+
+def header_stamp_from_raw(raw):
+    """Timestamp de um sensor_msgs/Image serializado, sem desserializar a imagem.
+
+    Layout CDR (ROS 2, encapsulamento padrao little-endian) de
+    sensor_msgs/Image: 4 bytes de cabecalho de encapsulacao (00 01 00 00),
+    depois std_msgs/Header com stamp.sec int32 LE nos bytes 4-8 e
+    stamp.nanosec uint32 LE nos bytes 8-12. health_supervisor desserializava
+    tres fluxos de imagem 640x480 a ~75 Hz so para ler isso: 56% de CPU
+    medido em 14/set/2026.
+
+    Cai para deserialize_message se a encapsulacao nao for a CDR_LE
+    esperada, e devolve None se nem isso funcionar. Nunca deixa excecao
+    escapar: leitura ruim nao pode derrubar quem protege (invariante 3).
+    """
+    if len(raw) >= 12 and raw[0:2] == b'\x00\x01':
+        sec = int.from_bytes(raw[4:8], 'little', signed=True)
+        nanosec = int.from_bytes(raw[8:12], 'little', signed=False)
+        return sec + nanosec / 1e9
+    try:
+        msg = deserialize_message(raw, Image)
+    except (RuntimeError, TypeError, ValueError):
+        return None
+    return stamp_seconds(msg.header.stamp)
 
 
 def guarded_subscription(node, kind, topic, callback, qos, **extra):
@@ -415,6 +448,14 @@ class HealthSupervisor(Base):
                     typ, topic, self.observe_ap_status_raw,
                     qos_profile_sensor_data, raw=True,
                     callback_group=self.critical_callbacks)
+            elif topic in HEALTH_IMAGE_TOPICS:
+                # So o header interessa aqui; desserializar 640x480 bgr8 a
+                # ~75 Hz so para ler o carimbo custava 56% de CPU (medido em
+                # 14/set/2026). header_stamp_from_raw le o CDR direto.
+                self.create_subscription(
+                    typ, topic, lambda raw,t=topic: self.observe_image_raw(t,raw),
+                    qos_profile_sensor_data, raw=True,
+                    callback_group=self.sensor_callbacks)
             else:
                 qos = (HEALTH_RELIABLE_QOS if topic in HEALTH_RELIABLE_TOPICS
                        else qos_profile_sensor_data)
@@ -443,6 +484,26 @@ class HealthSupervisor(Base):
             return
         self.observe('/ap/status', msg)
 
+    def observe_stamp(self, topic, stamp):
+        """Verificacao de frescor compartilhada por mensagem cheia e header cru.
+
+        Devolve True se a amostra deve seguir sendo processada (mais nova
+        que a ultima vista e dentro da janela de frescor); False se deve
+        ser descartada em silencio.
+        """
+        if stamp <= self.last_stamps.get(topic,-math.inf):
+            return False  # Repetition does not refresh freshness, nor erase a still-valid sample.
+        if not -0.05 <= self.now()-stamp < self.settings['timeout']:
+            return False
+        self.last_stamps[topic] = stamp
+        return True
+
+    def observe_image_raw(self, topic, raw):
+        stamp = header_stamp_from_raw(raw)
+        if stamp is None or not self.observe_stamp(topic, stamp):
+            return
+        self.seen[topic] = time.monotonic()
+
     def observe(self,topic,msg):
         if topic == '/clock':
             stamp = stamp_seconds(msg.clock)
@@ -450,12 +511,8 @@ class HealthSupervisor(Base):
                 return
             self.last_clock = stamp
         elif hasattr(msg,'header'):
-            stamp = stamp_seconds(msg.header.stamp)
-            if stamp <= self.last_stamps.get(topic,-math.inf):
-                return  # Repetition does not refresh freshness, nor erase a still-valid sample.
-            if not -0.05 <= self.now()-stamp < self.settings['timeout']:
+            if not self.observe_stamp(topic, stamp_seconds(msg.header.stamp)):
                 return
-            self.last_stamps[topic] = stamp
         if topic == '/ap/tf':
             # O bridge aceita ate 50 ms de diferenca futura entre relogios,
             # como os demais topicos stamped. Um unico TF ligeiramente futuro

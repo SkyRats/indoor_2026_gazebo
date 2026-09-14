@@ -118,6 +118,7 @@ mão**; procedimento em `vendor/ardupilot_msgs/UPSTREAM.md`.
 | `tools/evaluate_detector.py` | roda o detector sobre o dataset anotado e diz, por quadro, qual portao derrubou; laco de ajuste sem simulacao |
 | `tools/calibrate_scan.py` | teleporta o drone em poses conhecidas e compara o `/scan` estereo medido contra o ray-casting esperado da arena (`perception/arena_raycast.py`); mede a qualidade da varredura parada, nao substitui numero de voo |
 | `tools/fly_window.py` | ensaio de decolagem/pairado/pouso no SITL; exige saúde inicial, confirmação de voo e altura medida; nunca desarma por temporizador; regressões em `test_fly_window.py` |
+| `tools/fly_hotbox.py` | ensaio isolado da Missão 3 (perfil `sim_m3_seek` + `imav2026_hotbox.world`): arma, decola, habilita `hotbox_seek` sem o bastão da janela 2 e mede onde o cone caiu pela verdade do Gazebo; reusa `Flight` de `fly_window.py` e `HOTBOX`/`CONE_LINK` de `fly_mission1.py` |
 | `imav_localization/sitl_gps_reference.py` | referência de ensaio GPS a partir de pose/velocidade/fix AP; compensa o desvio de relógio AP↔`/clock` e publica-o em `/localization/backend/status`; entrada do único adapter; sem ground truth nem realimentação ExternalNav; ADR 0013 |
 
 ## Arquivados

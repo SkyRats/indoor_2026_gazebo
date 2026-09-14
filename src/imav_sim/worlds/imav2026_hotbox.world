@@ -1,0 +1,140 @@
+<?xml version="1.0" ?>
+<!--
+  Mundo da competicao indoor IMAV 2026 (lobby do INSA Strasbourg).
+  Arena 14 x 7 x 4 m reproduzida do Rulebook V3, secao 4.
+
+  O drone nasce em (0,0,0) = plataforma de decolagem (ArUco 5x5 id 0),
+  olhando para +X (sentido do percurso de obstaculos).
+
+  Sobe por: ./tools/imav sim com o perfil sim_mapping.
+-->
+<sdf version="1.6">
+  <world name="default">
+
+    <!-- Publica a pose real de todos os modelos em /model_states. Serve para
+         MEDIR: comparar a odometria visual com a verdade da simulacao sem
+         depender de `gz model -p` por subprocesso, que e lento e estoura
+         timeout quando o Gazebo esta ocupado (foi o que derrubou o medidor).
+         Nao afeta o voo — e so observacao. -->
+    <plugin name="gazebo_ros_state" filename="libgazebo_ros_state.so">
+      <ros><namespace>/</namespace></ros>
+      <update_rate>30.0</update_rate>
+    </plugin>
+
+
+
+    <gui>
+      <camera name="user_camera">
+        <!-- vista de tres-quartos cobrindo o percurso inteiro -->
+        <pose>-4.5 -6.5 5.5 0 0.35 0.75</pose>
+      </camera>
+    </gui>
+
+    <physics type="ode">
+      <ode>
+        <solver>
+          <type>quick</type>
+          <iters>100</iters>
+          <sor>1.0</sor>
+        </solver>
+        <constraints>
+          <cfm>0.0</cfm>
+          <erp>0.2</erp>
+          <contact_max_correcting_vel>0.1</contact_max_correcting_vel>
+          <contact_surface_layer>0.0</contact_surface_layer>
+        </constraints>
+      </ode>
+      <real_time_update_rate>-1</real_time_update_rate>
+    </physics>
+    <gravity>0 0 -9.8</gravity>
+
+    <!-- Duas luminarias de teto, como no hall real. A luminaria central
+         preserva a fotometria ja medida na primeira metade do circuito; a
+         traseira e um preenchimento mais fraco e localizado, para nao somar
+         duas fontes saturadas sobre as barras. -->
+    <scene>
+      <ambient>0.55 0.55 0.58 1</ambient>
+      <background>0.82 0.85 0.88 1</background>
+      <shadows>true</shadows>
+    </scene>
+
+    <light name="hall_lamp" type="point">
+      <cast_shadows>false</cast_shadows>
+      <pose>5.5 0 3.6 0 0 0</pose>
+      <diffuse>0.45 0.45 0.48 1</diffuse>
+      <attenuation>
+        <range>22</range>
+        <constant>0.4</constant>
+        <linear>0.03</linear>
+        <quadratic>0.005</quadratic>
+      </attenuation>
+    </light>
+
+    <light name="hall_lamp_rear" type="point">
+      <cast_shadows>false</cast_shadows>
+      <pose>10.5 0 3.6 0 0 0</pose>
+      <diffuse>0.12 0.12 0.13 1</diffuse>
+      <specular>0.02 0.02 0.02 1</specular>
+      <attenuation>
+        <range>10</range>
+        <constant>1.0</constant>
+        <linear>0.10</linear>
+        <quadratic>0.02</quadratic>
+      </attenuation>
+    </light>
+
+    <!-- colisao do chao (o visual e do indoor_hall, o tapete fica por cima) -->
+    <model name="hall_floor">
+      <static>true</static>
+      <link name="link">
+        <collision name="collision">
+          <geometry><plane><normal>0 0 1</normal><size>40 40</size></plane></geometry>
+          <surface>
+            <friction><ode><mu>100</mu><mu2>50</mu2></ode></friction>
+          </surface>
+        </collision>
+        <!-- sem visual: quem desenha o piso e o modelo indoor_hall -->
+      </link>
+    </model>
+
+
+    <!-- ===================== HALL (entorno pro SLAM) ===================== -->
+    <include>
+      <uri>model://indoor_hall</uri>
+      <name>indoor_hall</name>
+    </include>
+
+    <!-- ===================== ARENA IMAV 2026 ===================== -->
+    <include>
+      <uri>model://imav2026_arena</uri>
+      <name>arena</name>
+      <pose>0 0 0 0 0 0</pose>
+    </include>
+
+    <!-- ============ PLATAFORMA DE POUSO MOVEL (M4 / precision landing) ====
+         Modelo proprio porque a arena e <static> e esta se mexe. Curso de
+         1 m em Y a 0.1 m/s + pitch de +-15 graus; o modo esta no <mode> do
+         plugin, dentro de models/landing_platform/model.sdf.
+         ==================================================================== -->
+    <include>
+      <uri>model://landing_platform</uri>
+      <name>landing_platform</name>
+      <pose>0 1.8 0 0 0 0</pose>
+    </include>
+
+    <!-- ===================== DRONE ===================== -->
+    <!-- nasce na plataforma de decolagem (origem), olhando para +X -->
+    <!-- Drone da equipe: 30 cm de largura total. O Iris original (64 cm com
+         helices) NAO passa na abertura de 60 cm da arena. O modelo e gerado
+         por imav_sim.model_builder a partir do perfil do run e entra na frente
+         do GAZEBO_MODEL_PATH; a geometria vem de models/imav_iris_small, que e
+         o Iris escalado por 0.4688 com massa e propulsao intactas. -->
+    <!-- Unica diferenca deste mundo para imav2026_indoor.world: nasce 0.42 m depois do plano da janela 2 (x=9.98), na linha de saida dela (y=-0.35), olhando +X — ensaio isolado da Missao 3 (perfil sim_m3_seek). -->
+    <include>
+      <uri>model://iris_imav</uri>
+      <name>iris_imav</name>
+      <pose>10.4 -0.35 0 0 0 0</pose>
+    </include>
+
+  </world>
+</sdf>

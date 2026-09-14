@@ -101,11 +101,16 @@ def ground_offset(centre_px, width, height_px, focal_px, height_m):
 class HotboxSeekPolicy:
     """Everything about *when to do what*; nothing about how it gets there."""
 
-    def __init__(self, settings, stop_stage):
+    def __init__(self, settings, stop_stage, require_baton=True):
         if stop_stage not in STAGES:
             raise ValueError('stop_stage desconhecido: '+str(stop_stage))
         self.settings = settings
         self.stop_stage = stop_stage
+        #: Bastao da janela 2 exigido para sair de `waiting` (padrao). False
+        #: so serve ao ensaio isolado da Missao 3 (perfil `sim_m3_seek`): o
+        #: veiculo nasce depois da janela e `search` comeca assim que
+        #: habilitado, sem a Missao 1 ter fechado o circuito.
+        self.require_baton = require_baton
         self.stage = 'waiting'
         self.entered = time.monotonic()
         self.enabled = False
@@ -262,7 +267,9 @@ class HotboxSeekPolicy:
             # comportamento de movimento nesta cadeia para assumir o silencio.
             return (0.0, 0.0, 0.0, 0.0), 'PARADO'
         if self.stage == 'waiting':
-            if not self.baton() or STAGES.index('search') > stop:
+            if STAGES.index('search') > stop:
+                return None, 'AGUARDANDO_JANELA_2'
+            if self.require_baton and not self.baton():
                 return None, 'AGUARDANDO_JANELA_2'
             self.advance('search')
         if time.monotonic()-self.entered > self.settings['stage_timeout']:

@@ -118,6 +118,9 @@ perception:
 stereo_depth:
   disparities: 96
   block_size: 5
+  # SGBM paraleliza por linhas; 195 ms/par em 1 thread medido em 14/set/2026.
+  # Nucleos livres depois do item 1 (OPENBLAS/OMP/MKL_NUM_THREADS=1).
+  threads: 4
 
 window_traverse:
   align_distance: 1.5
@@ -236,6 +239,9 @@ hotbox_release:
 
 hotbox_seek:
   stop_stage: done
+  # Bastao da janela 2 exigido antes de buscar (padrao). False so no ensaio
+  # isolado da Missao 3 (sim_m3_seek): sem a Missao 1 ter fechado o circuito.
+  require_baton: true
   # 0.60 m: a camera termica real tem 32x32 pixels (informado em 14/set/2026);
   # com FOV 0.977 rad o quadro cobre 0.64 m no chao — uma caixa inteira
   # (0.40 x 0.28) e nada da vizinha (0.45 entre centros) — e a caixa vira

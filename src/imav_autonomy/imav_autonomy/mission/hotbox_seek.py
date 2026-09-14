@@ -37,8 +37,10 @@ class HotboxSeek(Base, HotboxSeekPolicy):
             'drop_back_m', 'drop_right_m',
             'baton_timeout', 'stage_timeout', 'proposal_ttl'])
         self.declare_parameter('stop_stage', rclpy.Parameter.Type.STRING)
+        self.declare_parameter('require_baton', rclpy.Parameter.Type.BOOL)
         HotboxSeekPolicy.__init__(self, self.settings,
-                                  self.get_parameter('stop_stage').value)
+                                  self.get_parameter('stop_stage').value,
+                                  self.get_parameter('require_baton').value)
         self.pub = self.create_publisher(String, '/autonomy/proposals/precision', 10)
         self.status = self.create_publisher(String, '/autonomy/hotbox_seek/status', 10)
         self.create_subscription(String, '/autonomy/precision/status', self.on_window, 10)
@@ -92,6 +94,7 @@ class HotboxSeek(Base, HotboxSeekPolicy):
     def report(self, note, velocity):
         self.status.publish(String(data=json.dumps({
             'stage': self.stage, 'note': note, 'stop_stage': self.stop_stage,
+            'require_baton': self.require_baton,
             'enabled': self.enabled, 'completed_stages': list(self.completed),
             'abort': self.abort, 'baton': self.baton(),
             'flight_ready': self.flight_ready(), 'health': self.state,

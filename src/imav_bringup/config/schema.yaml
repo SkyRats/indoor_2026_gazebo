@@ -65,7 +65,8 @@ launch:
     unit: '-'
     meaning: mundo Gazebo carregado pela execucao
     choices: [precision.world, thin_posts.world, gate_600.world, gate_400.world,
-              misaligned.world, braking.world, imav2026_indoor.world, indoor_arena.world]
+              misaligned.world, braking.world, imav2026_indoor.world, indoor_arena.world,
+              imav2026_hotbox.world]
     safety: mundo inexistente aborta o bringup antes de armar
     evidence: arquivos em imav_sim/worlds
     targets: [sim]
@@ -684,6 +685,12 @@ hotbox_seek:
     meaning: ultimo estagio permitido - waiting, search, centre, done
     safety: cada estagio so e liberado depois que o anterior produziu numero medido; nenhum voo mediu esta manobra ainda
     evidence: 'nenhum numero desta manobra vem de voo ainda (ADR 0021); waiting e o unico estagio com evidencia'
+  require_baton:
+    type: bool
+    unit: '-'
+    meaning: exige o bastao da segunda travessia da janela (window2_handover_complete) antes de sair de waiting
+    safety: com false o comportamento comeca a buscar assim que habilitado, sem a Missao 1 ter fechado o circuito; so para ensaio isolado da Missao 3 (perfil sim_m3_seek), nunca no circuito completo
+    evidence: 'ensaio isolado da Missao 3, 14/set/2026: veiculo nasce depois da janela 2 (imav2026_hotbox.world) e precisa buscar sem o bastao'
   search_height:
     type: float
     unit: m
@@ -1843,6 +1850,14 @@ stereo_depth:
     max: 15
     safety: blocos grandes misturam borda e fundo
     evidence: 5 inicial para imagens 640x480
+  threads:
+    type: int
+    unit: '-'
+    meaning: threads OpenCV para o StereoSGBM (cv2.setNumThreads)
+    min: 1
+    max: 16
+    safety: mais threads que nucleos livres atrasa a profundidade em vez de acelerar; latencia acima de perception.max_age derruba medicoes
+    evidence: 195 ms/par com 1 thread, 640x480, 96 disparidades, 14/set/2026; 4 escolhido para 16 nucleos, sem medida ainda
 
 
 window_traverse:

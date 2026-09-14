@@ -27,8 +27,8 @@ def odom_at(x=0., y=0., z=.6, yaw=0.):
                               orientation=NS(x=0., y=0., z=math.sin(yaw/2), w=math.cos(yaw/2)))))
 
 
-def policy(stage='search', **overrides):
-    p = HotboxSeekPolicy(dict(SETTINGS, **overrides), 'done')
+def policy(stage='search', require_baton=True, **overrides):
+    p = HotboxSeekPolicy(dict(SETTINGS, **overrides), 'done', require_baton)
     p.enabled = True
     p.odom = odom_at()
     p.stage = stage
@@ -51,6 +51,19 @@ def test_waiting_only_leaves_on_the_second_window_crossing():
     p.on_window(NS(data=json.dumps({'stage': 'done', 'abort': None, 'crossings': 2})))
     _, note = p.behave()
     assert p.stage == 'search' and note == 'INDO_PARA_CAIXA'
+
+
+def test_require_baton_false_skips_the_window_handover():
+    """Ensaio isolado da Missao 3 (sim_m3_seek): sem bastao, busca comeca."""
+    p = policy('waiting', require_baton=False)
+    _, note = p.behave()
+    assert p.stage == 'search' and note == 'INDO_PARA_CAIXA'
+
+
+def test_require_baton_true_keeps_waiting_without_the_baton():
+    """Padrao (circuito completo): sem o bastao, continua esperando."""
+    p = policy('waiting', require_baton=True)
+    assert p.behave() == (None, 'AGUARDANDO_JANELA_2')
 
 
 def test_visits_are_ordered_by_distance_and_cover_every_box():
