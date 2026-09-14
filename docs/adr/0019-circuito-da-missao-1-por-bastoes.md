@@ -33,6 +33,12 @@ alternaria com as propostas do seguinte e cancelaria metade dos comandos
 dele (ADR 0011). O perfil valida a cadeia: `launch.bar_under` exige
 `bar_cross.handover`, `launch.obstacle_dodge` exige `bar_under.handover`.
 
+> **13/set/2026, revisão 5:** o LiDAR queimou. Onde este ADR diz "LiDAR",
+> leia a varredura derivada da profundidade estéreo
+> ([ADR 0020](0020-varredura-pela-profundidade-estereo.md)), que cobre só
+> o campo de visão da câmera; o `tube_pass` passou a lembrar o quadro em
+> odom por isso.
+
 **As barras são uma posição medida pela câmera; o LiDAR 2D só veta**
 (revisão 2, 13/set). A primeira versão usava o plano do LiDAR para
 *encontrar* a barra (corredor fechando a `standoff`, reabrindo na subida ou
@@ -239,3 +245,97 @@ Arena: `tube_front_l/r`, `tube_h_low`, `tube_diag`, `tube_back`; a janela 2
 foi para **x = 10,0** — com o poste de trás em x = 8,0, o alinhamento a 1,5 m
 do painel caía em cima dele. O avaliador mede a folga a cada tubo na verdade
 (`tube_margins`) e exige as duas travessias de plano.
+
+## Revisão 14/set/2026 — entrega pelo setor útil
+
+O LiDAR físico queimou; `/scan` passou a vir da profundidade estéreo (ADR
+0020). A calibração de bancada do mesmo dia
+(`artifacts/scan_calibration/20260914T032537.595657Z-sim-sim_m1_perception_hall_segurado/`)
+mediu o setor útil da varredura em **±35°** — não os ~70° estimados antes —
+contra ±44,9° de cobertura geométrica da câmera: a partir de 35° os raios
+somem. Regra derivada (ADR 0020): para ver os dois postes de um obstáculo, o
+veículo tem de entregar o bastão a uma distância do plano dele **≥
+(meia-largura)/tan(35°)** — 0,71 m para os tubos (postes em y = ±0,5) e
+1,07 m para as barras (postes em y = ±0,75).
+
+O voo base do circuito
+(`artifacts/runs/20260914T025237.802894Z-sim-sim_m1_gps_circuit_blue/`)
+mediu três entregas fora dessa distância, todas na mesma direção — perto
+demais do obstáculo seguinte:
+
+- `window_traverse` entregava a `blind_distance` 0,60 m além do centro da
+  janela; a travessia cega terminava a plano+0,63 m (run
+  `20260914T035040.474507Z-sim-sim_m1_gps_full_attempt`) e, sem sucessor,
+  deslizava até 3,36 m — perto demais da barra vermelha. **Reduzido para
+  0,45 m** (corpo inteiro fora do painel, meio drone 0,25 m; entrega o
+  bastão a 1,07 m da vermelha, no limite do setor útil).
+- `bar_under` fechava `under` por `under_distance` contado da origem do
+  estágio `under` — que varia com onde `approach`/`descend` pararam, não com
+  a barra. No run base a aproximação parou 0,52 m antes da segunda barra em
+  vez do standoff 0,80, e o bastão saiu rente aos tubos: entregue a 0,51 m
+  deles, postes a ±44° — invisíveis; `tube_pass` ficou 514 ticks em
+  `PARADO_SEM_QUADRO` e estourou. **`under` agora fecha por `under_end` =
+  horizontal até a barra (medido ao entrar no estágio) + `under_clearance`
+  (0,70 m: 0,30 entre as barras + 0,40 de corpo e folga)** — `under_distance`
+  (1,50 m) vira fallback, só usado sem estimativa nenhuma da barra. No
+  circuito isso fecha em 5,35+0,70 = 6,05 m (odom); com o deslize residual, o
+  bastão sai a ~0,8 m dos tubos, postes a ±32°.
+- `tube_pass` gravava memória de quadro a partir de um par de postes visto
+  ainda em `waiting` sem checar se era plausível — no run base o par
+  memorizado era o da janela/barra vermelha (`frame_x` 3,01 m), e no
+  handover a memória valia −3,79 m, **atrás** do veículo; a aproximação a
+  usou assim mesmo. **`remember()` só grava quadro à frente do veículo (0 a
+  `search_distance`); `recall()` descarta memória que caiu para trás ou além
+  de `search_distance`** (nota `MEMORIA_DESCARTADA` uma vez). `standoff` foi
+  de 0,60 para **0,80 m** (a 0,6 m os postes ficam a ±40°, fora do setor
+  útil; a 0,8 m, a ±32° — pose de bancada x=6,0 casou os postes com rmse
+  11 mm, x=6,4 os perdeu) e `pass_distance` de 1,90 para **2,10 m** (0,8 de
+  standoff + 1,0 de profundidade do quadro + 0,3 de corpo e folga).
+
+Decisões antigas deste ADR — a diagonal, as trocas de cor, os valores que já
+tinham evidência própria — continuam valendo; o que mudou foi só a distância
+de entrega entre elos, para caber no setor que a estéreo de fato enxerga.
+
+**Recentro após os tubos** (run
+`20260914T041759.702562Z-sim-sim_m1_gps_circuit_blue`, verdade do Gazebo —
+o primeiro voo a fechar o circuito inteiro pela janela vermelha). Dois
+problemas sobraram fora da distância de entrega já corrigida acima.
+
+Primeiro, `bar_under.under_clearance` (0,70 m) ainda subestimava a barra: ao
+entrar em `under` (x=4,77, 1ª barra azul em x=5,35 → 0,58 m reais), a
+estimativa por câmera deu alcance 0,456 m, elevação 0,488 rad → horizontal
+0,40 m — viés de −0,18 m (câmera 0,07 m à frente do `base_link`, raio da
+barra 0,025 m, e o resto é erro da estéreo perto de `min_depth` 0,30 m). Com
+0,70 m a subida começou só 0,15 m além da 2ª barra azul (x=5,65), corpo
+ainda embaixo dela. **`under_clearance` sobe para 0,90 m** (0,30 entre
+barras + 0,40 de corpo e folga + 0,20 do viés medido).
+
+Segundo, `tube_pass` entregava o bastão fora do corredor da janela 2. A
+diagonal deixa o veículo a `exit_offset` (0,38 m) do eixo do quadro de
+propósito, mas sem correção esse desvio somava à deriva de odom até a
+entrega: nesse voo saiu em y=+0,42 m contra o vão azul da janela 2 entre
+y=−0,65 e −0,05 (painel `win2_*`, `imav2026_arena/model.sdf`) — fora até do
+setor útil ±35° da varredura (ADR 0020) — e `window_geometry.py` recusou
+toda observação com `no_front_panel_candidate` por 150 s até o timeout.
+**Novo estágio `recentre`, entre `pass` e `done`:** ao entrar em `pass`,
+`mark_centre_line()` grava em odom o eixo do quadro medido naquele instante
+(antes do deslocamento de `entry_offset`/`exit_offset`); depois de
+`ATRAVESSOU`, `recentre` propõe só lateral (`vx=0`), um P sobre o desvio a
+essa linha, até caber em `recentre_tolerance` (0,05 m) **e** a velocidade
+lateral medida (odom, eixo do corpo) cair abaixo de 0,05 m/s — então
+`advance('done')`, nota `RECENTRADO`. Sem linha gravada (não devia
+acontecer) a nota é `SEM_LINHA_CENTRAL` e entrega direto.
+`tubes_handover_complete` continua olhando `'pass' in completed_stages`, que
+o novo estágio preserva (`_finished` não exige que o estágio anterior
+imediato seja `pass`, só que ele conste da lista de concluídos).
+
+**Fechamento pela segunda janela azul.** No run
+`20260914T044733.409814Z-sim-sim_m1_gps_circuit_blue`, com GUI e
+`ROS_DOMAIN_ID=76`, a máscara de cor foi separada pelo plano de profundidade
+antes do refinamento do quadrado (ADR 0018). A segunda janela saiu de
+`SEARCH_PANEL`, foi adquirida a 1,54 m e completou `align`, `approach` e
+`traverse`. O circuito terminou `PASS`, com duas travessias, pouso confirmado,
+margens de 0,110 m lateral e 0,101 m vertical na janela azul final. O mundo
+usava a luminária central anterior e uma segunda luminária traseira de
+preenchimento (`diffuse` 0,12/0,12/0,13), depois que uma tentativa com a
+iluminação global reduzida mostrou regressão repetível na detecção da barra.

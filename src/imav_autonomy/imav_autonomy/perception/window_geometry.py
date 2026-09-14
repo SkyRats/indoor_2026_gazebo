@@ -236,7 +236,7 @@ def estimate_window(quad, depth, camera_matrix, mask, settings, width, height,
     rotation, source, extra = None, None, {}
     if line is not None and plane is not None:
         rotation = orientation_from_line(line, plane[0], best['center'])
-        source = 'lidar_panel'
+        source = 'scan_panel'
     if rotation is None and plane is not None:
         anchored = pose_on_plane(quad, camera_matrix, plane[0], plane[1], width, height)
         # Portao pela forma, nao pela reprojecao: reprojecao e cega a
@@ -380,8 +380,8 @@ def _copy_observation(observation):
         if key in copied and copied[key] is not None:
             copied[key] = np.asarray(copied[key], np.float64).copy()
     copied['panel_side_support'] = dict(copied.get('panel_side_support', {}))
-    copied['lidar'] = (None if copied.get('lidar') is None
-                       else dict(copied['lidar']))
+    copied['scan'] = (None if copied.get('scan') is None
+                       else dict(copied['scan']))
     return copied
 
 
@@ -453,7 +453,7 @@ class WindowTargetTracker:
                     observation.get('measured_height_m'))
         expected = (observation.get('aperture_width_m'),
                     observation.get('aperture_height_m'))
-        lidar = observation.get('lidar')
+        lidar = observation.get('scan')
         try:
             camera = np.asarray(observation.get('center_camera', []), np.float64)
             in_mission_corridor = (camera.shape == (3,)
@@ -479,7 +479,7 @@ class WindowTargetTracker:
 
     @staticmethod
     def _panel_range(observation):
-        lidar = observation.get('lidar') or {}
+        lidar = observation.get('scan') or {}
         return float(lidar.get('panel_range_m', math.inf))
 
     def select_front_panel(self, observations):
@@ -512,7 +512,7 @@ class WindowTargetTracker:
         b = np.asarray(previous['normal'], np.float64)
         cosine = abs(float(a @ b)/(max(1e-9, np.linalg.norm(a)*np.linalg.norm(b))))
         angle = math.degrees(math.acos(np.clip(cosine, 0.0, 1.0)))
-        if angle > min(20.0, float(self.settings['lidar_max_disagreement_deg'])):
+        if angle > min(20.0, float(self.settings['scan_max_disagreement_deg'])):
             return False
         return abs(self._panel_range(observation)-self._panel_range(previous)) <= .5*expected
 

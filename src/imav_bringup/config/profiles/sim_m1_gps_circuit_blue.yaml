@@ -1,0 +1,12 @@
+# Circuito da Missao 1 com a segunda janela AZUL (600 x 500, 0,5 pt) em vez
+# da vermelha (400 x 400, 1 pt). Existe por causa do ADR 0020: sem o LiDAR, a
+# varredura vem da estereo, e a 0,3 m da vermelha o SGBM cria um eco 4 cm
+# dentro da borda do vao quando o veiculo esta 4 cm fora do centro (par
+# capturado no run 20260914T023305) — o corredor de 0,17 m so tolera 1,5 cm
+# na vermelha e 11 cm na azul. A vermelha continua no perfil-pai para quando
+# a varredura merecer.
+extends: sim_m1_gps_circuit
+perception:
+  window_colour_after_release: blue
+window_traverse:
+  lateral_tolerance: 0.05

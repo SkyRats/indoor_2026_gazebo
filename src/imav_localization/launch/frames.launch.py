@@ -17,13 +17,15 @@ CHILDREN = {
     'zed_mini_right_optical_frame': (0.0703, -0.0315, 0.00942,
                                      -1.570796, 0.0, -1.570796),
     'imu_link': (0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
-    'lidar_link': (0.0, 0.0, 0.03, 0.0, 0.0, 0.0),
     'range_down_link': (0.118, 0.0, -0.04, 0.0, 1.570796, 0.0),
     'down_cam_link': (0.0094, 0.0, -0.04, 0.0, 1.570796, 0.0),
     # Composicao da montagem Ry(+90 deg) com a convencao optica ROS. O eixo
     # +Z optico aponta para baixo no frame do drone.
     'down_cam_optical_frame': (0.0094, 0.0, -0.04,
                                -3.141593, 0.0, -1.570796),
+    'thermal_cam_link': (0.0094, 0.055, -0.04, 0.0, 1.570796, 0.0),
+    'thermal_cam_optical_frame': (0.0094, 0.055, -0.04,
+                                  -3.141593, 0.0, -1.570796),
 }
 
 

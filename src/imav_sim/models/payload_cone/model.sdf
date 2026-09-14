@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<sdf version="1.6">
+  <model name="payload_cone"><static>false</static>
+    <link name="cone">
+      <visual name="visual"><geometry><mesh><uri>model://payload_cone/meshes/cone.dae</uri></mesh></geometry></visual>
+    </link>
+  </model>
+</sdf>

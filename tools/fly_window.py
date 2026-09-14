@@ -67,6 +67,37 @@ def stage_intervals(trace):
     return intervals
 
 
+def oscillation(errors, axis, dead_band=0.005):
+    """Quantos cruzamentos de zero e qual o desvio de uma serie de erro.
+
+    Cruzamento so conta fora da banda morta: ruido de milimetros em torno do
+    zero nao e oscilacao, e contaria dezenas de vezes num alinhamento otimo.
+    """
+    signs = [1 if e > dead_band else -1 if e < -dead_band else 0 for e in errors]
+    signs = [s for s in signs if s]
+    crossings = sum(1 for a, b in zip(signs, signs[1:]) if a != b)
+    return {f'{axis}_zero_crossings': crossings,
+            f'{axis}_std_m': statistics.pstdev(errors) if len(errors) > 1 else 0.0}
+
+
+def alignment_ok(lateral, vertical, width_budget, attempt_all):
+    """Folga do trecho observado: lateral so quando ele e um estagio parado.
+
+    Na tentativa unica (--attempt-all) o trecho observado comeca no instante
+    em que o comportamento foi habilitado, ainda com o desvio inicial da
+    decolagem (0.30 m no run 20260914T035040, janela a y=-0.35 e decolagem em
+    y=0): o maximo sobre tudo reprovaria todo alinhamento que partiu de fora
+    da folga, que e o que o estagio existe para corrigir. Nesse modo a folga
+    lateral e julgada por estagio (settled em align/approach, maximo em
+    traverse), em `stages_outside_budget`.
+    """
+    if not lateral or not vertical:
+        return False
+    if max(vertical) >= .12:
+        return False
+    return bool(attempt_all) or max(lateral) < width_budget
+
+
 def stage_measurements(truth, trace, targets):
     """Mede cada estagio pela verdade da simulacao, no intervalo dele.
 
@@ -92,6 +123,13 @@ def stage_measurements(truth, trace, targets):
                  'vertical_max_m': max(abs(s[3]-WINDOW[2]) for s in rows),
                  'lateral_settled_m': max(abs(s[2]-WINDOW[1]) for s in settled),
                  'vertical_settled_m': max(abs(s[3]-WINDOW[2]) for s in settled)}
+        # Maximo e assentado nao enxergam oscilacao: um alinhamento que caca o
+        # alvo pode terminar dentro da folga e ainda assim ter cruzado o zero
+        # varias vezes — medido no run 20260914T025237, 8 cruzamentos em 495
+        # amostras com desvio de 26 mm. E o que se soma a imprecisao do drone
+        # real, e sem numero nao da para saber se um ganho novo ajudou.
+        entry.update(oscillation([s[2]-WINDOW[1] for s in rows], 'lateral'))
+        entry.update(oscillation([s[3]-WINDOW[2] for s in rows], 'vertical'))
         if stage in targets:
             entry['distance_error_max_m'] = max(
                 abs(WINDOW[0]-s[1]-CAMERA_FORWARD-targets[stage]) for s in rows)
@@ -611,7 +649,7 @@ def main():
             report['alignment_vertical_max_m'] = max(vertical) if vertical else None
             width_budget = budget(profile)
             report['lateral_budget_m'] = width_budget
-            good = bool(rows) and max(lateral) < width_budget and max(vertical) < .12
+            good = alignment_ok(lateral, vertical, width_budget, args.attempt_all)
             if stop_stage in ('align', 'approach'):
                 target_distance = profile['window_traverse']['align_distance' if stop_stage == 'align' else 'standoff']
                 distance_errors = [abs(WINDOW[0]-s[1]-CAMERA_FORWARD-target_distance) for s in rows]

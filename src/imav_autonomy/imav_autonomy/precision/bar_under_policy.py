@@ -87,6 +87,7 @@ class BarUnderPolicy:
         self.height_at = -math.inf
         self.entry_altitude = None
         self.stage_origin = None
+        self.under_end = None
 
     # ---- defaults for standalone (non-ROS) use ---------------------------
 
@@ -306,8 +307,8 @@ class BarUnderPolicy:
 
     def corridor(self):
         if (self.scan is None
-                or time.monotonic()-self.scan_at >= self.settings['lidar_max_age']
-                or not -0.05 <= self.now()-self.scan_stamp < self.settings['lidar_max_age']):
+                or time.monotonic()-self.scan_at >= self.settings['scan_max_age']
+                or not -0.05 <= self.now()-self.scan_stamp < self.settings['scan_max_age']):
             return None
         return scan_corridor(self.scan, 1.0, 0.0, self.settings['corridor_radius'],
                              start=self.settings['corridor_radius'])
@@ -477,12 +478,23 @@ class BarUnderPolicy:
                   else 'contradicao:visual' if visual_cleared is False
                   else 'aguardando:odom')
         self.last_clearance_reason = reason
-        self.last_clearance_evidence = {'lidar_cleared': None, 'odom_cleared': odom_cleared,
+        self.last_clearance_evidence = {'scan_cleared': None, 'odom_cleared': odom_cleared,
                                         'visual_cleared': visual_cleared}
         seen = self.estimate()
         vy = self.lateral(seen[0], seen[1]) if seen is not None else 0.0
         if allowed:
             if self.hold(True):
+                # Fim de `under` relativo a barra, nao a origem do estagio: a
+                # aproximacao para onde o LiDAR ou a camera mandam, nao no
+                # standoff exato (run 025237.802894Z: parou 0.52 m antes da
+                # barra em vez de 0.80, e under_distance contado dali passava
+                # rente demais a segunda barra). `seen` e a ultima estimativa
+                # (camera ou odom contra a memoria), calculada no topo deste
+                # metodo, no mesmo instante em que a origem do estagio `under`
+                # sera marcada por `advance` — por isso o horizontal aqui e o
+                # horizontal que falta percorrer a partir dessa origem.
+                self.under_end = (seen[0]*math.cos(seen[2])+self.settings['under_clearance']
+                                  if seen is not None else None)
                 self.advance('under')
                 return (0.0, 0.0, 0.0, 0.0), 'LIBERADO_POR_BAIXO'
             return (0.0, vy, 0.0, 0.0), 'SEGURANDO_CONSENSO'
@@ -497,15 +509,19 @@ class BarUnderPolicy:
         return (0.0, vy, min(vz, 0.0), 0.0), note
 
     def under(self, ahead):
-        """Avanca por baixo; algo no corredor a altura de passagem para o veiculo."""
+        """Avanca por baixo ate `under_end` (barra + under_clearance, medido na
+        entrada do estagio) ou, sem estimativa nenhuma naquele instante, ate
+        `under_distance` a partir da origem do estagio (fallback)."""
         if ahead is not None and ahead < self.settings['standoff']-self.settings['distance_tolerance']:
             return (0.0, 0.0, 0.0, 0.0), 'CAMINHO_FECHOU'
-        if self.travelled() >= self.settings['under_distance']:
+        target = self.under_end if self.under_end is not None else self.settings['under_distance']
+        if self.travelled() >= target:
             self.advance('climb')
             return (0.0, 0.0, 0.0, 0.0), 'PASSOU'
         seen = self.estimate()
         vy = self.lateral(seen[0], seen[1]) if seen is not None else 0.0
-        return (self.settings['crossing_speed'], vy, 0.0, 0.0), 'PASSANDO_POR_BAIXO'
+        note = 'PASSANDO_POR_BAIXO' if self.under_end is not None else 'PASSANDO_POR_BAIXO_SEM_BARRA'
+        return (self.settings['crossing_speed'], vy, 0.0, 0.0), note
 
     def climb(self, ahead):
         """Volta a altura de entrada; o teto do escudo protege a subida."""

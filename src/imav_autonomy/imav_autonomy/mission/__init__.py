@@ -1,6 +1,6 @@
-"""Missao: escolhe qual comportamento esta ativo, e so isso.
+"""Missao: sequencia comportamentos e guarda a acao discreta de payload.
 
-Ainda vazio de proposito. Missao NAO publica velocidade — nem proposta, nem
-comando. Ela habilita e desabilita comportamentos; quem propoe velocidade sao
-navigation, precision e safety.
+Missao NAO publica velocidade — nem proposta, nem comando. Movimento continua
+em navigation, precision e safety. A soltura do cone e uma acao discreta e so
+e encaminhada ao atuador depois das condicoes observaveis de seguranca.
 """

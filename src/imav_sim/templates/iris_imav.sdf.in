@@ -80,65 +80,9 @@
       <child>zed_mini_link</child>
     </joint>
 
-    <!-- ===================== LIDAR 2D (plano das helices) =====================
-         Veto rapido para estrutura fina no plano horizontal: um poste de 50 mm
-         devolve eco de LiDAR bem antes de a estereo ter textura suficiente.
-
-         ALTURA: as helices ficam em z = +0.023 relativo ao base_link, com
-         cilindro de colisao de 5 mm (0.0205 a 0.0255). O plano de varredura
-         fica 7 mm acima do centro do disco (z = +0.030) — dentro do plano das
-         helices para efeito de cobertura, e fora da colisao delas, senao cada
-         volta devolveria quatro ecos de 0.12 m do proprio drone. A caixa de
-         colisao do corpo termina em z = -0.0261, abaixo do feixe.
-
-         ECO PROPRIO EM VOO: mesmo assim, em voo (nunca parado no solo) 23%
-         das varreduras trazem ate 617 dos 721 raios entre 0.10 e 0.18 m no
-         hemisferio da frente (run 20260913T073832). Nao sao as helices:
-         com o plano 3 cm mais alto (run 20260913T075635) os ecos continuaram
-         iguais, e o LiDAR voltou para ca. A origem no Gazebo fica em aberto;
-         quem trata e o leitor da varredura (safety/corridor.py::scan_points,
-         ADR 0014, revisao de 13/set), que descarta eco dentro da propria
-         fuselagem — regra que um LiDAR real, com pernas e cabos, precisa
-         de qualquer forma.
-
-         O alcance minimo ainda e do sensor real, nao um truque de montagem. -->
-    <link name="lidar_link">
-      <pose>0 0 0.12138 0 0 0</pose>
-      <inertial>
-        <mass>0.03</mass>
-        <inertia><ixx>1e-05</ixx><ixy>0</ixy><ixz>0</ixz><iyy>1e-05</iyy><iyz>0</iyz><izz>1e-05</izz></inertia>
-      </inertial>
-      <sensor name="lidar_2d" type="ray">
-        <always_on>1</always_on>
-        <update_rate>${lidar_hz}</update_rate>
-        <visualize>false</visualize>
-        <ray>
-          <scan>
-            <horizontal>
-              <samples>${lidar_samples}</samples>
-              <resolution>1</resolution>
-              <min_angle>-3.141593</min_angle>
-              <max_angle>3.141593</max_angle>
-            </horizontal>
-          </scan>
-          <range>
-            <min>${lidar_min}</min>
-            <max>${lidar_max}</max>
-            <resolution>0.001</resolution>
-          </range>
-          <noise><type>gaussian</type><mean>0.0</mean><stddev>${lidar_noise}</stddev></noise>
-        </ray>
-        <plugin name="lidar_2d_plugin" filename="libgazebo_ros_ray_sensor.so">
-          <ros><remapping>~/out:=${lidar_topic}</remapping></ros>
-          <output_type>sensor_msgs/LaserScan</output_type>
-          <frame_name>lidar_link</frame_name>
-        </plugin>
-      </sensor>
-    </link>
-    <joint name="lidar_joint" type="fixed">
-      <parent>iris::base_link</parent>
-      <child>lidar_link</child>
-    </joint>
+    <!-- Nao ha LiDAR 2D neste modelo. O sensor real queimou (13/set/2026) e
+         o /scan passou a ser derivado da profundidade estereo pelo no
+         `depth_scan` (ADR 0020). A simulacao acompanha o veiculo. -->
 
     <!-- ===================== RANGEFINDER INFERIOR =====================
          Montado no nariz (x = +0.118) e nao no centro: do centro o feixe sairia
@@ -219,6 +163,53 @@
       <parent>iris::base_link</parent>
       <child>down_cam_link</child>
     </joint>
+
+    <!-- ===================== CAMERA TERMICA INFERIOR =====================
+         Corpo e calibracao da camera radiometrica instalada ao lado da mono.
+         Gazebo Classic nao oferece temperatura por libgazebo_ros_camera: o
+         backend `thermal_camera_sim` publica 32FC1 em graus Celsius usando a
+         pose real do sensor. Nao existe pista de cor no RGB das caixas. -->
+    <link name="thermal_cam_link">
+      <pose>0.0094 0.055 0.05138 0 1.570796 0</pose>
+      <inertial>
+        <mass>0.018</mass>
+        <inertia><ixx>8e-06</ixx><ixy>0</ixy><ixz>0</ixz><iyy>8e-06</iyy><iyz>0</iyz><izz>8e-06</izz></inertia>
+      </inertial>
+      <visual name="thermal_cam_visual">
+        <geometry><box><size>0.035 0.035 0.025</size></box></geometry>
+        <material><script><uri>file://media/materials/scripts/gazebo.material</uri><name>Gazebo/Black</name></script></material>
+      </visual>
+    </link>
+    <joint name="thermal_cam_joint" type="fixed">
+      <parent>iris::base_link</parent>
+      <child>thermal_cam_link</child>
+    </joint>
+
+    <!-- Cone de marcacao preso ao berco por uma junta fixa. O plugin nao
+         teleporta nem apaga o objeto: ao liberar, a gravidade faz a queda. -->
+    <link name="payload_cone_link">
+      <pose>0 -0.075 -0.015 0 0 0</pose>
+      <inertial>
+        <mass>0.03</mass>
+        <inertia><ixx>2e-05</ixx><ixy>0</ixy><ixz>0</ixz><iyy>2e-05</iyy><iyz>0</iyz><izz>1e-05</izz></inertia>
+      </inertial>
+      <collision name="payload_cone_collision">
+        <!-- O SDF 1.6/Gazebo 11 nao aceita cone nativo. O cilindro inscrito
+             e uma colisao conservadora; a aparencia abaixo usa mesh real. -->
+        <geometry><cylinder><radius>0.035</radius><length>0.10</length></cylinder></geometry>
+      </collision>
+      <visual name="payload_cone_visual">
+        <geometry><mesh><uri>model://payload_cone/meshes/cone.dae</uri></mesh></geometry>
+        <material><ambient>1 0.35 0 1</ambient><diffuse>1 0.35 0 1</diffuse></material>
+      </visual>
+    </link>
+    <joint name="payload_joint" type="fixed">
+      <parent>iris::base_link</parent>
+      <child>payload_cone_link</child>
+    </joint>
+    <plugin name="payload_release" filename="libPayloadReleasePlugin.so">
+      <joint_name>payload_joint</joint_name>
+    </plugin>
 
 ${liftdrag}
 

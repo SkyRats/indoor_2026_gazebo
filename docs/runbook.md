@@ -218,6 +218,41 @@ da travessia, e todos os vetos de saúde, percepção, altura e LiDAR continuam:
     python3 tools/fly_window.py --run-dir "$IMAV_RUN_DIR" --attempt-all \
       --altitude 1.37 --settle 12 --observe 10 --experiment-timeout 240 --land 45
 
+### Calibrar a varredura estéreo contra a geometria (bancada)
+
+Desde que o LiDAR queimou (ADR 0020) ninguém tinha medido se o `/scan`
+derivado da profundidade se parece com a geometria real. Com uma sim
+**própria** de bancada de pé — nunca uma pilha em que alguém esteja voando:
+teleporte corrompe o EKF:
+
+    ./tools/imav sim --profile sim_m1_perception --gui true &
+    source <(./tools/imav env)
+    python3 tools/calibrate_scan.py \
+        --out artifacts/scan_calibration/"$(date -u +%Y%m%dT%H%M%S.%NZ)"-bancada \
+        --profile sim_m1_perception \
+        --poses "0.08,-0.35,1.60,0.0;1.28,-0.35,1.60,0.0;2.70,0.0,1.6,0.0"
+
+`--poses` aceita `"x,y,z,yaw_deg;..."` e tem um default de seis poses da
+Missão 1 (ver `DEFAULT_POSES` em `tools/calibrate_scan.py`, cada uma comentada
+com a geometria de onde veio); só passar `--poses` para substituir. `--profile
+sim_m1_perception` decide o mundo (arena + `indoor_hall` ao redor, via
+`launch.world` do perfil) e `vehicle.envelope_height`, a faixa de altura do
+ray-casting — usar outro perfil sem `perception: true` não publica `/scan`.
+
+Por pose, `DIR/calibration.json` traz quantas primitivas do mundo entraram na
+faixa de altura (por modelo), erro casado (médio/rmse/p95) por faixa de
+distância, contagem de eco falso/borda casada (efeito de grade, não eco
+inventado)/perdido/tendência distante, e a lista **completa** de raios
+perdidos com ângulo e esperado — o que deixa claro, por exemplo, quando os
+perdidos de uma pose são exatamente a barra vermelha vista de frente, não
+ruído espalhado. `DIR/pose_NNNN.png` desenha esperado (cinza), medido (azul),
+eco falso (vermelho), perdido (laranja) e borda casada (dourado) em planta.
+
+Isto é bancada: teleporta o modelo, não voa. Número que justifique
+comportamento de voo continua tendo que vir de voo. Números já medidos com
+ela em [validation.md](validation.md) e a referência normativa em
+[ADR 0020](adr/0020-varredura-pela-profundidade-estereo.md).
+
 ### Circuito completo da Missão 1
 
 O perfil `sim_m1_gps_circuit` encadeia os quatro comportamentos por bastão
@@ -231,6 +266,11 @@ terminou de fato.
     export ROS_DOMAIN_ID=75
     source <(./tools/imav env)
     python3 tools/fly_mission1.py --run-dir "$IMAV_RUN_DIR" --altitude 1.37 --settle 12
+
+Sem o LiDAR ([ADR 0020](adr/0020-varredura-pela-profundidade-estereo.md))
+a segunda janela vermelha de 400 mm fica fora do alcance da varredura
+estéreo; `sim_m1_gps_circuit_blue` faz o mesmo circuito terminando pela
+janela azul de 600 mm.
 
 Para acompanhar cada elo:
 
@@ -425,7 +465,7 @@ ainda não inicializou. Depois disso, `./tools/imav console` para armar e voar.
 |---|---|
 | `sim_cuvslam` | cuVSLAM com estéreo retificada e IMU; padrão de simulação |
 | `sim_smoke` | configuração de sensores mais leve, ainda com provider cuVSLAM |
-| `sim_precision` | referência de navegação fina (LiDAR 0,25°, 20 Hz) |
+| `sim_precision` | referência de navegação fina (timeout maior; sensores do base) |
 | `sim_mapping` | grava o banco RTAB-Map no diretório do run; preserva `maps/arena.db` |
 | `sim_faults` | degradação determinística sobre `sim_precision` |
 | `sim_fidelity` | ZED em 1280×720 a 60 Hz; caro |

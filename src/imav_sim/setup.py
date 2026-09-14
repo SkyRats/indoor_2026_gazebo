@@ -35,5 +35,6 @@ setup(
     entry_points={'console_scripts': [
         'fault_injection = imav_sim.fault_injection:main',
         'build_sim_model = imav_sim.model_builder:main',
+        'thermal_camera_sim = imav_sim.thermal_camera:main',
     ]},
 )

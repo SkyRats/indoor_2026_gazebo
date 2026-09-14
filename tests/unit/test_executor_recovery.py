@@ -31,3 +31,23 @@ def test_both_runners_release_after_a_failed_take():
                  'src/imav_autonomy/imav_autonomy/perception/rgbd_nodes.py'):
         text = (ROOT/path).read_text()
         assert 'release_after_failed_take(node)' in text, path
+
+
+def test_the_release_works_on_a_real_humble_node():
+    """Run 20260914T021720: `node.callback_groups` nao existe no rclpy Humble e
+    o AttributeError derrubou escudo, supervisor e bar_under no failsafe."""
+    import rclpy
+    from rclpy.node import Node
+    from std_msgs.msg import String
+    rclpy.init()
+    try:
+        node = Node('recovery_probe')
+        sub = node.create_subscription(String, 'probe', lambda m: None, 10)
+        sub.callback_group._active_entity = sub
+        sub._executor_event = True
+        release_after_failed_take(node)
+        assert sub.callback_group._active_entity is None
+        assert not sub._executor_event
+        node.destroy_node()
+    finally:
+        rclpy.shutdown()

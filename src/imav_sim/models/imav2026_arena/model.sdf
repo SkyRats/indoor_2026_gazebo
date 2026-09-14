@@ -275,17 +275,19 @@
         <material><script><uri>model://imav2026_arena/materials/scripts</uri><name>IMAV/WindowFrameRed</name></script></material></visual>
 
       <!-- ============================================================
-           MISSAO 3 — CAIXAS DO HOT SPOT (x = 8.5, 396 x 278 x 132 mm)
+           MISSAO 3 — CAIXAS DO HOT SPOT (x = 11.2, depois das duas janelas;
+           396 x 278 x 132 mm). Os materiais RGB sao identicos: o sufixo
+           `_hot` e metadado privado do backend termico da simulacao.
            ============================================================ -->
-      <visual name="hotbox_1"><pose>8.5 -0.45 0.066 0 0 0</pose><geometry><box><size>0.396 0.278 0.132</size></box></geometry>
+      <visual name="hotbox_1"><pose>11.2 -0.45 0.066 0 0 0</pose><geometry><box><size>0.396 0.278 0.132</size></box></geometry>
         <material><script><uri>model://imav2026_arena/materials/scripts</uri><name>IMAV/Cardboard</name></script></material></visual>
-      <collision name="hotbox_1_col"><pose>8.5 -0.45 0.066 0 0 0</pose><geometry><box><size>0.396 0.278 0.132</size></box></geometry></collision>
-      <visual name="hotbox_2"><pose>8.5 0 0.066 0 0 0</pose><geometry><box><size>0.396 0.278 0.132</size></box></geometry>
+      <collision name="hotbox_1_col"><pose>11.2 -0.45 0.066 0 0 0</pose><geometry><box><size>0.396 0.278 0.132</size></box></geometry></collision>
+      <visual name="hotbox_2_hot"><pose>11.2 0 0.066 0 0 0</pose><geometry><box><size>0.396 0.278 0.132</size></box></geometry>
         <material><script><uri>model://imav2026_arena/materials/scripts</uri><name>IMAV/Cardboard</name></script></material></visual>
-      <collision name="hotbox_2_col"><pose>8.5 0 0.066 0 0 0</pose><geometry><box><size>0.396 0.278 0.132</size></box></geometry></collision>
-      <visual name="hotbox_3"><pose>8.5 0.45 0.066 0 0 0</pose><geometry><box><size>0.396 0.278 0.132</size></box></geometry>
+      <collision name="hotbox_2_col"><pose>11.2 0 0.066 0 0 0</pose><geometry><box><size>0.396 0.278 0.132</size></box></geometry></collision>
+      <visual name="hotbox_3"><pose>11.2 0.45 0.066 0 0 0</pose><geometry><box><size>0.396 0.278 0.132</size></box></geometry>
         <material><script><uri>model://imav2026_arena/materials/scripts</uri><name>IMAV/Cardboard</name></script></material></visual>
-      <collision name="hotbox_3_col"><pose>8.5 0.45 0.066 0 0 0</pose><geometry><box><size>0.396 0.278 0.132</size></box></geometry></collision>
+      <collision name="hotbox_3_col"><pose>11.2 0.45 0.066 0 0 0</pose><geometry><box><size>0.396 0.278 0.132</size></box></geometry></collision>
 
       <!-- ============================================================
            MISSAO 2 — SALA ESCURA 2.5 m cubo (Fig.14)

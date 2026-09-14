@@ -191,12 +191,18 @@ def test_the_floor_is_the_rangefinder_not_odometry():
     assert r.abort == 'FUNDO_NAO_MEDIDO'
 
 
-def test_under_advances_by_odometry_then_climbs_back_and_hands_over():
+def test_under_without_a_bar_estimate_at_entry_falls_back_to_under_distance():
+    """Construir o estagio `under` direto (como aqui, sem passar por
+    `descend`) nunca mede a barra na entrada: `under_end` fica None e `under()`
+    cai no fallback `under_distance`, contado da origem do estagio. E o caso
+    'sem barra' da revisao 14/set (ADR 0020) — o caso comum, com barra medida
+    na entrada, esta em `test_under_end_is_relative_to_the_bar_not_the_origin`."""
     p = policy('under', entry_altitude=1.6)
     p.odom = odom_at(.5)
     p.mark_origin()
+    assert p.under_end is None
     velocity, note = p.under(math.inf)
-    assert note == 'PASSANDO_POR_BAIXO' and velocity[0] > 0
+    assert note == 'PASSANDO_POR_BAIXO_SEM_BARRA' and velocity[0] > 0
     p.odom = odom_at(.5, x=PROFILE['under_distance']+.01)
     velocity, note = p.under(math.inf)
     assert note == 'PASSOU' and p.stage == 'climb'
@@ -206,6 +212,39 @@ def test_under_advances_by_odometry_then_climbs_back_and_hands_over():
     velocity, note = p.climb(None)
     assert note == 'NA_ALTURA' and p.stage == 'done' and 'climb' in p.completed
     assert p.behave() == (None, 'ENTREGUE')
+
+
+def test_under_end_is_relative_to_the_bar_not_the_origin():
+    """Revisao 14/set (ADR 0020): antes `under` fechava por `under_distance`
+    contado da origem do estagio, que varia com onde `approach`/`descend`
+    pararam (run 20260914T025237.802894Z: a aproximacao parou 0.52 m antes da
+    barra em vez do standoff 0.80, e under_distance contado dali passava
+    rente demais a barra seguinte). Agora, ao entrar em `under`, guarda-se
+    `under_end` = horizontal ate a barra (a ultima estimativa, aqui 0.50 m com
+    elevacao 0) + `under_clearance` (0.90, revisao 14/set com o viés da
+    câmera perto medido no run 20260914T041759) = 1.40 m — nao 1.0 m, e nao os
+    1.50 m de `under_distance`."""
+    p = policy('descend')
+    see(p, distance=.5, elevation=0., centre_z=.8)         # fundo 0.775; horizontal 0.5 m ate a barra
+    p.odom = odom_at(p.bar_bottom_z-PROFILE['vertical_clearance']-.01)
+    settled(p)
+    velocity, note = p.descend(math.inf)
+    assert note == 'LIBERADO_POR_BAIXO' and p.stage == 'under'
+    assert p.under_end == pytest.approx(.5+PROFILE['under_clearance'])
+    z = p.odom.pose.pose.position.z
+    p.odom = odom_at(z, x=1.0)
+    velocity, note = p.under(math.inf)
+    assert note == 'PASSANDO_POR_BAIXO' and p.stage == 'under', 'a 1.0 m ainda nao chegou aos 1.40 m'
+    p.odom = odom_at(z, x=1.40+.01)
+    velocity, note = p.under(math.inf)
+    assert note == 'PASSOU' and p.stage == 'climb'
+
+
+def test_under_end_reported_in_status():
+    """`under_end_m` e o que o status publica para o trace (bar_under.py); aqui,
+    ao nivel da politica pura, e o proprio atributo que `report()` le."""
+    p = policy('under', under_end=1.23)
+    assert p.under_end == pytest.approx(1.23)
 
 
 def test_under_stops_if_the_lidar_sees_something_closer_than_the_standoff():

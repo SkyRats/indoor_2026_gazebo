@@ -145,7 +145,7 @@ fundo não existe degrau para medir.
 | distância | 1,609 m | 1,779 m |
 | erro de translação | **13,5 mm** | 56,3 mm |
 | erro de normal | **1,76°** | **1,66°** |
-| origem da orientação | `lidar_panel` | `lidar_panel` |
+| origem da orientação | `scan_panel` | `scan_panel` |
 | `DEPTH_VERIFIED` | 100% | 100% |
 | `geometric_fit` | `true` | **`false`** |
 
@@ -196,6 +196,11 @@ naquele plano, tem a forma conhecida?
 
 ### O LiDAR resolve, e por uma razão que não é de ajuste (ADR 0010)
 
+> **13/set/2026:** o LiDAR queimou. A reta abaixo continua sendo ajustada,
+> agora sobre a faixa horizontal da profundidade estéreo publicada em `/scan`
+> pelo `depth_scan` ([ADR 0020](adr/0020-varredura-pela-profundidade-estereo.md)).
+> Os números desta seção são os do LiDAR e não foram remedidos.
+
 Nenhum estimador monocular ia consertar isto, porque a informação não está na
 imagem: de frente a câmera não tem baseline angular para a guinada. O LiDAR
 2D que já está no drone mede alcance ao longo de uma reta longa atravessando
@@ -225,7 +230,7 @@ câmera observa mal naquela direção simplesmente não sobrevive.
 
 Duas salvaguardas foram necessárias, ambas descobertas medindo. O scan precisa
 ser fresco, senão carrega a guinada de uma parede da qual o veículo já virou.
-E precisa concordar com o plano da visão dentro de `lidar_max_disagreement_deg`:
+E precisa concordar com o plano da visão dentro de `scan_max_disagreement_deg`:
 sem isso o RANSAC prefere a **parede do corredor**, com 15 m de extensão
 contra 1,5 m do painel, porque ela é mais longa e corre na direção do olhar.
 

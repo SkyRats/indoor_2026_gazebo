@@ -36,12 +36,24 @@ launch:
     meaning: sobe o comportamento que atravessa o quadro de tubos por dentro, pelo vao que cabe o envelope
     safety: 33 mm de folga lateral por lado; so em perfil de experimento e so com bar_under entregando
     evidence: ADR 0019 rev. 4; Fig. 13b do rulebook V4
+  hotbox_release:
+    type: bool
+    unit: '-'
+    meaning: habilita a guarda que libera o cone sobre uma unica regiao quente
+    safety: aciona o atuador; somente perfil dedicado da Missao 3 pode habilitar
+    evidence: fluxo testado em test_hotbox_release.py; sem comando de voo
   perception:
     type: bool
     unit: '-'
     meaning: habilita prototipo de percepcao RGB-D sem comando de voo
     safety: ainda nao autoriza travessia; aumenta carga de processamento
     evidence: ADR 0008
+  thermal_detection:
+    type: bool
+    unit: '-'
+    meaning: habilita a percepcao radiometrica de caixas quentes
+    safety: aumenta carga e so deve subir quando existe camera termica no sistema
+    evidence: test_thermal_camera.py e perfil dedicado sim_m3_hotbox
   world:
     type: str
     unit: '-'
@@ -306,7 +318,7 @@ bar_cross:
   corridor_radius:
     type: float
     unit: m
-    meaning: meia-largura do corredor do LiDAR usado como veto
+    meaning: meia-largura do corredor da varredura usado como veto
     min: 0.1
     max: 1.0
     safety: menor que safety_shield.radius o comportamento declara livre o que o escudo veta
@@ -319,14 +331,14 @@ bar_cross:
     max: 0.5
     safety: tolerancia larga entrega o veiculo fora da altura do proximo comportamento
     evidence: '0.10 m'
-  lidar_max_age:
+  scan_max_age:
     type: float
     unit: s
     meaning: idade maxima da varredura para ela contar como veto
     min: 0.02
     max: 1.0
     safety: varredura velha carrega o obstaculo de onde o veiculo ja saiu
-    evidence: '0.15 s'
+    evidence: '0.45 s: a varredura sai a taxa da profundidade (8 Hz, ~110 ms de SGBM) desde o ADR 0020; com 0.30, 3% dos ticks paravam o veiculo (run 20260914T021720)'
   detection_timeout:
     type: float
     unit: s
@@ -420,46 +432,6 @@ sensors:
   _owner: imav_sim/model_builder.py
   _kind: sdf
   _targets: [sim]
-  lidar_samples:
-    type: int
-    unit: '-'
-    meaning: raios por volta de 360 graus (resolucao = 360/(samples-1))
-    min: 181
-    max: 2881
-    safety: poucos raios deixam poste fino passar entre dois raios a distancia
-    evidence: 1441 -> 0.25 graus; a 3 m o passo entre raios e 13 mm, menor que o poste de 50 mm
-  lidar_hz:
-    type: float
-    unit: Hz
-    meaning: taxa de varredura
-    min: 1.0
-    max: 40.0
-    safety: taxa baixa aumenta a distancia percorrida entre deteccoes
-    evidence: 15-20 Hz e a faixa dos LiDAR 2D de baixo custo
-  lidar_min:
-    type: float
-    unit: m
-    meaning: alcance minimo do LiDAR
-    min: 0.02
-    max: 1.0
-    safety: leitura abaixo do minimo e invalida e o safety_shield zera o comando
-    evidence: feixe montado 7 mm acima do disco das helices, entao nao ha eco proprio
-  lidar_max:
-    type: float
-    unit: m
-    meaning: alcance maximo
-    min: 1.0
-    max: 40.0
-    safety: alcance curto encurta a distancia de frenagem disponivel
-    evidence: 12 m cobre os 14 m da arena com folga
-  lidar_noise:
-    type: float
-    unit: m
-    meaning: desvio padrao do ruido gaussiano por raio
-    min: 0.0
-    max: 0.2
-    safety: ruido subestimado torna o filtro temporal otimista
-    evidence: valor inicial de simulacao, nao medida de sensor real
   range_hz:
     type: float
     unit: Hz
@@ -548,6 +520,122 @@ sensors:
     max: 60.0
     safety: idem camera_hz
     evidence: mono para pouso de precisao
+thermal_camera_sim:
+  _owner: imav_sim/thermal_camera.py
+  _kind: ros
+  _targets: [sim]
+  thermal_camera_width:
+    type: int
+    unit: px
+    meaning: largura da imagem radiometrica da camera termica simulada
+    min: 32
+    max: 1024
+    safety: resolucao muito baixa pode apagar uma caixa distante
+    evidence: 256 px, resolucao do backend virtual usado pela equipe em sky_sim_2026
+  thermal_camera_height:
+    type: int
+    unit: px
+    meaning: altura da imagem radiometrica da camera termica simulada
+    min: 24
+    max: 1024
+    safety: resolucao muito baixa pode apagar uma caixa distante
+    evidence: 192 px, resolucao do backend virtual usado pela equipe em sky_sim_2026
+  thermal_camera_hz:
+    type: float
+    unit: Hz
+    meaning: taxa da camera termica simulada
+    min: 1.0
+    max: 60.0
+    safety: taxa baixa aumenta a distancia voada entre observacoes
+    evidence: 20 Hz, valor do backend virtual usado pela equipe em sky_sim_2026
+  thermal_camera_fov:
+    type: float
+    unit: rad
+    meaning: campo de visao horizontal da camera termica inferior
+    min: 0.3
+    max: 2.6
+    safety: FOV incorreto desloca e redimensiona a assinatura termica
+    evidence: 56 graus, valor do backend virtual usado pela equipe em sky_sim_2026
+
+thermal_detection:
+  _owner: imav_autonomy/perception/thermal_detector.py
+  _kind: ros
+  min_celsius:
+    type: float
+    unit: degC
+    meaning: temperatura absoluta minima para uma regiao ser candidata quente
+    min: -40.0
+    max: 500.0
+    safety: baixo demais confunde o ambiente com o alvo; alto demais perde o alvo
+    evidence: 50 degC fica 15 degC abaixo da caixa sintetica e 23 degC acima das demais
+  min_delta_celsius:
+    type: float
+    unit: degC
+    meaning: contraste minimo acima da mediana do quadro
+    min: 0.1
+    max: 200.0
+    safety: contraste baixo aceita ruido; alto rejeita alvo quente sob fundo aquecido
+    evidence: 15 degC, configuracao do detector virtual da equipe em sky_sim_2026
+  min_area_px:
+    type: int
+    unit: px
+    meaning: area conexa minima de uma assinatura quente
+    min: 1
+    max: 100000
+    safety: area pequena aceita pixel ruidoso; grande perde alvo distante
+    evidence: 6 px, configuracao do detector virtual da equipe em sky_sim_2026
+  max_age:
+    type: float
+    unit: s
+    meaning: idade maxima de uma imagem termica aceita pelo detector
+    min: 0.02
+    max: 5.0
+    safety: imagem velha identifica onde a caixa estava no quadro anterior
+    evidence: cinco periodos da camera a 20 Hz
+
+hotbox_release:
+  _owner: imav_autonomy/mission/hotbox_release.py
+  _kind: ros
+  centre_tolerance_ratio:
+    type: float
+    unit: quadro
+    meaning: erro maximo do centro termico como fracao de meio quadro
+    min: 0.01
+    max: 0.50
+    safety: tolerancia larga solta fora da caixa; curta pode nunca liberar
+    evidence: 0.08 equivale a 10 px em 256 de largura e 8 px em 192 de altura
+  confirmation_time:
+    type: float
+    unit: s
+    meaning: tempo continuo centralizado antes de acionar a soltura
+    min: 0.10
+    max: 10.0
+    safety: tempo curto aceita passagem transitoria sobre o alvo
+    evidence: dez quadros da camera termica a 20 Hz
+  detection_timeout:
+    type: float
+    unit: s
+    meaning: idade maxima da deteccao e da altura usadas para liberar
+    min: 0.05
+    max: 2.0
+    safety: dado velho pode soltar depois que o drone saiu da caixa
+    evidence: seis quadros da camera termica a 20 Hz
+  min_release_height:
+    type: float
+    unit: m
+    meaning: altura minima medida pelo rangefinder para liberar o cone
+    min: 0.10
+    max: 5.0
+    safety: baixo demais deixa o cone sem tempo para se separar do berco
+    evidence: envelope inicial de simulacao; requer ensaio do servo e cone reais
+  max_release_height:
+    type: float
+    unit: m
+    meaning: altura maxima medida pelo rangefinder para liberar o cone
+    min: 0.10
+    max: 5.0
+    safety: alto demais aumenta deriva e energia do impacto
+    evidence: envelope inicial de simulacao; requer ensaio do servo e cone reais
 
 fault_injection:
   _owner: imav_sim/fault_injection.py
@@ -588,7 +676,7 @@ fault_injection:
   noise:
     type: float
     unit: m
-    meaning: desvio padrao somado as distancias de LiDAR e rangefinder
+    meaning: desvio padrao somado as distancias de /scan e rangefinder
     min: 0.0
     max: 1.0
     safety: ruido alto encurta falsamente a distancia livre
@@ -609,21 +697,21 @@ fault_injection:
     max: 3600.0
     safety: idem freeze_start
     evidence: valor de experimento
-  lidar_loss_start:
+  scan_loss_start:
     type: float
     unit: s
-    meaning: instante em que /scan para de sair
+    meaning: instante em que /scan (a varredura derivada da estereo) para de sair
     min: 0.0
     max: 3600.0
     safety: sem /scan o supervisor deve ir para HOLD
     evidence: valor de experimento
-  lidar_loss_duration:
+  scan_loss_duration:
     type: float
     unit: s
-    meaning: duracao da perda de LiDAR; 0 desliga
+    meaning: duracao da perda de /scan; 0 desliga
     min: 0.0
     max: 3600.0
-    safety: idem lidar_loss_start
+    safety: idem scan_loss_start
     evidence: valor de experimento
   odom_loss_start:
     type: float
@@ -900,7 +988,7 @@ safety_shield:
   self_radius:
     type: float
     unit: 'm'
-    meaning: 'raio da propria fuselagem visto pelo LiDAR: ecos mais perto que isto sao o veiculo, nao obstaculo'
+    meaning: 'raio da propria fuselagem visto pela varredura: ecos mais perto que isto sao o veiculo, nao obstaculo'
     min: 0.05
     max: 0.5
     safety: 'pequeno demais deixa o anel de ecos proprios dentro do corredor e o escudo veta tudo; grande demais esconde um obstaculo encostado, que a frenagem tambem nao evitaria'
@@ -1231,15 +1319,15 @@ perception:
     max: 1
     safety: valor alto aceita plano errado; baixo devolve a pose ao IPPE, que erra a normal de frente
     evidence: 'medido a 1.6 m - janela azul 0.047, vermelha 0.220. 0.10 aceita a azul e recusa a vermelha, cujo plano ainda nao serve'
-  lidar_max_age:
+  scan_max_age:
     type: float
     unit: 's'
     meaning: diferenca maxima entre o carimbo do scan e o da imagem
     min: 0.02
     max: 1
     safety: scan velho carrega a guinada de uma parede da qual o veiculo ja virou
-    evidence: 0.15 s; o scan sai a 15 Hz e a percepcao a 8 Hz
-  lidar_plane_tolerance:
+    evidence: 0.30 s; a varredura sai do mesmo quadro de profundidade, a 8 Hz, e pode chegar um quadro atrasada (ADR 0020)
+  scan_plane_tolerance:
     type: float
     unit: 'm'
     meaning: distancia ao plano de visao para um eco contar como do painel
@@ -1247,15 +1335,15 @@ perception:
     max: 1
     safety: portao apertado descarta as pontas da parede, que sao o que carrega o angulo
     evidence: 'o plano de visao erra ate 7 graus, o que desloca 0.12 m a 1 m de distancia; 0.25 cobre isso e o RANSAC rejeita o resto'
-  lidar_line_tolerance:
+  scan_line_tolerance:
     type: float
     unit: 'm'
     meaning: residuo maximo de um eco a reta ajustada
     min: 0.005
     max: 0.2
     safety: valor alto funde o painel com o que se ve pelo vao
-    evidence: ruido do LiDAR no perfil e 0.01 m; 0.03 sao tres desvios
-  lidar_min_points:
+    evidence: 'medido com o LiDAR: ruido 0.01 m, 0.03 sao tres desvios. A varredura estereo e mais ruidosa e o valor precisa ser medido de novo (ADR 0020)'
+  scan_min_points:
     type: int
     unit: '-'
     meaning: numero minimo de ecos na reta do painel
@@ -1263,15 +1351,15 @@ perception:
     max: 500
     safety: poucos ecos dao um angulo que parece preciso e nao e
     evidence: 'medido com 69 ecos a 1.7 m, residuo 10.6 mm, erro 0.14 deg'
-  lidar_max_disagreement_deg:
+  scan_max_disagreement_deg:
     type: float
     unit: 'deg'
-    meaning: desalinhamento maximo entre a reta do LiDAR e o plano achado pela visao
+    meaning: desalinhamento maximo entre a reta da varredura e o plano achado pela visao
     min: 2
     max: 80
     safety: sem este teste o RANSAC prefere a parede do corredor, longa e na direcao do olhar
     evidence: 'o plano de visao erra ate 7 graus; 25 aceita o painel real e recusa a parede lateral, medida com 15 m de extensao contra 1.5 m do painel'
-  lidar_min_span:
+  scan_min_span:
     type: float
     unit: 'm'
     meaning: extensao minima dos ecos ao longo da reta
@@ -1707,7 +1795,15 @@ window_traverse:
     min: 0.05
     max: 1
     safety: correcao rapida demais vira oscilacao dentro do vao
-    evidence: '0.25 m/s; o shield limita de novo por max_speed'
+    evidence: '0.15; com 0.25 e ganho 1.2 o alinhamento cruzou o zero 8 vezes em 495 amostras (run 20260914T025237)'
+  lateral_damping:
+    type: float
+    unit: '-'
+    meaning: ganho amortecedor sobre a velocidade lateral e vertical medidas (odom), subtraido do termo proporcional
+    min: 0
+    max: 5
+    safety: amortecimento alto atrasa a chegada ao alinhamento; sem ele a malha de velocidade do autopiloto, que atrasa, faz o proporcional puro cacar o alvo
+    evidence: '0.8; sem amortecimento o erro lateral teve desvio-padrao 26 mm, faixa -74..+31 mm e 8 cruzamentos de zero em 495 amostras (run 20260914T025237)'
   standoff:
     type: float
     unit: 'm'
@@ -1723,7 +1819,11 @@ window_traverse:
     min: 0.1
     max: 2
     safety: avancar demais cego bate no painel do outro lado
-    evidence: '0.60 m alem do centro reserva mais de meio drone para liberar o painel; nunca integrar velocidade pedida'
+    evidence: '0.45 m alem do centro deixa o corpo inteiro fora do painel (meio drone
+      0.25 m) e entrega o bastao a 1.07 m da barra vermelha, no limite do setor util
+      +-35 graus medido na bancada de 14/set (ADR 0020); 0.60 m terminou a travessia
+      cega em plano+0.63 e, sem sucessor, o veiculo deslizou ate 3.36 m (run
+      20260914T035040.474507Z-sim-sim_m1_gps_full_attempt)'
   detection_timeout:
     type: float
     unit: 's'
@@ -1944,7 +2044,7 @@ bar_under:
   corridor_radius:
     type: float
     unit: m
-    meaning: meia-largura do corredor do LiDAR usado como veto
+    meaning: meia-largura do corredor da varredura usado como veto
     min: 0.1
     max: 1.0
     safety: menor que safety_shield.radius o comportamento declara livre o que o escudo veta
@@ -1957,14 +2057,14 @@ bar_under:
     max: 0.5
     safety: tolerancia larga entrega o veiculo fora da altura do proximo comportamento
     evidence: '0.10 m'
-  lidar_max_age:
+  scan_max_age:
     type: float
     unit: s
     meaning: idade maxima da varredura para ela contar como veto
     min: 0.02
     max: 1.0
     safety: varredura velha carrega o obstaculo de onde o veiculo ja saiu
-    evidence: '0.15 s'
+    evidence: '0.45 s: a varredura sai a taxa da profundidade (8 Hz, ~110 ms de SGBM) desde o ADR 0020; com 0.30, 3% dos ticks paravam o veiculo (run 20260914T021720)'
   detection_timeout:
     type: float
     unit: s
@@ -2008,11 +2108,37 @@ bar_under:
   under_distance:
     type: float
     unit: m
-    meaning: avanco por baixo, medido em odom, ate dar a passagem por feita
+    meaning: 'fallback: avanco por baixo, medido a partir da origem do estagio
+      `under`, quando nenhuma estimativa da barra existe ao entrar nele (nem
+      camera nem memoria em odom) — o caso comum fecha por `under_clearance`,
+      relativo a barra'
     min: 0.5
     max: 5.0
     safety: curto demais sobe com a segunda barra azul ainda em cima; longo demais entra no standoff dos tubos
-    evidence: '1.4 m: 0.8 + 0.3 entre as barras + 0.3 de corpo e folga'
+    evidence: '1.50 m: valor que fechava o estagio a partir da origem antiga
+      (posicao onde `approach`/`descend` parou, nao a barra); mantido so como
+      fallback desde a revisao 14/set (ADR 0019)'
+  under_clearance:
+    type: float
+    unit: m
+    meaning: 'folga horizontal alem da barra (medida ao entrar em `under`) que
+      define onde a passagem por baixo termina: `under_end` = horizontal ate a
+      barra (alcance*cos(elevacao) da ultima estimativa) + under_clearance'
+    min: 0.1
+    max: 2.0
+    safety: curto demais sobe com a segunda barra azul ainda por cima; longo demais entra no standoff dos tubos
+    evidence: '0.90 m: 0.30 entre as barras + 0.40 de corpo e folga + 0.20 do
+      vies medido na estimativa por camera perto do min_depth. No run
+      20260914T041759.702562Z-sim-sim_m1_gps_circuit_blue, ao entrar em
+      `under` (x=4.77, 1a barra azul em x=5.35, 0.58 m reais) a estimativa
+      deu alcance 0.456 m, elevacao 0.488 rad -> horizontal 0.40 m: vies de
+      -0.18 m (camera 0.07 m a frente do base_link, raio da barra 0.025 m, e
+      o resto e erro da estereo perto de min_depth 0.30 m). Com
+      under_clearance 0.70 o under_end deu 1.10 e a subida comecou em
+      x=5.80, so 0.15 m alem da 2a barra (x=5.65), corpo ainda embaixo dela;
+      no run 20260914T025237.802894Z-sim-sim_m1_gps_circuit_blue (sem esse
+      vies) a subida comecou 0.82 m alem da 2a barra e saiu limpa —
+      0.90 m preserva essa margem quando a estimativa vier enviesada'
   view_gain:
     type: float
     unit: 1/s
@@ -2068,7 +2194,11 @@ tube_pass:
     min: 0.4
     max: 3.0
     safety: 'valor baixo poe o veto do escudo dentro da manobra'
-    evidence: '0.6 m: acima dos 0.34 m que o escudo exige a 0.25 m/s; a entrega do bar_under ja deixa o plano a ~0.4 m e recuar mais volta para as barras azuis'
+    evidence: '0.80 m (revisao 14/set, ADR 0020): a 0.6 m os postes ficam a
+      +-40 graus, fora do setor util +-35 graus medido na bancada de 14/set
+      (ADR 0020); a 0.8 m ficam a +-32 graus (pose de bancada x=6.0 casou os
+      postes com rmse 11 mm, x=6.4 os perdeu). Continua acima dos 0.34 m que
+      o escudo exige a 0.25 m/s'
   distance_tolerance:
     type: float
     unit: 'm'
@@ -2148,7 +2278,8 @@ tube_pass:
     min: 0.5
     max: 5.0
     safety: 'curto demais entrega com o poste de tras ao lado do corpo'
-    evidence: '1.9 m: 0.6 de standoff + 1.0 de profundidade do quadro + 0.3 de corpo e folga'
+    evidence: '2.10 m (revisao 14/set): 0.8 de standoff + 1.0 de profundidade
+      do quadro + 0.3 de corpo e folga, acompanhando o standoff 0.80'
   pass_height:
     type: float
     unit: 'm'
@@ -2237,7 +2368,7 @@ tube_pass:
     max: 5.0
     safety: 'sem dwell um quadro bom basta para avancar'
     evidence: '0.5 s'
-  lidar_max_age:
+  scan_max_age:
     type: float
     unit: 's'
     meaning: 'idade maxima da varredura para o comportamento decidir'
@@ -2269,3 +2400,16 @@ tube_pass:
     max: 10.0
     safety: 'bastao velho e um comportamento que terminou ha muito tempo'
     evidence: '2.0 s'
+  recentre_tolerance:
+    type: float
+    unit: m
+    meaning: 'desvio maximo aceito, em relacao a linha central do quadro (gravada
+      ao entrar em `pass`), para dar o estagio `recentre` por terminado'
+    min: 0.02
+    max: 0.3
+    safety: 'larga demais entrega a janela seguinte com o desvio de exit_offset
+      ainda por corrigir; curta demais nunca fecha e o estagio estoura por tempo'
+    evidence: '0.05 m: mesma ordem de grandeza de lateral_tolerance e
+      distance_tolerance deste comportamento; run 20260914T041759 mostrou a
+      travessia entregando ~0.42 m fora do eixo (exit_offset 0.38 mais deriva),
+      o suficiente para tirar a janela 2 do corredor da varredura'

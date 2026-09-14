@@ -39,7 +39,7 @@ def model_poses(tmp_path):
     return poses
 
 
-@pytest.mark.parametrize('frame', ['lidar_link', 'range_down_link', 'down_cam_link'])
+@pytest.mark.parametrize('frame', ['range_down_link', 'down_cam_link', 'thermal_cam_link'])
 def test_sensor_frames_match_the_model(tmp_path, frame):
     poses = model_poses(tmp_path)
     x, y, z, roll, pitch, yaw = poses[frame]
@@ -59,6 +59,19 @@ def test_down_camera_optical_axis_points_down():
     import math
     import numpy as np
     roll, pitch, yaw = frames_module().CHILDREN['down_cam_optical_frame'][3:]
+    rx = np.array([[1, 0, 0], [0, math.cos(roll), -math.sin(roll)],
+                   [0, math.sin(roll), math.cos(roll)]])
+    ry = np.array([[math.cos(pitch), 0, math.sin(pitch)], [0, 1, 0],
+                   [-math.sin(pitch), 0, math.cos(pitch)]])
+    rz = np.array([[math.cos(yaw), -math.sin(yaw), 0],
+                   [math.sin(yaw), math.cos(yaw), 0], [0, 0, 1]])
+    assert rz @ ry @ rx @ np.array([0, 0, 1]) == pytest.approx([0, 0, -1], abs=1e-5)
+
+
+def test_thermal_camera_optical_axis_points_down():
+    import math
+    import numpy as np
+    roll, pitch, yaw = frames_module().CHILDREN['thermal_cam_optical_frame'][3:]
     rx = np.array([[1, 0, 0], [0, math.cos(roll), -math.sin(roll)],
                    [0, math.sin(roll), math.cos(roll)]])
     ry = np.array([[math.cos(pitch), 0, math.sin(pitch)], [0, 1, 0],

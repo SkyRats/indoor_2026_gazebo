@@ -22,7 +22,7 @@ from sensor_msgs.msg import CameraInfo, Image, LaserScan, Range
 
 PARAMETERS = ('seed', 'latency', 'jitter', 'dropout', 'noise',
               'freeze_start', 'freeze_duration',
-              'lidar_loss_start', 'lidar_loss_duration',
+              'scan_loss_start', 'scan_loss_duration',
               'odom_loss_start', 'odom_loss_duration', 'stereo_offset')
 
 
@@ -91,8 +91,8 @@ class FaultInjection(Node):
         down = self.create_publisher(Range, '/range/down', qos_profile_sensor_data)
         odom = self.create_publisher(
             Odometry, '/localization/backend/odom', qos_profile_sensor_data)
-        self.scan = Channel(self, scan, self.settings['lidar_loss_start'],
-                            self.settings['lidar_loss_duration'])
+        self.scan = Channel(self, scan, self.settings['scan_loss_start'],
+                            self.settings['scan_loss_duration'])
         self.range = Channel(self, down, 0.0, 0.0)
         self.odom = Channel(self, odom, self.settings['odom_loss_start'],
                             self.settings['odom_loss_duration'])

@@ -242,3 +242,39 @@ def classify_border(opening, masks, settings):
     if best < settings['border_colour_ratio'] or best < 2*runner_up:
         return None, ratios
     return name, ratios
+
+
+def colour_on_opening_plane(mask, depth, camera_matrix, opening, settings):
+    """Keep a candidate's colour only on its supporting panel plane.
+
+    A second object with the same paint can be visible through the opening.
+    In HSV both depths become one connected component, filling the frame hole
+    before :func:`colour_hole_quads` can recover its inner edge.  Depth has
+    already established which pixels are the opening and which plane encloses
+    it, so use that evidence to separate the two colour layers.
+
+    Missing depth outside the opening stays eligible: thin painted bars are
+    exactly where stereo commonly has no return.  Pixels geometrically inside
+    the measured opening are always removed, while finite returns outside it
+    must agree with the panel plane.
+    """
+    expected = plane_depth(opening['plane_normal'], opening['plane_centre'],
+                           depth.shape, camera_matrix)
+    finite = np.isfinite(depth) & np.isfinite(expected)
+    on_plane = ~finite | (np.abs(depth-expected) <= settings['depth_tolerance'])
+
+    component = opening['component'].astype(bool)
+    reach = max(settings['surround_ring_px'], settings['border_band_px'])
+    local = cv2.dilate(component.astype(np.uint8),
+                       np.ones((2*reach+1, 2*reach+1), np.uint8)) > 0
+    # Missing stereo on the thin frame can make the geometric component grow
+    # over the paint itself.  Preserve only a narrow unknown band at that
+    # component boundary; unknown same-colour background deeper in the hole
+    # must not fill it again.
+    inside_distance = cv2.distanceTransform(component.astype(np.uint8),
+                                             cv2.DIST_L2, 3)
+    unknown_edge = (component & ~finite
+                    & (inside_distance <= settings['border_band_px']))
+    selected = ((mask > 0) & local & on_plane
+                & (~component | unknown_edge))
+    return (selected.astype(np.uint8)*255)

@@ -51,7 +51,7 @@ def clamp(value, limit):
 
 def clearance_consensus(visual, lidar, odom):
     """Two-of-three clearance, with any fresh contradiction blocking release."""
-    evidence = {'visual': visual, 'lidar': lidar, 'odom': odom}
+    evidence = {'visual': visual, 'scan': lidar, 'odom': odom}
     positives = [name for name, value in evidence.items() if value is True]
     contradictions = [name for name, value in evidence.items() if value is False]
     allowed = len(positives) >= 2 and not contradictions
@@ -331,8 +331,8 @@ class BarCrossPolicy:
     def corridor(self):
         """Metros livres a frente pelo LiDAR, ou None se a varredura nao serve."""
         if (self.scan is None
-                or time.monotonic()-self.scan_at >= self.settings['lidar_max_age']
-                or not -0.05 <= self.now()-self.scan_stamp < self.settings['lidar_max_age']):
+                or time.monotonic()-self.scan_at >= self.settings['scan_max_age']
+                or not -0.05 <= self.now()-self.scan_stamp < self.settings['scan_max_age']):
             return None
         return scan_corridor(self.scan, 1.0, 0.0, self.settings['corridor_radius'],
                              start=self.settings['corridor_radius'])
@@ -472,7 +472,7 @@ class BarCrossPolicy:
             True if self.visual_latched else visual_cleared, None, odom_cleared)
         self.last_clearance_reason = reason
         self.last_clearance_evidence = {
-            'visual_cleared': visual_cleared, 'lidar_cleared': None,
+            'visual_cleared': visual_cleared, 'scan_cleared': None,
             'odom_cleared': odom_cleared, 'positive': positives,
             'contradictory': contradictions}
         seen = self.measured()

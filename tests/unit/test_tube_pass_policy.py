@@ -40,7 +40,7 @@ def scan_of(points, rays=720):
         for k in (-1, 0, 1):
             ranges[(index+k) % rays] = min(ranges[(index+k) % rays], math.hypot(x, y))
     return NS(ranges=ranges, angle_min=-math.pi, angle_increment=inc,
-              range_min=.1, range_max=12., header=NS(frame_id='lidar_link'))
+              range_min=.1, range_max=12., header=NS(frame_id='base_link'))
 
 
 def frame_points(x=1.5, centre=0., back=True):
@@ -128,11 +128,15 @@ def test_approach_without_a_rangefinder_or_a_frame_does_not_advance_blindly():
 
 
 def test_pass_drifts_from_the_entry_to_the_exit_offset_around_the_front_plane_and_hands_over():
+    """Desde o estagio `recentre`, `pass_` nao entrega mais direto: `ATRAVESSOU`
+    avanca para `recentre` (a volta ate a linha central do quadro), e so o
+    `recentre` entrega. O comportamento do `recentre` propriamente dito esta
+    nos testes abaixo."""
     p = policy('pass', x=PROFILE['standoff'], centre=-PROFILE['entry_offset'])   # postes a frente, ja na entrada
     p.side, p.course = 1, ((5.5, 0.), (1., 0.))
     velocity, note = p.pass_(3.0)
     assert note == 'ATRAVESSANDO_POSTES' and velocity[0] == PROFILE['crossing_speed']
-    assert abs(velocity[1]) < 5e-3, 'a 0.6 m do plano a deriva ainda nao comecou'
+    assert abs(velocity[1]) < 5e-3, 'no standoff a deriva ainda nao comecou'
     p.odom = odom_at(5.5+PROFILE['standoff'])                                  # no plano frontal
     p.scan = scan_of([(0.0, .5-PROFILE['entry_offset']), (0.0, -.5-PROFILE['entry_offset']), (1.0, -PROFILE['entry_offset'])])
     velocity, note = p.pass_(3.0)
@@ -205,3 +209,150 @@ def test_inside_the_frame_the_posts_beside_and_the_back_post_ahead_start_the_pas
     assert p.progress_bias == pytest.approx(PROFILE['standoff']+.2, abs=.02)
     velocity, note = p.pass_(.8)
     assert note.startswith('ATRAVESSANDO') and velocity[1] > 0, 'ja passou o plano: a deriva esta em curso'
+
+
+# --- memoria do quadro: a estereo perde os postes antes do standoff (ADR 0020) ---
+
+def test_a_frame_seen_while_waiting_is_remembered_in_odom_and_recalled_in_the_body():
+    p = policy('waiting', x=2.0, centre=.1)
+    p.odom = odom_at(5.0, y=-.2)
+    assert p.behave() == (None, 'AGUARDANDO_BARRAS_AZUIS')
+    assert p.memory is not None
+    assert p.memory[0] == pytest.approx(7.0, abs=.01) and p.memory[1] == pytest.approx(-.1, abs=.01)
+    p.odom = odom_at(6.4, y=.05)                                 # avancou 1.4 m e foi para a esquerda
+    x, centre, back = p.recall()
+    assert x == pytest.approx(.6, abs=.01) and centre == pytest.approx(-.15, abs=.01) and back is True
+
+
+def test_the_memory_follows_the_vehicle_yaw():
+    p = policy('waiting', x=2.0)
+    p.odom = odom_at(5.0)
+    p.measure_frame()
+    p.odom = odom_at(6.0, yaw=math.radians(10))
+    x, centre, _ = p.recall()
+    assert x == pytest.approx(math.cos(math.radians(10)), abs=.01)
+    assert centre == pytest.approx(-math.sin(math.radians(10)), abs=.01)
+
+
+def test_approach_uses_the_remembered_frame_when_the_posts_leave_the_scan():
+    """Run 20260914T020244: bastao a 0.53 m do plano, postes fora dos 70 graus da
+    estereo, 1.09 m 'PROCURANDO' ate parar no poste de tras."""
+    p = policy('waiting', x=2.0)
+    p.odom = odom_at(5.0)
+    p.measure_frame()
+    p.stage = 'approach'
+    p.odom = odom_at(6.47)
+    p.mark_origin()
+    p.scan = scan_of([(1.53, 0.)])                              # so o poste de tras
+    velocity, note = p.approach(1.53)
+    assert note.endswith('_MEMORIA') and note.startswith(('ALINHANDO', 'APROXIMANDO'))
+    assert velocity[0] < 0, 'a 0.53 m do plano, ainda aquem do standoff: volta'
+    assert velocity[1] > 0, 'e vai para a entrada, a esquerda'
+    p.odom = odom_at(7.0-PROFILE['standoff'], y=PROFILE['entry_offset'])   # no standoff do plano lembrado (x=7.0)
+    settled(p)
+    velocity, note = p.approach(1.6)
+    assert note == 'ALINHADO_NA_ENTRADA' and p.stage == 'pass'
+
+
+def test_without_memory_the_blind_search_is_unchanged():
+    p = policy()
+    p.scan = scan_of([])
+    assert p.memory is None
+    assert p.approach(3.0)[1] == 'PROCURANDO'
+
+
+def test_memory_behind_the_vehicle_is_not_a_frame_ahead():
+    """Revisao 14/set (ADR 0020): antes, uma memoria atras do veiculo so era
+    ignorada em `approach` (`recalled[0] > NEAR_M`); agora `recall()` a
+    descarta de vez (`memory=None`) e a primeira nota vira MEMORIA_DESCARTADA
+    (run 20260914T025237: memoria valia -3.79 m no handover e foi usada mesmo
+    assim). So depois, sem memoria nenhuma, volta a ser PROCURANDO."""
+    p = policy('waiting', x=1.0)
+    p.odom = odom_at(5.0)
+    p.measure_frame()
+    p.stage = 'approach'
+    p.odom = odom_at(6.2)                                        # ja passou o plano lembrado
+    p.mark_origin()
+    p.scan = scan_of([])
+    assert p.approach(3.0)[1] == 'MEMORIA_DESCARTADA' and p.memory is None
+    assert p.approach(3.0)[1] == 'PROCURANDO'
+
+
+def test_remember_only_keeps_a_frame_ahead_within_search_distance():
+    """Run 20260914T025237: a memoria gravada em `waiting` vinha de um par a
+    frame_x=3.01, fora de search_distance (2.5 m) — os postes da janela/barra
+    vermelha, nao os do quadro. `remember()` recusa quadro atras do veiculo ou
+    alem de search_distance antes mesmo de guarda-lo."""
+    p = policy('waiting')
+    p.odom = odom_at(5.0)
+    p.remember((-.1, 0., True))
+    assert p.memory is None, 'atras do veiculo nao e esta aproximacao'
+    p.remember((PROFILE['search_distance']+.1, 0., True))
+    assert p.memory is None, 'alem de search_distance nao e mais procurado'
+    p.remember((1.5, 0., True))
+    assert p.memory is not None, 'a frente e dentro do alcance: vale'
+
+
+def test_recall_discards_a_memory_that_fell_behind_after_travelling():
+    """Revisao 14/set: um quadro visto a 3,0 m em `waiting` e, com o veiculo
+    tendo andado 6 m, a memoria cai bem atras do corpo — `recall()` descarta
+    (mesmo caso do run 20260914T025237, do lado de quem usa a memoria). A
+    1,5 m a frente, sem ter andado, ela continua valendo."""
+    p = policy('waiting')
+    p.settings = dict(p.settings, search_distance=4.0)   # so para caber o quadro a 3.0 m nesta memoria de teste
+    p.odom = odom_at(5.0)
+    p.remember((3.0, 0., True))
+    assert p.memory is not None
+    p.odom = odom_at(11.0)                                # andou 6 m
+    assert p.recall() is None and p.memory is None and p.memory_discarded
+    q = policy('waiting')
+    q.odom = odom_at(5.0)
+    q.remember((1.5, 0., True))
+    x, centre, back = q.recall()
+    assert x == pytest.approx(1.5, abs=.01)
+
+
+def test_a_lone_front_post_is_not_the_back_post():
+    """Run 20260914T021720: a 0.5 m do plano so o poste esquerdo cabia na
+    estereo; tomado por poste de tras, o "centro" puxou o veiculo para cima dele."""
+    p = policy('waiting', x=2.0)
+    p.odom = odom_at(5.0)
+    p.measure_frame()                                            # lembra o quadro em x=7.0
+    p.stage = 'pass'
+    p.odom = odom_at(6.5, y=.2)
+    p.scan = scan_of([(.5, .3)])                                 # so o poste frontal esquerdo
+    assert p.find_back_post() is None
+    assert p.lateral_reference()[1] == 'odom'
+    p.scan = scan_of([(.5, .3), (1.5, -.2)])                     # e o de tras, onde a memoria o preve
+    assert p.find_back_post() == pytest.approx((1.5, -.2), abs=.02)
+    q = policy('pass', x=.5)
+    q.memory = None
+    q.scan = scan_of([(.5, .5), (.5, -.5)])                      # sem memoria: postes a +-0.5 nao sao o de tras
+    assert q.find_back_post() is None
+
+
+def test_a_second_pair_far_away_does_not_replace_the_remembered_frame():
+    """Run 20260914T023305: a moldura da segunda janela, 2.7 m adiante, virou
+    "quadro" na travessia e a memoria pulou para la."""
+    p = policy('waiting', x=2.0)
+    p.odom = odom_at(5.0)
+    assert p.measure_frame() is not None
+    p.stage = 'pass'
+    p.odom = odom_at(6.4, y=.1)
+    p.scan = scan_of(frame_points(2.7, centre=1.0, back=False))
+    assert p.measure_frame() is None
+    assert p.memory[0] == pytest.approx(7.0, abs=.02)
+    p.scan = scan_of(frame_points(.6, centre=-.1))               # o mesmo quadro, visto de perto
+    assert p.measure_frame() is not None
+
+
+def test_before_the_pass_the_latest_sighting_replaces_a_false_first_pair():
+    """Run 20260914T025237: um par falso visto cedo ficou como memoria e o
+    quadro real, visto de 2.2 m, foi recusado por discordar dela."""
+    p = policy('waiting', x=2.0, centre=.8)                      # par falso
+    p.odom = odom_at(2.0)
+    assert p.measure_frame() is not None
+    p.odom = odom_at(4.8)
+    p.scan = scan_of(frame_points(2.2))                          # o quadro real, em x=7.0
+    assert p.measure_frame() is not None
+    assert p.memory[0] == pytest.approx(7.0, abs=.02) and abs(p.memory[1]) < .02

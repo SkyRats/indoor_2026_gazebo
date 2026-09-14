@@ -80,6 +80,9 @@ CHAIN = {'command_arbiter', 'safety_shield', 'vehicle_command_bridge', 'health_s
 #: nesta lista e ato deliberado, para que um no de cadeia novo nao se esconda
 #: como comportamento e escape das checagens acima.
 BEHAVIOURS = {'window_traverse', 'bar_cross', 'bar_under', 'tube_pass'}
+# Atuador de missao: nao publica velocidade nem proposta; apenas guarda a
+# chamada unica ao backend do servo/cone.
+AUXILIARY = {'hotbox_release'}
 
 
 def test_the_command_chain_starts_exactly_once():
@@ -91,7 +94,7 @@ def test_the_command_chain_starts_exactly_once():
         'command_arbiter', 'safety_shield', 'vehicle_command_bridge',
         'health_supervisor'].index)
     assert not CHAIN & BEHAVIOURS
-    assert not started - CHAIN - BEHAVIOURS
+    assert not started - CHAIN - BEHAVIOURS - AUXILIARY
 
 
 @pytest.mark.parametrize('name', sorted(BEHAVIOURS))

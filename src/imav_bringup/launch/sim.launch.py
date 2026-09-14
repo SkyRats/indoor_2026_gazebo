@@ -178,12 +178,21 @@ def _setup(context, *args, **kwargs):
             'imav_localization')) / 'launch' / 'localization.launch.py')),
         launch_arguments={'profile_file': str(profile_file)}.items())
 
+    # Com falhas o injetor e o dono de /scan e o depth_scan publica o cru,
+    # como os sensores do modelo fazem com /range/down.
     autonomy = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(str(Path(get_package_share_directory(
             'imav_autonomy')) / 'launch' / 'autonomy.launch.py')),
-        launch_arguments={'profile_file': str(profile_file)}.items())
+        launch_arguments={'profile_file': str(profile_file),
+                          'scan_topic': '/sim/raw/scan' if faults else '/scan'}.items())
 
+    thermal_camera = Node(
+        package='imav_sim', executable='thermal_camera_sim', name='thermal_camera_sim',
+        output='both', parameters=[{'use_sim_time': use_sim_time},
+                                   profile['thermal_camera_sim']])
     after_clock = [sitl, localization, autonomy]
+    if settings['thermal_detection']:
+        after_clock.append(thermal_camera)
     if faults:
         after_clock.append(Node(
             package='imav_sim', executable='fault_injection', name='fault_injection',

@@ -9,8 +9,8 @@ import pytest
 from conftest import CONFIG, ROOT
 from imav_bringup.profiles import load
 from imav_autonomy.perception.opening_geometry import (
-    classify_border, colour_masks, openings)
-from imav_autonomy.perception.lidar_geometry import panel_direction, scan_points
+    classify_border, colour_masks, colour_on_opening_plane, openings)
+from imav_autonomy.perception.scan_geometry import panel_direction, scan_points
 from imav_autonomy.perception.window_geometry import (
     PassageTracker, WindowTargetTracker, colour_hole_quads, estimate_window,
     metric_size_matches, orientation_from_line, transform_matrix,
@@ -241,6 +241,36 @@ def test_colour_names_the_passage_after_depth_has_found_it(colour):
     assert ratios[colour] > ratios['red' if colour == 'blue' else 'blue']
 
 
+def test_depth_separates_blue_frame_from_same_blue_object_behind_it():
+    """Run 20260914T041759: the final frame and background merged in HSV."""
+    cfg = load('sim_m1_perception', CONFIG)['perception']
+    depth = depth_scene('window_in_panel')
+    image = painted('blue')
+    # A blue surface behind the opening touches its blue frame in the image.
+    # Colour alone therefore sees a filled component, not a square hole.
+    image[180:301, 260:381] = (255, 0, 0)
+    raw = colour_masks(image, cfg)['blue']
+    assert not colour_hole_quads(raw, cfg)[1]
+
+    opening = openings(depth, MATRIX, cfg)[0]
+    separated = colour_on_opening_plane(raw, depth, MATRIX, opening, cfg)
+    quads = colour_hole_quads(separated, cfg)[1]
+    assert len(quads) == 1
+    assert quads[0].mean(axis=0) == pytest.approx(
+        opening['depth_quad'].mean(axis=0), abs=2)
+
+
+def test_depth_colour_fusion_keeps_unmeasured_pixels_of_the_thin_frame():
+    """No stereo return on paint is unknown, not a reason to erase colour."""
+    cfg = load('sim_m1_perception', CONFIG)['perception']
+    depth = depth_scene('window_in_panel')
+    mask = colour_masks(painted('blue'), cfg)['blue']
+    depth[mask > 0] = np.nan
+    opening = openings(depth, MATRIX, cfg)[0]
+    separated = colour_on_opening_plane(mask, depth, MATRIX, opening, cfg)
+    assert len(colour_hole_quads(separated, cfg)[1]) == 1
+
+
 def test_unpainted_hole_is_found_but_not_classified():
     """Uma porta e um buraco de verdade; sem pintura, nao pontua e nao interessa."""
     cfg = load('sim_m1_perception', CONFIG)['perception']
@@ -352,7 +382,7 @@ def test_a_long_wall_along_the_view_is_not_the_panel():
     found = panel_direction(points, np.array([1., 0, 0]), np.array([1.7, 0, 0]), cfg)
     assert found is not None
     assert found['span_m'] < 2.0
-    assert found['off_plane_deg'] < cfg['lidar_max_disagreement_deg']
+    assert found['off_plane_deg'] < cfg['scan_max_disagreement_deg']
 
 
 def test_a_hole_with_no_depth_reading_is_unknown_and_not_a_passage():
@@ -482,7 +512,7 @@ def tracked_observation(distance=2.0, target_id=0, **changes):
         'panel_side_support': {side: .9 for side in ('left', 'right', 'top', 'bottom')},
         'background_depth_state': 'MEASURED_BACKGROUND',
         'panel_confirmed': True,
-        'lidar': {'distance_m': 0.01, 'panel_range_m': distance,
+        'scan': {'distance_m': 0.01, 'panel_range_m': distance,
                   'off_plane_deg': 0.2},
         'geometric_fit': True,
     }

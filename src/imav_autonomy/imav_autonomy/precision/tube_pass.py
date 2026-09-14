@@ -34,8 +34,8 @@ class TubePass(Base, TubePassPolicy):
             'entry_offset', 'exit_offset', 'pass_distance', 'pass_height', 'vertical_gain',
             'vertical_speed', 'vertical_tolerance', 'frame_width', 'frame_depth',
             'frame_tolerance', 'blocked_ahead', 'search_distance', 'corridor_radius',
-            'clear_dwell', 'lidar_max_age', 'proposal_ttl', 'stage_timeout',
-            'baton_timeout'])
+            'clear_dwell', 'scan_max_age', 'proposal_ttl', 'stage_timeout',
+            'baton_timeout', 'recentre_tolerance'])
         self.declare_parameter('stop_stage', rclpy.Parameter.Type.STRING)
         self.declare_parameter('handover', rclpy.Parameter.Type.BOOL)
         TubePassPolicy.__init__(self, self.settings,
@@ -86,6 +86,7 @@ class TubePass(Base, TubePassPolicy):
     def report(self, note, velocity):
         ahead = self.corridor() if self.odom is not None else None
         frame = self.frame if time.monotonic()-self.frame_at < 1.0 else None
+        recalled = self.recall() if self.odom is not None else None
         self.status.publish(String(data=json.dumps({
             'stage': self.stage, 'note': note, 'stop_stage': self.stop_stage,
             'handover': self.handover,
@@ -96,10 +97,14 @@ class TubePass(Base, TubePassPolicy):
             'frame_x_m': None if frame is None else frame[0],
             'frame_centre_m': None if frame is None else frame[1],
             'back_post_seen': None if frame is None else frame[2],
+            # O quadro lembrado em odom, trazido ao corpo de agora (ADR 0020).
+            'memory_x_m': None if recalled is None else recalled[0],
+            'memory_centre_m': None if recalled is None else recalled[1],
             'side': self.side,
             'height_m': self.height if self.height_fresh() else None,
             'lateral_m': self.lateral() if self.odom is not None else None,
             'travelled_m': self.travelled() if self.odom is not None else None,
+            'recentre_error_m': self.recentre_error(),
             'velocity': None if velocity is None else list(velocity)})))
 
 

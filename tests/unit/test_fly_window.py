@@ -44,14 +44,33 @@ def test_evaluator_never_requests_motor_cut():
 def pure(*names):
     """Carrega funcoes puras do avaliador sem subir ROS nem voar."""
     tree = ast.parse((ROOT / 'tools/fly_window.py').read_text())
-    wanted = set(names) | {'stage_intervals'}
+    # `stage_measurements` puxa `stage_intervals` e `oscillation`: sao as
+    # funcoes puras de que ela depende, e carregar so ela deixaria o namespace
+    # sem elas (NameError no primeiro uso).
+    wanted = set(names) | {'stage_intervals', 'oscillation'}
     body = [n for n in tree.body
             if (isinstance(n, ast.FunctionDef) and n.name in wanted)
             or (isinstance(n, ast.Assign)
                 and getattr(n.targets[0], 'id', '') in ('WINDOW', 'CAMERA_FORWARD'))]
-    namespace = {'math': math, 'np': __import__('numpy')}
+    namespace = {'math': math, 'np': __import__('numpy'),
+                 'statistics': __import__('statistics')}
     exec(compile(ast.Module(body=body, type_ignores=[]), '<evaluator>', 'exec'), namespace)
     return namespace
+
+
+def test_oscillation_counts_zero_crossings_outside_the_dead_band():
+    """Maximo e assentado nao enxergam um alinhamento que caca o alvo: medido
+    no run 20260914T025237, 8 cruzamentos de zero em 495 amostras com desvio
+    de 26 mm, e o alinhamento ainda terminou dentro da folga. Ruido de
+    milimetros em torno do zero nao conta — contaria dezenas de vezes num
+    alinhamento otimo."""
+    oscillation = pure('oscillation')['oscillation']
+    hunting = oscillation([.05, -.04, .03, -.02, .01, -.02], 'lateral')
+    assert hunting['lateral_zero_crossings'] == 5
+    assert hunting['lateral_std_m'] > 0
+    quiet = oscillation([.002, -.003, .001, -.004, .002], 'lateral')
+    assert quiet['lateral_zero_crossings'] == 0, 'dentro da banda morta nao e oscilacao'
+    assert oscillation([.2], 'vertical') == {'vertical_zero_crossings': 0, 'vertical_std_m': 0.0}
 
 
 def test_lateral_budget_reads_the_envelope_from_vehicle_not_perception():
@@ -154,3 +173,16 @@ def test_the_report_survives_numpy_scalars():
     payload = {'ok': numpy.bool_(True), 'n': numpy.float64(1.5), 'i': numpy.int64(3)}
     assert json.loads(json.dumps(payload, default=namespace['plain'])) == {
         'ok': True, 'n': 1.5, 'i': 3}
+
+
+def test_attempt_all_judges_lateral_budget_per_stage_not_over_the_initial_offset():
+    """Run 20260914T035040: align/approach/traverse dentro da folga por estagio
+    e a travessia completa, e o veredito saiu FAIL porque o maximo lateral
+    sobre o trecho todo incluia os 0.30 m de desvio com que a decolagem entrega
+    o veiculo ao alinhamento."""
+    ok = pure('alignment_ok')['alignment_ok']
+    lateral, vertical = [.30, .15, .05, .01], [.02, .03, .01, .01]
+    assert ok(lateral, vertical, .0835, attempt_all=True)
+    assert not ok(lateral, vertical, .0835, attempt_all=False), 'estagio parado continua julgado pelo maximo'
+    assert not ok(lateral, [.02, .13], .0835, attempt_all=True), 'vertical fora reprova nos dois modos'
+    assert not ok([], [], .0835, attempt_all=True)

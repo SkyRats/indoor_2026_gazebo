@@ -82,6 +82,11 @@ class WindowTraversePolicy:
         self.candidates = 0
         self.rejected = collections.Counter()
         self.crossings = 0
+        #: Histerese do veto vertical (ver `behave`): entra ao passar de
+        #: `vertical_tolerance`, so sai abaixo da metade. Sem isto o veto
+        #: batia na borda da tolerancia e ALTURA_FORA saiu em 98 de ~430
+        #: ticks (run 20260914T025237) — o avanco parava e andava.
+        self.vertical_blocked = False
         self.rearmed = False
         #: Cota em odom da ultima travessia: a janela seguinte e igual a esta
         #: (rulebook V4), e e dela que a busca rearmada parte. Sobrevive ao rearme.
@@ -361,10 +366,26 @@ class WindowTraversePolicy:
         lateral, vertical, distance, source = target
         limit = self.settings['max_lateral_speed']
         gain = self.settings['align_gain']
+        damping = self.settings['lateral_damping']
+        # Velocidade medida do corpo (odom, eixos base_link: x frente, y
+        # esquerda, z cima). Sem odometria recente nao ha o que amortecer;
+        # o termo cai para zero e a formula volta ao P puro de antes.
+        vy_medido = vz_medido = 0.0
+        if self.odom is not None:
+            twist = getattr(self.odom, 'twist', None)
+            if twist is not None:
+                linear = twist.twist.linear
+                vy_medido, vz_medido = linear.y, linear.z
+        # P puro em posicao sobre uma malha de velocidade do autopiloto que
+        # atrasa cacava o alvo: erro lateral com desvio-padrao 26 mm, faixa
+        # -74..+31 mm e 8 cruzamentos de zero em 495 amostras (run
+        # 20260914T025237). O termo em velocidade medida freia a chegada
+        # antes que ela ultrapasse — mais firme, ainda que mais devagar.
+        #
         # Ganho sobre deslocamento em metros, nao sobre angulo: o mesmo erro
         # lateral vira um angulo maior conforme a janela se aproxima, entao
         # ganho angular cresce como 1/distancia justo no trecho sem margem.
-        vy = max(-limit, min(limit, gain*lateral))
+        vy = max(-limit, min(limit, gain*lateral - damping*vy_medido))
         # Correcao vertical propria. Antes isto era zero literal, porque o
         # bridge descartava em silencio qualquer proposta com subida; desde o
         # ADR 0015 o eixo vertical tem limite e veto proprios, e o ADR 0017
@@ -375,14 +396,29 @@ class WindowTraversePolicy:
         #   0.080 m. O comportamento recusava avancar e nao tinha como
         #   corrigir. Duas execucoes que funcionaram pairaram a 1.613 m: a
         #   diferenca entre atravessar e travar era onde a decolagem parava.
+        #
+        # Mesmo amortecimento do lateral (nao ha `lateral_damping` e um
+        # `vertical_damping` separados): a mesma malha de velocidade atrasada
+        # que faz o lateral cacar o alvo faz o vertical tambem, e o sinal do
+        # termo e o mesmo — subtrai a velocidade medida no eixo, freando a
+        # chegada em vez de deixar o erro passar por zero e voltar.
         rise = self.settings['max_vertical_speed']
-        vz = max(-rise, min(rise, gain*vertical))
+        vz = max(-rise, min(rise, gain*vertical - damping*vz_medido))
         # Tolerancia em metros, comparavel aos 133 mm de folga do vao. O teto
         # angular anterior, 0.02 rad, valia 30 mm a 1.5 m — mais apertado que
         # o ruido medido de 3.12 graus, entao o portao de avanco quase nunca
         # abria e o veiculo andava aos passinhos.
         aligned = abs(lateral) <= self.settings['lateral_tolerance']
-        vertical_ok = abs(vertical) <= self.settings['vertical_tolerance']
+        # Histerese no veto vertical: entra ao passar de `vertical_tolerance`,
+        # so sai abaixo da metade dela. Sem isto o veto instantaneo na borda
+        # da tolerancia (8 cm) fez ALTURA_FORA aparecer em 98 de ~430 ticks
+        # do run 20260914T025237 — o avanco parava e andava a cada oscilacao
+        # em torno da fronteira.
+        if self.vertical_blocked:
+            self.vertical_blocked = abs(vertical) > self.settings['vertical_tolerance']*0.5
+        else:
+            self.vertical_blocked = abs(vertical) > self.settings['vertical_tolerance']
+        vertical_ok = not self.vertical_blocked
         if self.stage in ('align', 'approach'):
             target_distance = self.settings['align_distance' if self.stage == 'align' else 'standoff']
             distance_error = distance-target_distance

@@ -72,8 +72,8 @@ a pose enviada ao autopiloto e nunca há dois TFs para a mesma relação.
 | global opcional | RTAB-Map SLAM | consome `/localization/odom` |
 
 A promoção de cuVSLAM depende do benchmark conjunto descrito em
-[vio_benchmark.md](vio_benchmark.md), incluindo depth, percepção, LiDAR,
-segurança e logging. Modernidade do backend não é evidência.
+[vio_benchmark.md](vio_benchmark.md), incluindo depth, percepção, varredura
+derivada da depth, segurança e logging. Modernidade do backend não é evidência.
 
 ## Frames e sensores
 
@@ -81,9 +81,9 @@ segurança e logging. Modernidade do backend não é evidência.
 map --correção global opcional--> odom --VIO contínua--> base_link
                                                        ├─ zed/câmeras ópticas
                                                        ├─ imu_link
-                                                       ├─ lidar_link
                                                        ├─ range_down_link
-                                                       └─ down_cam_link
+                                                       ├─ down_cam_link
+                                                       └─ thermal_cam_link
 ```
 
 Na simulação, os olhos têm frames ópticos distintos, baseline de `0,063 m`,
@@ -97,8 +97,13 @@ câmera depth perfeita baseada em z-buffer.
 | `/localization/status` | `std_msgs/String` JSON | adapter / bridge e supervisor |
 | `/localization/external_nav_status` | `std_msgs/String` JSON | bridge / supervisor |
 | `/ap/tf` | `tf2_msgs/TFMessage` | `external_nav_bridge` / AP_DDS |
-| `/scan` | `sensor_msgs/LaserScan` | sensor ou fault injection / safety |
+| `/perception/depth/image` | `sensor_msgs/Image` 32FC1 | `stereo_depth` (sim) ou ZED / `depth_scan`, `window_rgbd` |
+| `/scan` | `sensor_msgs/LaserScan` em `base_link` | `depth_scan` (faixa da profundidade, ADR 0020) ou fault injection / safety |
 | `/range/down` | `sensor_msgs/Range` | sensor ou fault injection / supervisor |
+| `/thermal/image_raw` | `sensor_msgs/Image` 32FC1 Celsius | câmera térmica real ou `thermal_camera_sim` / `thermal_detector` |
+| `/perception/hot_boxes` | `std_msgs/String` JSON | `thermal_detector` / guarda de soltura da Missão 3 |
+| `/payload/release` | `std_srvs/Trigger` | guarda de soltura / backend de servo ou plugin Gazebo |
+| `/payload/status` | `std_msgs/String` JSON | backend do atuador / guarda de soltura |
 | `/perception/passages` | `std_msgs/String` JSON | `window_rgbd` / observações geométricas brutas e avaliadores |
 | `/perception/window_track` | `std_msgs/String` JSON | `window_rgbd` / `window_traverse` |
 | `/perception/bars` | `std_msgs/String` JSON | `window_rgbd` / `bar_cross` |
@@ -124,9 +129,10 @@ proposal {source, stamp, TTL, priority, frame, mode}
 
 Prioridade: `emergency > recovery > precision > navigation > legacy`.
 Comando vencido vira zero. A frenagem usa
-`d_stop = v × latency + v²/(2 × deceleration) + margin`, em SI, e o LiDAR
-mantém temporalmente uma detecção fina para que um frame sem eco não libere a
-trajetória.
+`d_stop = v × latency + v²/(2 × deceleration) + margin`, em SI, e o filtro
+temporal da varredura mantém uma detecção fina para que um frame sem eco não
+libere a trajetória. A varredura cobre só o campo de visão da câmera e não
+mede superfície sem textura ([ADR 0020](adr/0020-varredura-pela-profundidade-estereo.md)).
 
 ## Inicialização
 
@@ -164,6 +170,8 @@ ExternalNav e é proibido em hardware. Ver [ADR 0013](adr/0013-gps-sitl-para-iso
 | | simulação | hardware |
 |---|---|---|
 | sensores | Gazebo | ZED Mini e drivers reais |
+| câmera térmica | backend radiométrico 32FC1; verdade do mundo confinada ao `imav_sim` | driver radiométrico publica o mesmo 32FC1 |
+| soltura | junta física destacável e gravidade | backend de servo implementa `/payload/release` e `/payload/status` |
 | autopiloto | SITL | controlador real via AP_DDS |
 | relógio | `/clock` | relógio do sistema |
 | localização | `sim_cuvslam` | `hardware_zed_vio` ou `hardware_cuvslam` |

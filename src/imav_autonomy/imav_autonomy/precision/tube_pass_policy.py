@@ -9,10 +9,15 @@ tras (ideia do operador).
 
 Quem mede o que:
 
-- **LiDAR mede o quadro.** No plano de varredura os postes sao ecos
-  compactos; dois deles a ~1,0 m um do outro no mesmo alcance sao o plano
-  frontal (`find_frame`) e um terceiro ~1,0 m atras confirma. Os postes das
-  janelas estao a 1,5 m e nao casam. A camera nao mede: a travessa e um
+- **A varredura mede o quadro.** Nela os postes sao ecos compactos; dois
+  deles a ~1,0 m um do outro no mesmo alcance sao o plano frontal
+  (`find_frame`) e um terceiro ~1,0 m atras confirma. Os postes das janelas
+  estao a 1,5 m e nao casam. Desde o ADR 0020 a varredura vem da estereo e
+  cobre so ~70 graus: a menos de ~0,9 m do plano os dois postes saem do
+  campo de visao, e o bastao chega a ~0,5 m dele (run 20260914T020244:
+  1,09 m "procurando" ate parar no poste de tras). Por isso o quadro visto
+  de longe — ainda em `waiting`, por baixo das barras azuis — fica
+  **lembrado em odom** e a aproximacao o usa quando os postes somem. A camera nao mede: a travessa e um
   tubo vermelho sobre um tapete vermelho, e no dataset
   `artifacts/datasets/travessa_tubos` (72 poses) o detector por cor a achou
   em 1 de 66 quadros (`bar_min_aspect`, `bar_min_span_px`,
@@ -30,8 +35,10 @@ Quem mede o que:
 
 Estagios: `approach` chega a `standoff` do plano frontal ja na altura e na
 lateral de entrada (postes pelo LiDAR, altura pelo rangefinder); `pass`
-avanca `pass_distance` seguindo a diagonal por odom; `done` entrega a
-janela rearmada. Nada aqui depende de tempo.
+avanca `pass_distance` seguindo a diagonal por odom; `recentre` volta por
+odom a linha central do quadro (a diagonal deixa o veiculo `exit_offset` ao
+lado dela) antes de entregar; `done` entrega a janela rearmada. Nada aqui
+depende de tempo.
 """
 import json
 import math
@@ -40,7 +47,7 @@ import time
 from ..safety.corridor import scan_corridor, scan_points
 from .handover import under_handover_complete
 
-STAGES = ('waiting', 'approach', 'pass', 'done')
+STAGES = ('waiting', 'approach', 'pass', 'recentre', 'done')
 #: Menor eco util a frente e maior distancia em que o quadro e procurado.
 NEAR_M, FAR_M = 0.30, 3.5
 #: Quebra de agrupamento entre ecos vizinhos (tubo de 0,10 m da 2 a 6 ecos).
@@ -156,10 +163,16 @@ class TubePassPolicy:
         self.height_at = -math.inf
         self.frame = None
         self.frame_at = -math.inf
+        #: Centro do plano frontal em odom (x, y) e se o poste de tras foi visto.
+        self.memory = None
         self.side = 0
         self.course = None
+        #: Linha central do quadro em odom (ponto, direcao), gravada ao
+        #: entrar em `pass`; `recentre` volta a ela antes de entregar.
+        self.centre_line = None
         self.stage_origin = None
         self.progress_bias = 0.0
+        self.memory_discarded = False
 
     # ---- defaults for standalone (non-ROS) use ---------------------------
 
@@ -204,8 +217,8 @@ class TubePassPolicy:
 
     def scan_usable(self):
         return not (self.scan is None
-                    or time.monotonic()-self.scan_at >= self.settings['lidar_max_age']
-                    or not -0.05 <= self.now()-self.scan_stamp < self.settings['lidar_max_age'])
+                    or time.monotonic()-self.scan_at >= self.settings['scan_max_age']
+                    or not -0.05 <= self.now()-self.scan_stamp < self.settings['scan_max_age'])
 
     def corridor(self, vx=1.0, vy=0.0):
         if not self.scan_usable():
@@ -222,9 +235,72 @@ class TubePassPolicy:
             return None
         frame = find_frame([tuple(p) for p in points], self.settings['frame_width'],
                            self.settings['frame_depth'], self.settings['frame_tolerance'])
+        if frame is not None and not self.agrees_with_memory(frame):
+            # Run 20260914T023305: na travessia um par a 2.7 m (a moldura da
+            # segunda janela) passou por quadro e sobrescreveu a memoria.
+            return None
         if frame is not None:
             self.frame, self.frame_at = frame, time.monotonic()
+            self.remember(frame)
         return frame
+
+    def agrees_with_memory(self, frame):
+        """Na travessia um quadro novo so vale se for o lembrado.
+
+        Antes dela a ultima vista vence: a primeira pode ser um par falso
+        (run 20260914T025237: memoria 3.8 m atras do veiculo na entrega, e o
+        quadro real, visto de 2.2 m, recusado por discordar dela).
+        """
+        recalled = self.recall()
+        if recalled is None or self.stage != 'pass':
+            return True
+        tolerance = 2*self.settings['frame_tolerance']
+        return abs(frame[0]-recalled[0]) <= tolerance and abs(frame[1]-recalled[1]) <= tolerance
+
+    def remember(self, frame):
+        """Guarda o centro do plano frontal em odom, para quando os postes sumirem.
+
+        So memoriza um quadro plausivel: a FRENTE do veiculo (x>0) e dentro de
+        `search_distance`. Sem isto, um par de postes visto ainda em `waiting`
+        podia ser outra coisa (run 20260914T025237: memoria gravada em
+        `waiting` a frame_x=3.01 eram os postes da janela/barra vermelha, e no
+        handover valia -3.79 m, ATRAS do veiculo, e a aproximacao a usou).
+        """
+        if self.odom is None:
+            return
+        x, centre, back = frame
+        if not 0.0 <= x <= self.settings['search_distance']:
+            return
+        px, py, yaw = self.pose()
+        cos, sin = math.cos(yaw), math.sin(yaw)
+        self.memory = (px+x*cos-centre*sin, py+x*sin+centre*cos, back)
+
+    def recall(self):
+        """O quadro lembrado no corpo de agora: (x do plano, y do centro, poste de tras).
+
+        So o centro e lembrado; o plano e suposto perpendicular ao rumo, que o
+        comportamento nao muda. A odometria deriva 10-20 cm ao longo do run
+        (ADR 0019), e da vista de longe ao standoff sao menos de 2 m.
+
+        Descarta memoria que ja ficou para tras (x<=0) ou alem de
+        `search_distance`: nao e mais o quadro desta aproximacao (mesmo caso
+        do run 20260914T025237 acima, visto do lado de quem chega a usar a
+        memoria em vez de grava-la). `memory_discarded` avisa uma vez, para o
+        chamador trocar a nota por `MEMORIA_DESCARTADA` em vez de silenciosamente
+        seguir procurando.
+        """
+        if self.memory is None:
+            return None
+        mx, my, back = self.memory
+        px, py, yaw = self.pose()
+        dx, dy = mx-px, my-py
+        x = dx*math.cos(yaw)+dy*math.sin(yaw)
+        y = -dx*math.sin(yaw)+dy*math.cos(yaw)
+        if not 0.0 <= x <= self.settings['search_distance']:
+            self.memory = None
+            self.memory_discarded = True
+            return None
+        return (x, y, back)
 
     def measure_inside(self):
         if not self.scan_usable():
@@ -248,8 +324,22 @@ class TubePassPolicy:
         if points is None:
             return None
         reach = self.settings['frame_depth']+self.settings['standoff']
-        posts = [c for c in clusters([tuple(p) for p in points])
-                 if NEAR_M < c[0] < reach and abs(c[1]) < self.settings['frame_width']*.6]
+        found = clusters([tuple(p) for p in points])
+        recalled = self.recall()
+        if recalled is not None:
+            # Com o quadro lembrado o poste de tras tem lugar previsto: a
+            # `frame_depth` do plano, no centro. Sem isto, a 0.5 m do plano a
+            # estereo ve um so poste frontal (o outro esta fora dos ~70
+            # graus) e ele passava por poste de tras — run 20260914T021720:
+            # o veiculo seguiu "o centro" ate bater no poste esquerdo.
+            x, centre, _ = recalled
+            tolerance = 2*self.settings['frame_tolerance']
+            posts = [c for c in found
+                     if NEAR_M < c[0] and abs(c[0]-(x+self.settings['frame_depth'])) <= tolerance
+                     and abs(c[1]-centre) <= tolerance]
+        else:
+            posts = [c for c in found
+                     if NEAR_M < c[0] < reach and abs(c[1]) < self.settings['frame_width']*.25]
         return min(posts, key=lambda c: c[0]) if posts else None
 
     def lateral_reference(self):
@@ -307,6 +397,22 @@ class TubePassPolicy:
         x, y, yaw = self.pose()
         self.stage_origin = ((x, y), (math.cos(yaw), math.sin(yaw)))
 
+    def mark_centre_line(self, centre):
+        """Grava em odom o eixo do quadro (`centre` no corpo de agora).
+
+        Capturado ao entrar em `pass`, antes do deslocamento de
+        `entry_offset`/`exit_offset` que a diagonal usa para desviar dos
+        postes. `recentre` volta a esta linha antes de entregar, para a
+        proxima janela nao herdar o desvio (o mesmo formato de `self.course`:
+        um ponto em odom e a direcao do rumo naquele instante).
+        """
+        if self.odom is None:
+            self.centre_line = None
+            return
+        px, py, yaw = self.pose()
+        cos, sin = math.cos(yaw), math.sin(yaw)
+        self.centre_line = ((px-centre*sin, py+centre*cos), (cos, sin))
+
     def hold(self, good):
         self.stable_since = (self.stable_since or time.monotonic()) if good else None
         return (self.stable_since is not None
@@ -344,6 +450,9 @@ class TubePassPolicy:
                 return None, 'ENTREGUE'
             return (0.0, 0.0, 0.0, 0.0), 'PARADO'
         if self.stage == 'waiting':
+            # Por baixo das barras azuis os dois postes ainda cabem no campo
+            # de visao; e daqui que o quadro fica lembrado.
+            self.measure_frame()
             if not self.baton() or STAGES.index('approach') > stop:
                 return None, 'AGUARDANDO_BARRAS_AZUIS'
             self.advance('approach')
@@ -364,7 +473,18 @@ class TubePassPolicy:
         vz = self.vertical()
         if vz is None:
             return (0.0, 0.0, 0.0, 0.0), 'SEM_RANGEFINDER'
-        frame = self.measure_frame()
+        frame, source = self.measure_frame(), ''
+        if frame is None:
+            recalled = self.recall()
+            if recalled is not None and recalled[0] > NEAR_M:
+                frame, source = recalled, '_MEMORIA'
+            elif self.memory_discarded:
+                # recall() acabou de jogar fora uma memoria atras do veiculo
+                # ou alem de search_distance (run 20260914T025237: valia
+                # -3.79 m no handover e foi usada mesmo assim). Avisa uma vez;
+                # nos ticks seguintes, sem memoria, e so PROCURANDO.
+                self.memory_discarded = False
+                return (0.0, 0.0, vz, 0.0), 'MEMORIA_DESCARTADA'
         if frame is None:
             inside = self.measure_inside()
             if inside is not None:
@@ -374,6 +494,7 @@ class TubePassPolicy:
                 self.side = self.side or 1
                 px, py, yaw = self.pose()
                 self.course = ((px, py), (math.cos(yaw), math.sin(yaw)))
+                self.mark_centre_line(centre)
                 self.advance('pass')
                 self.progress_bias = self.settings['standoff']-x_front
                 return (0.0, 0.0, 0.0, 0.0), 'JA_DENTRO'
@@ -397,10 +518,12 @@ class TubePassPolicy:
         if self.hold(aligned):
             px, py, yaw = self.pose()
             self.course = ((px, py), (math.cos(yaw), math.sin(yaw)))
+            self.mark_centre_line(centre)
             self.advance('pass')
             self.progress_bias = 0.0
             return (0.0, 0.0, 0.0, 0.0), 'ALINHADO_NA_ENTRADA'
-        return (vx, vy, vz, 0.0), 'ALINHANDO' if abs(error) <= self.settings['distance_tolerance'] else 'APROXIMANDO'
+        return (vx, vy, vz, 0.0), ('ALINHANDO' if abs(error) <= self.settings['distance_tolerance']
+                                   else 'APROXIMANDO')+source
 
     def pass_(self, ahead):
         """Por cima da travessa e em diagonal ate a lateral de saida, por odom.
@@ -419,7 +542,7 @@ class TubePassPolicy:
         self.blocked_since = None
         advanced = self.travelled()+self.progress_bias
         if advanced >= self.settings['pass_distance']:
-            self.advance('done')
+            self.advance('recentre')
             return (0.0, 0.0, 0.0, 0.0), 'ATRAVESSOU'
         # A deriva comeca `DRIFT_BEFORE_M` antes do plano frontal e termina
         # `DRIFT_AFTER_M` depois dele, nao no poste de tras: com o alvo no
@@ -440,3 +563,39 @@ class TubePassPolicy:
         if vz is None:
             return (0.0, vy, 0.0, 0.0), 'SEM_RANGEFINDER'
         return (self.settings['crossing_speed'], vy, vz, 0.0), 'ATRAVESSANDO_'+source.upper()
+
+    def recentre_error(self):
+        """Desvio atual (m, positivo a esquerda) da linha central do quadro, ou None."""
+        if self.centre_line is None or self.odom is None:
+            return None
+        (x0, y0), (cos, sin) = self.centre_line
+        x, y, _ = self.pose()
+        return -(x-x0)*sin+(y-y0)*cos
+
+    def recentre(self, ahead):
+        """Volta, so por lateral, a linha central do quadro antes de entregar.
+
+        Depois de `ATRAVESSOU` o veiculo esta a `exit_offset` a esquerda do
+        eixo do quadro (`mark_centre_line`, gravada ao entrar em `pass`); um
+        P com `lateral_gain`/`lateral_speed`, `vx=0`, o traz de volta, ate o
+        desvio caber em `recentre_tolerance` **e** a velocidade lateral medida
+        (odom, eixo do corpo) cair abaixo de 0.05 m/s — so o erro de posicao
+        deixava `hold()` fechar no meio da freada, com o veiculo ainda
+        deslizando por cima da linha. Sem linha gravada (nao deveria
+        acontecer: todo caminho para `pass` grava uma) entrega direto, com a
+        nota `SEM_LINHA_CENTRAL`.
+        """
+        error = self.recentre_error()
+        if error is None:
+            self.advance('done')
+            return (0.0, 0.0, 0.0, 0.0), 'SEM_LINHA_CENTRAL'
+        vy = clamp(-self.settings['lateral_gain']*error, self.settings['lateral_speed'])
+        measured = 0.0
+        twist = getattr(self.odom, 'twist', None)
+        if twist is not None:
+            measured = twist.twist.linear.y
+        aligned = abs(error) <= self.settings['recentre_tolerance'] and abs(measured) < 0.05
+        if self.hold(aligned):
+            self.advance('done')
+            return (0.0, 0.0, 0.0, 0.0), 'RECENTRADO'
+        return (0.0, vy, 0.0, 0.0), 'RECENTRANDO'

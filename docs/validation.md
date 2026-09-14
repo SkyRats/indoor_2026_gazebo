@@ -10,7 +10,7 @@ sem checagens puladas e sem processos remanescentes. Ele validou no Ubuntu
 22.04 x86_64:
 
 - Gazebo Classic 11, ArduPilot SITL/AP_DDS e MicroXRCEAgent;
-- imagens esquerda, direita e inferior, LiDAR 2D e rangefinder;
+- imagens esquerda, direita e inferior, `/scan` derivado da profundidade estéreo (ADR 0020) e rangefinder;
 - cuVSLAM com a câmera estéreo frontal e a IMU, a 30,15 Hz e 11 ms de latência
   observada;
 - `/localization/odom` contínuo, TF `odom -> base_link` e ExternalNav em
@@ -42,6 +42,62 @@ A mesma medição encontrou saturação na câmera inferior: média de intensida
 world e os parâmetros ópticos conferem com o legacy; a causa fotométrica ainda
 precisa ser corrigida antes de usar essa câmera na odometria multicâmera. O
 smoke atual valida chegada e geometria básica da imagem, não exposição.
+
+## Calibração da varredura estéreo (14 de setembro de 2026)
+
+Bancada, não voo: a pose vem de teleporte por `/set_entity_state`, o que
+corrompe o EKF se algo estivesse voando na mesma pilha — nenhum número aqui
+vale como validação de comportamento de voo, só a qualidade geométrica do
+`/scan` parado contra o ray-casting da arena e do `indoor_hall` ao redor.
+Ferramenta e procedimento em
+[runbook.md](runbook.md#calibrar-a-varredura-estéreo-contra-a-geometria-bancada);
+decisão e contrato da varredura no [ADR 0020](adr/0020-varredura-pela-profundidade-estereo.md).
+
+Corrida válida (a pose precisa ser republicada durante toda a coleta, não só
+durante o settle — as três primeiras tentativas mediram com o veículo caído
+no chão sem avisar):
+`artifacts/scan_calibration/20260914T032537.595657Z-sim-sim_m1_perception_hall_segurado/`
+(9 poses, `calibration.json` + um PNG por pose).
+
+- **Erro casado por faixa de distância** (raios com esperado e medido
+  finitos, |erro| ≤ 0,10 m): abaixo de 2 m, viés entre −12 e +13 mm e rmse
+  entre 7 e 14 mm (poses 1, 2, 5, 7, 8); entre 2 e 4 m, viés entre −24 e
+  +47 mm e rmse entre 45 e 65 mm.
+- **Setor útil.** Raios perdidos com esperado < 3,5 m, por |ângulo| em bins
+  de 5°, excluindo a pose em frente à barra vermelha (perde por outro
+  motivo, abaixo): 0–5° → 14 (é o `tube_diag` modelado como poste vertical
+  pelo ray-casting — ressalva do modelo esperado, não do sensor); 10° → 2;
+  20° → 1; 30° → 5; 35° → 108; 40° → 80. Casa até ~34° e esvazia a partir de
+  35°: **setor útil medido ±35°**, contra ±44,9° de cobertura da câmera.
+- **Barra vermelha de frente, a 0,8 m** (pose x=3,2 y=0 z=1,6): 0 raios
+  tocam a barra, 164 raios perdidos ao longo de todo o setor, e 18 ecos a
+  0,43 m em −9° — o artefato do modo 3WAY do StereoSGBM que o ADR 0020 já
+  descreve. **O escudo não vê a barra vermelha pela varredura nesta pose.**
+- **Corredor de tubos.** Pose a x=6,4 (afastamento de 0,6 m do quadro): os
+  postes frontais ficam a ±40°, fora do setor útil — perdidos. Pose a
+  x=6,0: os postes a ±26,6° casam, rmse 11 mm. Dentro do quadro, em
+  (7,5, ±0,25, 0,76): o poste de trás casa, rmse 7 mm.
+- **Consequência para o bastão da Missão 1** ([ADR 0019](adr/0019-circuito-da-missao-1-por-bastoes.md)):
+  com ±35° de setor útil, ver os dois postes de um plano exige distância ≥
+  meia-largura / tan(35°) — 0,71 m do plano dos tubos (postes a ±0,5 m) e
+  1,07 m do plano das barras (postes a ±0,75 m), antes de descontar
+  qualquer folga de aproximação.
+
+## Circuito da Missão 1 (14 de setembro de 2026)
+
+O voo `20260914T044733.409814Z-sim-sim_m1_gps_circuit_blue`, executado com
+GUI em `ROS_DOMAIN_ID=76`, terminou `PASS` e pousou/desarmou automaticamente.
+O relatório está em `artifacts/runs/<id>/flight/report.json` e registrou:
+
+- barra vermelha cruzada com 0,195 m de menor folga vertical;
+- barras azuis cruzadas por baixo com 0,186 m de folga;
+- quadro de tubos cruzado com 0,069 m de menor margem;
+- segunda janela azul cruzada, `crossings == 2`, com margens lateral de
+  0,110 m e vertical de 0,101 m.
+
+Esta evidência vale para Gazebo/SITL com localização `sitl_gps`. Ela comprova
+o circuito simulado nessa execução; não valida iluminação real, ZED física ou
+voo na Jetson.
 
 ## Limites desta evidência
 

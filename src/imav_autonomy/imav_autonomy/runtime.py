@@ -527,7 +527,22 @@ def release_after_failed_take(node):
     sensores ausentes e a pilha inteira em HOLD. Aqui o grupo e liberado e as
     entidades voltam ao wait set; a mensagem ruim ja foi consumida pelo rmw.
     """
-    for group in node.callback_groups:
+    # `node.subscriptions` e afins sao geradores no Humble: materializados,
+    # porque sao percorridos duas vezes.
+    entity_lists = [list(node.subscriptions), list(node.timers), list(node.services),
+                    list(node.clients), list(node.guards), list(node.waitables)]
+    # O rclpy Humble nao expoe `node.callback_groups`: o grupo de cada entidade
+    # esta nela mesma. Run 20260914T021720: o AttributeError daqui derrubou o
+    # escudo, o supervisor e o bar_under no instante do failsafe — exatamente
+    # quando a recuperacao existia para segurar a pilha.
+    groups = [g for g in [getattr(node, 'default_callback_group', None)] if g is not None]
+    groups += list(getattr(node, 'callback_groups', []))
+    for entities in entity_lists:
+        for entity in entities:
+            group = getattr(entity, 'callback_group', None)
+            if group is not None and not any(group is g for g in groups):
+                groups.append(group)
+    for group in groups:
         lock = getattr(group, '_lock', None)
         if hasattr(group, '_active_entity'):
             if lock is not None:
@@ -535,8 +550,7 @@ def release_after_failed_take(node):
                     group._active_entity = None
             else:
                 group._active_entity = None
-    for entities in (node.subscriptions, node.timers, node.services, node.clients,
-                     node.guards, node.waitables):
+    for entities in entity_lists:
         for entity in entities:
             if getattr(entity, '_executor_event', False):
                 entity._executor_event = False

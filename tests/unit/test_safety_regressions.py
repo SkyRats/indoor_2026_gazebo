@@ -383,7 +383,7 @@ def test_without_a_recent_reading_there_is_no_vertical_motion():
     assert not vertical(height=2.0, altitude=1.0, age=2.0)(0.3, 0.2)
 
 
-def laser(ranges, range_min=.1, range_max=12., frame='lidar_link'):
+def laser(ranges, range_min=.1, range_max=12., frame='base_link'):
     """LaserScan real, com raios igualmente espacados em 360 graus."""
     pytest.importorskip('rclpy')
     from sensor_msgs.msg import LaserScan
@@ -420,7 +420,7 @@ def test_a_nan_ray_still_makes_the_scan_unreadable():
     ranges[2] = math.nan
     assert scan_points(laser(ranges)) is None
     assert scan_corridor(laser(ranges), 1., 0., .23) is None
-    assert scan_points(laser([2.0]*8, frame='base_link')) is None
+    assert scan_points(laser([2.0]*8, frame='lidar_link')) is None
 
 
 def test_the_shield_keeps_the_scan_fresh_despite_self_echoes():

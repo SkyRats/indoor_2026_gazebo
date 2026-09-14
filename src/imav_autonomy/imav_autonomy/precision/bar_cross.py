@@ -83,7 +83,7 @@ class BarCross(Base, BarCrossPolicy):
             'crossing_speed', 'over_distance', 'search_distance', 'clear_dwell',
             'vertical_clearance', 'elevation_margin', 'lateral_gain', 'max_lateral_speed',
             'corridor_radius', 'altitude_tolerance', 'ceiling_margin', 'max_altitude',
-            'lidar_max_age', 'detection_timeout', 'proposal_ttl', 'stage_timeout',
+            'scan_max_age', 'detection_timeout', 'proposal_ttl', 'stage_timeout',
             'baton_timeout', 'bar_range_match', 'bar_height_min', 'bar_height_max',
             'exit_height'])
         self.declare_parameter('stop_stage', rclpy.Parameter.Type.STRING)
@@ -155,7 +155,7 @@ class BarCross(Base, BarCrossPolicy):
             'bar_seen': self.fresh_bar(),
             'bar_tracking_state': self.bar_tracking_state,
             'visual_cleared': self.last_clearance_evidence.get('visual_cleared'),
-            'lidar_cleared': self.last_clearance_evidence.get('lidar_cleared'),
+            'scan_cleared': self.last_clearance_evidence.get('scan_cleared'),
             'odom_cleared': self.last_clearance_evidence.get('odom_cleared'),
             'clearance_reason': self.last_clearance_reason,
             'blocking_class': (None if ahead is None else self.blocking_class(ahead)),

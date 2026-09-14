@@ -59,13 +59,17 @@ def clearance(points, vx, vy, radius, start=0.0):
 
 
 def scan_readable(msg):
-    """Se a varredura se sabe ler: tem ecos, vem do LiDAR e nao tem NaN.
+    """Se a varredura se sabe ler: tem ecos, esta em eixos do corpo e nao tem NaN.
 
     NaN nao e obstaculo nem ausencia: e um sensor que nao respondeu, e a
     resposta segura para isso e vetar (invariante 3).
+
+    O frame e `base_link` porque a varredura e derivada da profundidade
+    estereo ja em eixos do corpo (ADR 0020); o LiDAR 2D que a produzia antes
+    queimou e saiu do veiculo.
     """
     values = list(msg.ranges)
-    return bool(values) and msg.header.frame_id == 'lidar_link' \
+    return bool(values) and msg.header.frame_id == 'base_link' \
         and not any(math.isnan(x) for x in values)
 
 
@@ -103,8 +107,8 @@ def scan_points(msg, self_radius=0.0):
               & (ranges.astype(numpy.float32) > numpy.float32(msg.range_min))
               & (ranges > self_radius)
               & (ranges <= msg.range_max))
-    # O frame do LiDAR so difere do base_link em z, entao x e y do eco sao os
-    # do corpo e a projecao no rumo comandado e direta.
+    # A varredura ja esta em eixos do corpo, entao a projecao no rumo
+    # comandado e direta.
     return numpy.column_stack((ranges[usable]*numpy.cos(angles[usable]),
                                ranges[usable]*numpy.sin(angles[usable])))
 

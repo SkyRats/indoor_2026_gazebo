@@ -7,10 +7,12 @@ target: sim
 
 launch:
   perception: false
+  thermal_detection: false
   window_traverse: false
   bar_cross: false
   bar_under: false
   tube_pass: false
+  hotbox_release: false
   world: precision.world
   localization_provider: cuvslam
   localization_mode: local
@@ -65,12 +67,12 @@ perception:
   red_h_high_min: 170
   depth_tolerance: 0.15
   max_aspect_error: 0.10
-  lidar_max_age: 0.15
-  lidar_plane_tolerance: 0.25
-  lidar_line_tolerance: 0.03
-  lidar_min_points: 20
-  lidar_min_span: 0.30
-  lidar_max_disagreement_deg: 25.0
+  scan_max_age: 0.30
+  scan_plane_tolerance: 0.25
+  scan_line_tolerance: 0.03
+  scan_min_points: 20
+  scan_min_span: 0.30
+  scan_max_disagreement_deg: 25.0
   max_reprojection_error: 3.0
   approach_distance: 0.6
   blue_h_min: 90
@@ -133,10 +135,22 @@ window_traverse:
   # 0.40: a 0.60 o embalo levava o veiculo 0.3 m alem do trecho cego, em cima do
   # obstaculo seguinte, e a aproximacao dele comecava recuando (operador, 13/set).
   crossing_speed: 0.40
-  max_lateral_speed: 0.25
+  # 0.15: com 0.25 e align_gain 1.2 o alinhamento cacava o alvo — erro lateral
+  # com 8 cruzamentos de zero em 495 amostras (run 20260914T025237). Mais
+  # lento no alinhamento, rapido so no trecho cego (crossing_speed acima).
+  max_lateral_speed: 0.15
+  # Amortece align_gain*erro com o termo em velocidade medida (odom): freia a
+  # chegada antes que ultrapasse, em vez de deixar o P puro oscilar sobre a
+  # malha de velocidade atrasada do autopiloto (mesmos 8 cruzamentos acima).
+  lateral_damping: 0.8
   max_vertical_speed: 0.25
   standoff: 0.60
-  blind_distance: 0.60
+  # 0.45: alem do centro do painel deixa o corpo inteiro fora dele (meio
+  # drone e 0.25) e entrega o bastao a 1.07 m da barra vermelha, no limite do
+  # setor util medido (ADR 0020). Com 0.60 a travessia cega terminou a
+  # plano+0.63 e, sem sucessor, o veiculo deslizou ate 3.36 (run
+  # 20260914T035040.474507Z-sim-sim_m1_gps_full_attempt).
+  blind_distance: 0.45
   detection_timeout: 0.5
   proposal_ttl: 0.3
   handover: false
@@ -167,7 +181,9 @@ bar_cross:
   altitude_tolerance: 0.10
   ceiling_margin: 0.15
   max_altitude: 2.50
-  lidar_max_age: 0.15
+  # 0.45: a varredura vem da estereo a 8 Hz e o SGBM leva ~110 ms por quadro;
+  # com 0.30, 3% dos ticks liam LIDAR_VELHO e paravam o veiculo (run 20260914T021720).
+  scan_max_age: 0.45
   detection_timeout: 0.6
   proposal_ttl: 0.3
   stage_timeout: 30.0
@@ -178,11 +194,6 @@ bar_cross:
   exit_height: 1.00
 
 sensors:
-  lidar_samples: 721
-  lidar_hz: 15.0
-  lidar_min: 0.10
-  lidar_max: 12.0
-  lidar_noise: 0.01
   range_hz: 20.0
   range_min: 0.03
   range_max: 7.0
@@ -195,6 +206,25 @@ sensors:
   down_camera_height: 480
   down_camera_hz: 15.0
 
+thermal_camera_sim:
+  thermal_camera_width: 256
+  thermal_camera_height: 192
+  thermal_camera_hz: 20.0
+  thermal_camera_fov: 0.977384
+
+thermal_detection:
+  min_celsius: 50.0
+  min_delta_celsius: 15.0
+  min_area_px: 6
+  max_age: 0.25
+
+hotbox_release:
+  centre_tolerance_ratio: 0.08
+  confirmation_time: 0.50
+  detection_timeout: 0.30
+  min_release_height: 0.50
+  max_release_height: 1.50
+
 fault_injection:
   seed: 2026
   latency: 0.0
@@ -203,8 +233,8 @@ fault_injection:
   noise: 0.0
   freeze_start: 0.0
   freeze_duration: 0.0
-  lidar_loss_start: 0.0
-  lidar_loss_duration: 0.0
+  scan_loss_start: 0.0
+  scan_loss_duration: 0.0
   odom_loss_start: 0.0
   odom_loss_duration: 0.0
   stereo_offset: 0.0
@@ -283,9 +313,23 @@ bar_under:
   climb_speed: 0.30
   # 0.30: por baixo devagar; a 0.40 a subida terminava a 0.4 m do quadro de tubos.
   crossing_speed: 0.30
-  # 1.50: do standoff (0.80 antes da primeira azul) ate 0.15 m alem da segunda
-  # (0.30 atras da primeira) e mais o meio corpo; o valor que passou tres vezes.
+  # Fallback: so usado se nenhuma estimativa da barra existir ao entrar em
+  # `under` (nem camera, nem memoria em odom). 1.50: do standoff (0.80 antes
+  # da primeira azul) ate 0.15 m alem da segunda (0.30 atras da primeira) e
+  # mais o meio corpo; o valor que passou tres vezes contando da origem antiga.
   under_distance: 1.50
+  # 0.30 entre as barras + 0.40 de corpo e folga + 0.20 do vies medido na
+  # estimativa por camera perto do min_depth = 0.90. No run
+  # 20260914T041759.702562Z-sim-sim_m1_gps_circuit_blue, ao entrar em `under`
+  # (x=4.77, 1a barra azul em x=5.35, 0.58 m reais) a estimativa deu alcance
+  # 0.456 m, elevacao 0.488 rad -> horizontal 0.40 m: vies de -0.18 m (camera
+  # 0.07 m a frente do base_link, raio da barra 0.025 m, resto e erro da
+  # estereo perto de min_depth 0.30 m). Com under_clearance 0.70 o under_end
+  # deu 1.10 e a subida comecou em x=5.80, so 0.15 m alem da 2a barra
+  # (x=5.65), corpo ainda embaixo dela; no run 20260914T025237 (sem esse
+  # vies) a subida comecou 0.82 m alem e saiu limpa. `under_end` = horizontal
+  # ate a barra (medido ao entrar em `under`) + under_clearance.
+  under_clearance: 0.90
   search_distance: 2.00
   clear_dwell: 0.5
   vertical_clearance: 0.25
@@ -296,7 +340,9 @@ bar_under:
   corridor_radius: 0.23
   altitude_tolerance: 0.10
   min_height: 0.30
-  lidar_max_age: 0.15
+  # 0.45: a varredura vem da estereo a 8 Hz e o SGBM leva ~110 ms por quadro;
+  # com 0.30, 3% dos ticks liam LIDAR_VELHO e paravam o veiculo (run 20260914T021720).
+  scan_max_age: 0.45
   detection_timeout: 0.6
   proposal_ttl: 0.3
   stage_timeout: 30.0
@@ -308,9 +354,12 @@ bar_under:
 tube_pass:
   stop_stage: waiting
   handover: false
-  # 0.6: a entrega do bar_under ja deixa o plano frontal a ~0.4 m; recuar mais
-  # e voltar para as barras azuis a 0.8 m de altura (run 20260913T204725).
-  standoff: 0.60
+  # 0.80 (revisao 14/set, ADR 0020): a 0.60 m os postes do quadro ficam a
+  # +-40 graus, fora do setor util +-35 graus medido na bancada de 14/set; a
+  # 0.80 ficam a +-32 graus (pose de bancada x=6.0 casou os postes com rmse
+  # 11 mm, x=6.4 os perdeu). Continua acima dos 0.34 m que o escudo exige a
+  # 0.25 m/s.
+  standoff: 0.80
   distance_tolerance: 0.08
   approach_speed: 0.25
   approach_gain: 0.6
@@ -325,10 +374,16 @@ tube_pass:
   # 6 cm atrasado e a borda dele entrava no corredor (runs 204725 e 211251).
   entry_offset: 0.10
   exit_offset: 0.38
-  pass_distance: 1.90
+  # 2.10 (revisao 14/set): 0.8 de standoff + 1.0 de profundidade do quadro +
+  # 0.3 de corpo e folga, acompanhando o standoff 0.80.
+  pass_distance: 2.10
   # Travessa a 0.461 (cota fixa da Fig. 13b) + raio 0.05 + 0.25 de folga: 0.17 m
   # sobre a travessa e 0.21 m sob a diagonal no pior lado, a 0.32 m do centro.
   pass_height: 0.76
+  # Depois de ATRAVESSOU o veiculo esta a exit_offset (0.38 m) do eixo do
+  # quadro: `recentre` volta a ele antes de entregar. 0.05: mesma ordem de
+  # lateral_tolerance/distance_tolerance deste comportamento.
+  recentre_tolerance: 0.05
   vertical_gain: 0.8
   vertical_speed: 0.25
   vertical_tolerance: 0.05
@@ -339,9 +394,10 @@ tube_pass:
   search_distance: 2.50
   corridor_radius: 0.23
   clear_dwell: 0.5
-  # 0.30: tres periodos do LiDAR a 15 Hz; com 0.15 dois quadros perdidos paravam
-  # o veiculo (156 ticks de LIDAR_VELHO na travessia do run 20260913T203850).
-  lidar_max_age: 0.30
+  # 0.45: a varredura vem da estereo a 8 Hz e o SGBM leva ~110 ms por quadro;
+  # com 0.30, 3% dos ticks liam LIDAR_VELHO e paravam o veiculo (run 20260914T021720);
+  # com 0.15, 156 ticks no run 20260913T203850.
+  scan_max_age: 0.45
   proposal_ttl: 0.3
   stage_timeout: 30.0
   baton_timeout: 2.0

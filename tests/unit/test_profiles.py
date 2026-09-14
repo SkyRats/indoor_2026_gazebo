@@ -28,7 +28,7 @@ def test_inheritance_keeps_the_parent_value_when_the_child_is_silent():
 def test_child_overrides_only_what_it_declares():
     smoke = profiles.load('sim_smoke', CONFIG)
     precision = profiles.load('sim_precision', CONFIG)
-    assert smoke['sensors']['lidar_samples'] != precision['sensors']['lidar_samples']
+    assert smoke['sensors']['camera_hz'] != precision['sensors']['camera_hz']
     assert smoke['safety_shield'] == precision['safety_shield']
 
 
@@ -113,7 +113,7 @@ def test_simulation_section_in_a_hardware_profile_is_an_error(tmp_path):
         extends: base
         target: hardware
         sensors:
-          lidar_hz: 10.0
+          camera_hz: 10.0
         """)
     with pytest.raises(profiles.ProfileError, match='sensors'):
         profiles.load('bad', config)

@@ -2,6 +2,7 @@
 
 Stereo: left/right images + CameraInfo -> metric depth and validity image.
 Window: registered RGB-D + CameraInfo + TF -> passages, markers and debug.
+The horizontal scan derived from the depth lives in depth_scan.py.
 Status is STALE without recent processed input; an empty scene is healthy.
 Neither node publishes flight commands or consumes simulator ground truth.
 """
@@ -28,8 +29,9 @@ from ..precision.handover import tubes_handover_complete
 from ..runtime import release_after_failed_take
 from .bar_geometry import (BarTracker, ClimbRateEstimator, bars,
                           triangulate_bar_top_by_odom_parallax)
-from .lidar_geometry import panel_direction, scan_points
-from .opening_geometry import classify_border, colour_masks, openings
+from .scan_geometry import panel_direction, scan_points
+from .opening_geometry import (classify_border, colour_masks,
+                               colour_on_opening_plane, openings)
 from .stereo_geometry import StereoDepth
 from .window_geometry import (PassageTracker, WindowTargetTracker,
                               colour_hole_quads, estimate_window,
@@ -126,8 +128,8 @@ class WindowRGBDNode(Node):
             'red_frame_inner_width', 'red_frame_inner_height',
             'red_aperture_width', 'red_aperture_height',
             'depth_tolerance', 'max_reprojection_error', 'max_aspect_error',
-            'lidar_max_age', 'lidar_plane_tolerance', 'lidar_line_tolerance',
-            'lidar_min_span', 'lidar_max_disagreement_deg',
+            'scan_max_age', 'scan_plane_tolerance', 'scan_line_tolerance',
+            'scan_min_span', 'scan_max_disagreement_deg',
             'surround_near_ratio', 'surface_facing_min',
             'surround_plane_tolerance', 'background_step_m', 'border_colour_ratio',
             'approach_distance', 'envelope_width', 'envelope_height', 'clearance_margin',
@@ -141,7 +143,7 @@ class WindowRGBDNode(Node):
             ('blue_h_min', 'blue_h_max', 'red_h_low_max', 'red_h_high_min',
              'saturation_min', 'value_min', 'min_contour_area_px', 'min_quad_side_px',
              'border_band_px', 'min_opening_area_px', 'min_surface_area_px', 'behind_close_px', 'surround_ring_px', 'quad_match_px',
-             'lidar_min_points', 'bar_min_area_px', 'bar_min_span_px',
+             'scan_min_points', 'bar_min_area_px', 'bar_min_span_px',
              'bar_min_thickness_px', 'bar_geom_max_thickness_px', 'bar_probe_px', 'ground_min_points'))
         self.declare_parameter('bar_classes', rclpy.Parameter.Type.STRING)
         self.cfg['bar_classes'] = self.get_parameter('bar_classes').value
@@ -256,10 +258,13 @@ class WindowRGBDNode(Node):
         """Scan returns in the camera optical frame, or None.
 
         A stale scan is worse than none: the yaw it carries would be the yaw
-        of a wall the vehicle has already turned away from.
+        of a wall the vehicle has already turned away from. Since ADR 0020
+        the scan is the depth_scan band of this same depth stream, so it is
+        no longer evidence independent of the vision plane; it still fixes
+        the yaw the frontal camera cannot observe (ADR 0010).
         """
         scan = self.scan
-        if scan is None or abs(stamp_seconds(scan.header)-stamp) > self.cfg['lidar_max_age']:
+        if scan is None or abs(stamp_seconds(scan.header)-stamp) > self.cfg['scan_max_age']:
             return None
         try:
             tf = self.tf_buffer.lookup_transform(camera_frame, scan.header.frame_id,
@@ -329,20 +334,25 @@ class WindowRGBDNode(Node):
             # Phase 1: global depth-first acquisition.  Colour only labels
             # geometric holes and all raw observations remain on /passages.
             candidates = openings(depth, matrix, self.cfg, trace=acquisition_trace)
-            quads = {name: colour_hole_quads(mask, self.cfg)[1]
-                     for name, mask in masks.items()}
             for opening in candidates:
                 name, ratios = classify_border(opening, masks, self.cfg)
                 if name is None:
                     unpainted += 1
                     continue
-                quad, edge = self.refine(opening, quads[name])
+                # Separate equal-colour objects by depth before looking for
+                # the painted square.  In the last blue window, its frame and
+                # the blue obstacle behind it otherwise become one solid HSV
+                # component and contaminate the border depth estimate.
+                plane_mask = colour_on_opening_plane(
+                    masks[name], depth, matrix, opening, self.cfg)
+                quads = colour_hole_quads(plane_mask, self.cfg)[1]
+                quad, edge = self.refine(opening, quads)
                 kind = 'frame_inner' if edge == 'colour' else 'aperture'
                 panel = (None if scan is None else
                          panel_direction(scan, opening['plane_normal'],
                                          opening['plane_centre'], self.cfg))
                 estimate = estimate_window(
-                    quad, depth, matrix, masks[name], self.cfg,
+                    quad, depth, matrix, plane_mask, self.cfg,
                     self.cfg[f'{name}_{kind}_width'],
                     self.cfg[f'{name}_{kind}_height'],
                     plane=(opening['plane_normal'], opening['plane_centre']),
@@ -357,7 +367,7 @@ class WindowRGBDNode(Node):
                     'edge_source': edge,
                     'border_colour_ratio': ratios[name],
                     'measured_edge': kind,
-                    'lidar': (None if panel is None else {
+                    'scan': (None if panel is None else {
                         k: panel[k] for k in ('points', 'span_m', 'residual_m',
                                               'distance_m', 'off_plane_deg',
                                               'panel_range_m',
@@ -365,7 +375,7 @@ class WindowRGBDNode(Node):
                                               'horizontal_gap_m') if k in panel}),
                     'panel_confirmed': (panel is not None
                                         and panel['plane_disagreement_m']
-                                        <= self.cfg['lidar_plane_tolerance']),
+                                        <= self.cfg['scan_plane_tolerance']),
                     'panel_side_support': opening['panel_side_support'],
                     'measured_width_m': measured[0],
                     'measured_height_m': measured[1],
@@ -493,7 +503,7 @@ class WindowRGBDNode(Node):
             'bar_segment': bar_track.get('segment'),
             'bar_vertical_velocity_px_s': bar_track['vertical_velocity_px_s'],
             'bar_bottom_proximity_ratio': bar_track['bottom_proximity_ratio'],
-            'lidar_cleared': self.bar_decision.get('lidar_cleared'),
+            'scan_cleared': self.bar_decision.get('scan_cleared'),
             'odom_cleared': self.bar_decision.get('odom_cleared'),
             'bar_clearance_reason': self.bar_decision.get('clearance_reason'),
             'bars_measured': sum(1 for b in confirmed_bar if b['range_m'] is not None),
@@ -508,7 +518,7 @@ class WindowRGBDNode(Node):
                 'range_geom_m': b['range_geom_m'], 'range_m': b['range_m'],
                 'elevation_rad': b['elevation_rad'], 'coverage': b['coverage'],
                 'detection_state': b['detection_state']} for b in raw_obstacles],
-            'lidar_available': scan is not None,
+            'scan_available': scan is not None,
             'confidence_used': confidence_used, 'debug_subscribers': self.debug.get_subscription_count(),
             'processing_ms': (self.last_wall-started)*1000})))
 
@@ -674,7 +684,7 @@ class WindowRGBDNode(Node):
             f"bottom={bar.get('bottom_proximity_ratio')} clear={bar.get('visual_cleared')}",
             f"lost={bar.get('lost_reason')}",
             (f"2/3 v={decision.get('visual_cleared')} "
-             f"l={decision.get('lidar_cleared')} o={decision.get('odom_cleared')} "
+             f"l={decision.get('scan_cleared')} o={decision.get('odom_cleared')} "
              f"why={decision.get('clearance_reason')}"),
         ]
         for index, label in enumerate(window_lines+bar_lines):

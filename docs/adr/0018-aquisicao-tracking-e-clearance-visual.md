@@ -45,6 +45,10 @@ Antes do lock ele executa a busca depth-first global e exige, separadamente:
 
 Entre candidatos válidos, vence a abertura azul pertencente ao painel frontal
 mais próximo no corredor da missão; quantidade de azul não define o ranking.
+Para refinar a borda, a máscara da cor é recortada pela abertura já encontrada
+e pelo plano de profundidade que a envolve. Assim, uma superfície ao fundo com
+o mesmo tom não se une à moldura em um único componente HSV; retorno ausente na
+moldura fina continua desconhecido e não apaga a evidência de cor.
 Ao confirmar, o nó salva pose, plano e cantos em `odom`, atribui um
 `target_id` imutável e desliga a aquisição global.
 

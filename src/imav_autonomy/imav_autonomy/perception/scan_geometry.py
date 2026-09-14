@@ -16,6 +16,12 @@ is 0.010 / 0.8 / sqrt(69), which is 0.09 deg.
 What a single scan plane cannot give is vertical: nothing about the height of
 the opening, and nothing about the panel tilting out of vertical. Those stay
 with the camera and with the assumption that the panel is built plumb.
+
+Since ADR 0020 the scan is no longer a LiDAR: it is the horizontal band of
+the stereo depth (depth_scan.py). The line fit is the same; what changed is
+that its noise is the stereo's, and that it is no longer independent of the
+vision plane it is checked against. The 0.14 deg figure above is the LiDAR's
+and has not been re-measured with the stereo band.
 """
 import math
 
@@ -78,27 +84,27 @@ def panel_direction(points, normal, centre, settings):
     rejecting — a tight gate here would throw away the ends of the wall,
     which are the returns that carry the angle.
     """
-    near = points[np.abs((points-centre) @ normal) <= settings['lidar_plane_tolerance']]
-    if len(near) < settings['lidar_min_points']:
+    near = points[np.abs((points-centre) @ normal) <= settings['scan_plane_tolerance']]
+    if len(near) < settings['scan_min_points']:
         return None
-    fitted = line_fit(near, settings['lidar_line_tolerance'])
+    fitted = line_fit(near, settings['scan_line_tolerance'])
     if fitted is None:
         return None
     direction, line_centre, inliers, residual = fitted
     span = float(np.ptp(inliers @ direction))
-    if len(inliers) < settings['lidar_min_points'] or span < settings['lidar_min_span']:
+    if len(inliers) < settings['scan_min_points'] or span < settings['scan_min_span']:
         return None
     # A reta tem de pertencer ao painel que a visao achou. Sem isto o RANSAC
     # prefere a parede do corredor, que e muito mais longa e corre na direcao
     # do olhar: medido, 15 m de extensao contra 1.5 m do painel real.
     off_plane = math.degrees(math.asin(min(1.0, abs(float(direction @ normal)))))
-    if off_plane > settings['lidar_max_disagreement_deg']:
+    if off_plane > settings['scan_max_disagreement_deg']:
         return None
     disagreement = float(abs(line_centre @ normal-centre @ normal))
     along = np.sort((inliers-centre) @ direction)
     left, right = along[along < 0], along[along > 0]
     gap = (float(right.min()-left.max()) if len(left) and len(right)
-           and right.min()-left.max() > 2*settings['lidar_line_tolerance'] else None)
+           and right.min()-left.max() > 2*settings['scan_line_tolerance'] else None)
     return {'direction': direction, 'centre': line_centre, 'off_plane_deg': off_plane,
             'points': int(len(inliers)), 'span_m': span, 'residual_m': residual,
             # Keep the legacy meaning of distance_m on /passages: agreement

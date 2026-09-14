@@ -18,8 +18,25 @@ import yaml
 #: Tabela legivel em docs/migration.md.
 RENAMED = {
     'safety_shield.max_ttl': 'command_arbiter.max_ttl',
+    # ADR 0020: o /scan deixou de vir de um LiDAR e passou a vir da estereo.
+    'fault_injection.lidar_loss_start': 'fault_injection.scan_loss_start',
+    'fault_injection.lidar_loss_duration': 'fault_injection.scan_loss_duration',
+    'perception.lidar_max_age': 'perception.scan_max_age',
+    'perception.lidar_plane_tolerance': 'perception.scan_plane_tolerance',
+    'perception.lidar_line_tolerance': 'perception.scan_line_tolerance',
+    'perception.lidar_min_points': 'perception.scan_min_points',
+    'perception.lidar_min_span': 'perception.scan_min_span',
+    'perception.lidar_max_disagreement_deg': 'perception.scan_max_disagreement_deg',
+    'bar_cross.lidar_max_age': 'bar_cross.scan_max_age',
+    'bar_under.lidar_max_age': 'bar_under.scan_max_age',
+    'tube_pass.lidar_max_age': 'tube_pass.scan_max_age',
 }
 REMOVED = {
+    'sensors.lidar_samples': 'o modelo nao tem LiDAR; o /scan sai da estereo (ADR 0020)',
+    'sensors.lidar_hz': 'o /scan sai a taxa da profundidade, perception.max_rate (ADR 0020)',
+    'sensors.lidar_min': 'o alcance do /scan e perception.min_depth (ADR 0020)',
+    'sensors.lidar_max': 'o alcance do /scan e perception.max_depth (ADR 0020)',
+    'sensors.lidar_noise': 'o ruido do /scan e o da estereo, nao um parametro (ADR 0020)',
     'vision_pose_bridge.max_age': 'virou external_nav_bridge.odom_timeout',
     'vision_pose_bridge.odom_topic': 'a ponte agora consome /localization/odom fixo',
     'stereo_odometry.odom_frame_id': 'backend RTAB-Map deixou o fluxo padrao',
@@ -182,7 +199,7 @@ def validate(profile, schema):
         if profile['launch']['localization_provider'] == 'sitl_gps':
             if target != 'sim' or profile['launch']['localization_mode'] != 'local':
                 errors.append('sitl_gps permitido somente em simulacao local, nunca hardware/mapping')
-        for section, pairs in [('sensors', [('lidar_min','lidar_max'),('range_min','range_max')]),
+        for section, pairs in [('sensors', [('range_min','range_max')]),
                                ('health_supervisor', [('degraded_covariance','max_covariance')])]:
             for low, high in pairs:
                 if section in profile and profile[section][low] >= profile[section][high]:
@@ -198,6 +215,8 @@ def validate(profile, schema):
             errors.append('launch.bar_under exige launch.bar_cross com bar_cross.handover: true')
         if launch['tube_pass'] and not (launch['bar_under'] and profile['bar_under']['handover']):
             errors.append('launch.tube_pass exige launch.bar_under com bar_under.handover: true')
+        if launch['hotbox_release'] and not launch['thermal_detection']:
+            errors.append('launch.hotbox_release exige launch.thermal_detection')
         if profile['perception']['blue_h_min'] >= profile['perception']['blue_h_max']:
             errors.append('perception.blue_h_min deve ser menor que blue_h_max')
         if profile['perception']['min_depth'] >= profile['perception']['max_depth']:
@@ -207,6 +226,9 @@ def validate(profile, schema):
             errors.append('perception.gate_depth deve ficar entre min_depth e max_depth')
         if profile['perception']['red_h_low_max'] >= profile['perception']['red_h_high_min']:
             errors.append('perception.red_h_low_max deve ser menor que red_h_high_min')
+        if profile['hotbox_release']['min_release_height'] >= \
+                profile['hotbox_release']['max_release_height']:
+            errors.append('hotbox_release.min_release_height deve ser menor que max_release_height')
         if target == 'sim':
             if profile['stereo_depth']['disparities'] % 16:
                 errors.append('stereo_depth.disparities deve ser multiplo de 16')

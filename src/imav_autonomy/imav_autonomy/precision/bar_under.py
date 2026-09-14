@@ -30,10 +30,10 @@ class BarUnder(Base, BarUnderPolicy):
         super().__init__('bar_under', [
             'standoff', 'distance_tolerance', 'lateral_tolerance', 'approach_speed',
             'cruise_speed', 'slow_distance', 'descend_speed', 'climb_speed',
-            'crossing_speed', 'under_distance', 'search_distance', 'clear_dwell',
+            'crossing_speed', 'under_distance', 'under_clearance', 'search_distance', 'clear_dwell',
             'vertical_clearance', 'elevation_margin', 'lateral_gain', 'max_lateral_speed',
             'view_gain', 'corridor_radius', 'altitude_tolerance', 'min_height',
-            'lidar_max_age', 'detection_timeout', 'proposal_ttl',
+            'scan_max_age', 'detection_timeout', 'proposal_ttl',
             'stage_timeout', 'baton_timeout', 'bar_range_match', 'bar_height_min', 'bar_height_max'])
         self.declare_parameter('stop_stage', rclpy.Parameter.Type.STRING)
         self.declare_parameter('handover', rclpy.Parameter.Type.BOOL)
@@ -104,11 +104,12 @@ class BarUnder(Base, BarUnderPolicy):
             'bar_bearing_rad': self.bar.get('bearing_rad') if self.fresh_bar() else None,
             'bar_bottom_z_m': self.bar_bottom_z,
             'bar_bottom_used_m': self.bottom(),
-            'lidar_cleared': self.last_clearance_evidence.get('lidar_cleared'),
+            'scan_cleared': self.last_clearance_evidence.get('scan_cleared'),
             'visual_cleared': self.last_clearance_evidence.get('visual_cleared'),
             'odom_cleared': self.last_clearance_evidence.get('odom_cleared'),
             'clearance_reason': self.last_clearance_reason,
             'travelled_m': self.travelled() if self.odom is not None else None,
+            'under_end_m': self.under_end,
             'velocity': None if velocity is None else list(velocity)})))
 
 

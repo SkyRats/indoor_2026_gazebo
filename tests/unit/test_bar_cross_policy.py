@@ -237,8 +237,8 @@ def test_after_an_abort_it_keeps_proposing_zero_never_hands_over():
 
 def test_clearance_consensus_is_a_pure_function_of_three_tri_state_inputs():
     allowed, reason, positive, contradictory = clearance_consensus(True, True, None)
-    assert allowed and reason == 'consenso:visual+lidar'
-    assert positive == ['visual', 'lidar'] and not contradictory
+    assert allowed and reason == 'consenso:visual+scan'
+    assert positive == ['visual', 'scan'] and not contradictory
     allowed, reason, _, contradictory = clearance_consensus(None, None, None)
     assert not allowed and reason == 'evidencia_insuficiente:nenhuma'
 
