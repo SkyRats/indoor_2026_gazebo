@@ -1,6 +1,7 @@
 # Runbook
 
 Os comandos do dia a dia. Instalação inicial: [setup.md](setup.md).
+Migração do que roda na simulação para o voo real: [tutorial_hardware_real.md](tutorial_hardware_real.md).
 
 Tudo passa por `./tools/imav`. Ele carrega `config/local.env`, o ROS e o
 overlay antes de qualquer coisa, então **não é preciso `source` nenhum** nem

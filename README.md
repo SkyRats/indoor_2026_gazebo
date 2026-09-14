@@ -69,6 +69,7 @@ Somente `vehicle_command_bridge` publica no tópico do autopiloto.
 
 Documentos: [arquitetura](docs/architecture.md),
 [runbook](docs/runbook.md), [configuração](docs/configuration.md),
+[tutorial hardware real](docs/tutorial_hardware_real.md),
 [benchmark VIO](docs/vio_benchmark.md),
 [evidência de validação](docs/validation.md),
 [troubleshooting](docs/troubleshooting.md),
