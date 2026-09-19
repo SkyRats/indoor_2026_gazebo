@@ -126,11 +126,25 @@ o poste de trás do quadro de tubos (0,035–0,08 m).
 
 ## Pouso de precisão no fim do circuito (19/set/2026)
 
-Perfil `sim_m3_circuit_land` ([ADR 0024](adr/0024-pouso-de-precisao-sobre-aruco-lateral.md)),
-run `20260919T210059`: circuito completo `PASS` e, depois do cone, pouso sobre
-o ArUco id 2 (fim da passagem esquerda) a **0,089 m** do centro do marcador de
-0,80 m (tolerância do avaliador: 0,20 m). Um voo; o marcador id 3 e a
-repetibilidade não foram medidos. A plataforma móvel (id 1) segue fora.
+Perfil `sim_m3_circuit_land` ([ADR 0024](adr/0024-pouso-de-precisao-sobre-aruco-lateral.md)):
+circuito completo e, depois do cone, pouso sobre o ArUco lateral mais próximo
+(marcador de 0,80 m; tolerância do avaliador 0,20 m do centro).
+
+| run | resultado | janela 1: folga embaixo / em cima | largura da varredura | cone à caixa quente | pouso |
+|---|---|---|---|---|---|
+| `20260919T210059` | PASS | 0,083 / 0,136 m | — | 0,5 cm | id 2, 8,9 cm |
+| `20260919T211057` | PASS | 0,080 / 0,137 m | — | — | id 2, 8,8 cm |
+| `20260919T211513` | não voou | — | — | — | autopiloto recusou armar (EKF do SITL) |
+| `20260919T211621` | **FAIL** | **0,048** / 0,124 m | — | — | caiu ao sair da janela 1 |
+| `20260919T212116` | PASS | 0,111 / 0,110 m | 2,36 m | 1,0 cm | id 2, 10,4 cm |
+| `20260919T212518` | PASS | 0,106 / 0,107 m | 2,37 m | 0,8 cm | id 2, 1,9 cm |
+| `20260919T212923` | PASS | 0,106 / 0,114 m | 0,38 m (achou cedo) | 0,6 cm | id 3, 2,5 cm |
+
+Os três últimos são seguidos e já com `window_traverse.vertical_bias_m` 0,03
+(o corpo com o cone fica abaixo da câmera: centrando a câmera sobravam ~0,08 m
+embaixo, e os dois runs que caíram na janela 1 em 19/set tiveram 0,029 e
+0,048 m) e `hotbox_seek.sweep_edge_margin_m` 0,30 (a varredura saía do círculo,
+até ±1,9 m do eixo). A plataforma móvel (id 1) segue fora do circuito.
 
 ## Limites desta evidência
 

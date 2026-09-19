@@ -65,3 +65,8 @@ window_traverse:
   # (helices), e em 2 de 4 runs um toque derrubou a estimativa do autopiloto
   # (stop_m do escudo foi a 44 m; runs 20260919T194438 e 200808).
   lateral_bias_m: 0.0
+  # O corpo com o cone (0.25 m) fica quase todo ABAIXO da camera. Centrando a
+  # camera no vao sobravam ~0.08 m embaixo e 0.135 m em cima, e os dois runs
+  # que cairam ao sair da janela 1 tiveram 0.029 e 0.048 m embaixo
+  # (20260919T200808 e 211621). 3 cm acima iguala as folgas em ~0.11 m.
+  vertical_bias_m: 0.03

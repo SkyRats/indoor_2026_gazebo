@@ -117,12 +117,17 @@ def test_the_sweep_never_plans_a_lane_behind_the_baton_pose():
     p.plan_visits()
     sides = [math.copysign(1, a[1]-SETTINGS['circle_lateral_m']) for a, _ in lane_segments(p)]
     assert all(sides[i] != sides[i+1] for i in range(len(sides)-1))
-    # cada faixa e uma corda esticada em meio espacamento, dentro do circulo
+    # cada faixa e a corda do circulo MENOS a margem: a varredura nunca sai do
+    # circulo (pedido do dono, 19/set/2026: estava indo muito para os lados)
     r = SETTINGS['circle_radius_m']
     for a, b in lane_segments(p):
         assert a[0] == b[0]
         half = abs(a[1]-SETTINGS['circle_lateral_m'])
-        assert half == pytest.approx(math.sqrt(r*r-(a[0]-SETTINGS['circle_ahead_m'])**2)+spacing/2)
+        chord = math.sqrt(max(r*r-(a[0]-SETTINGS['circle_ahead_m'])**2, 0.))
+        assert half == pytest.approx(max(0., chord-SETTINGS['sweep_edge_margin_m']))
+        assert half <= r-SETTINGS['sweep_edge_margin_m']+1e-9
+    widest = max(abs(a[1]-b[1]) for a, b in lane_segments(p))
+    assert widest <= 3.0, 'a varredura inteira cabe nos ~3 m do circulo'
 
 
 def test_a_cold_lane_end_is_left_after_the_dwell_and_the_last_one_gives_up():

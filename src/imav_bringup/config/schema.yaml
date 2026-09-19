@@ -974,6 +974,14 @@ hotbox_seek:
     max: 3.0
     safety: menor que o real deixa a borda sem varrer; maior gasta tempo de missao e leva a varredura para perto da sala escura
     evidence: 'diametro de 3 m (desenho cotado da arena, 14/set/2026: "3 boxes randomly placed within a 3 m virtual circle")'
+  sweep_edge_margin_m:
+    type: float
+    unit: m
+    meaning: 'quanto cada faixa da varredura termina ANTES da borda do circulo das caixas'
+    min: 0.0
+    max: 1.5
+    safety: 'grande demais deixa de ver caixa encostada na borda; pequeno leva o veiculo para fora da area sem necessidade'
+    evidence: '0.30: a caixa tem de caber inteira no circulo, entao o centro dela fica a no maximo raio-0.275 do eixo, e o quadro termico a 1.20 m ve 0.53 m para cada lado; a varredura fica em +-1.2 m (2.4 m no total). Antes cada faixa era esticada meio espacamento ALEM da corda (+-1.9 m) e o dono pediu para estreitar (19/set/2026: "uns 3 metros")'
   sweep_spacing_m:
     type: float
     unit: m
@@ -2238,6 +2246,14 @@ window_traverse:
     max: 5
     safety: amortecimento alto atrasa a chegada ao alinhamento; sem ele a malha de velocidade do autopiloto, que atrasa, faz o proporcional puro cacar o alvo
     evidence: '0.8; sem amortecimento o erro lateral teve desvio-padrao 26 mm, faixa -74..+31 mm e 8 cruzamentos de zero em 495 amostras (run 20260914T025237)'
+  vertical_bias_m:
+    type: float
+    unit: m
+    meaning: 'quanto ACIMA do centro do vao a camera e mirada, para centrar o corpo e nao a camera'
+    min: 0.0
+    max: 0.15
+    safety: 'o corpo com o cone fica quase todo abaixo da camera (+0.023 / -0.226 do base_link); alto demais troca a folga de baixo pela de cima'
+    evidence: '0.03: com 0 a folga embaixo foi 0.074-0.083 m nos runs que passaram e 0.029 e 0.048 m nos dois que cairam ao sair da janela 1 (20260919T200808 e 211621), contra 0.135 m constantes em cima; com 0.03 ficam ~0.11 embaixo e ~0.105 em cima'
   lateral_bias_m:
     type: float
     unit: m

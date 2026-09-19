@@ -292,8 +292,10 @@ class HotboxSeekPolicy:
         esta em y=-0,35 e o circulo centrado em y=0 do mundo). As caixas sao
         colocadas ao acaso dentro dele no dia, entao nao ha posicao esperada:
         as faixas transversais distam `sweep_spacing_m` (menor que a largura
-        do quadro termico no chao a `search_height`) e cada corda e esticada
-        em meio espacamento para cobrir a borda. Comeca pela primeira faixa
+        do quadro termico no chao a `search_height`) e cada faixa termina
+        `sweep_edge_margin_m` ANTES da borda do circulo: a caixa tem de caber
+        inteira nele e o quadro ja enxerga alem da ponta da faixa, entao sair
+        do circulo so levava o veiculo para os lados sem necessidade. Comeca pela primeira faixa
         A FRENTE do veiculo e so avanca: **nenhuma faixa atras da pose do
         bastao e planejada**. O circulo encosta no plano da janela 2 e o
         bastao chega ~0,4 m depois dele; a faixa "de tras" ficava a
@@ -313,7 +315,8 @@ class HotboxSeekPolicy:
             offset = -radius+spacing/2.0+k*spacing
             if offset >= radius:
                 break
-            half = math.sqrt(max(radius*radius-offset*offset, 0.0))+spacing/2.0
+            half = max(0.0, math.sqrt(max(radius*radius-offset*offset, 0.0))
+                       - self.settings['sweep_edge_margin_m'])
             lanes.append((ahead+offset, half))
         here = self.local_position()
         forward = [lane for lane in lanes if lane[0] >= here[0]]
@@ -321,7 +324,8 @@ class HotboxSeekPolicy:
         # tras que o quadro termico alcanca (meio quadro atras dela).
         if not forward or forward[0][0]-here[0] > spacing/2.0:
             offset = here[0]-ahead
-            half = math.sqrt(max(radius*radius-offset*offset, 0.0))+spacing/2.0
+            half = max(0.0, math.sqrt(max(radius*radius-offset*offset, 0.0))
+                       - self.settings['sweep_edge_margin_m'])
             forward.insert(0, (here[0], half))
         side = 1.0 if here[1] >= left else -1.0
         targets = []

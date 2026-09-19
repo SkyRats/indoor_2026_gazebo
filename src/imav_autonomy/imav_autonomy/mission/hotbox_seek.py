@@ -32,7 +32,7 @@ class HotboxSeek(Base, HotboxSeekPolicy):
     def __init__(self):
         super().__init__('hotbox_seek', [
             'search_height', 'circle_ahead_m', 'circle_lateral_m',
-            'circle_radius_m', 'sweep_spacing_m', 'visit_speed', 'arrive_tolerance', 'dwell_s', 'max_age',
+            'circle_radius_m', 'sweep_spacing_m', 'sweep_edge_margin_m', 'visit_speed', 'arrive_tolerance', 'dwell_s', 'max_age',
             'lost_timeout', 'centre_gain', 'max_centre_speed',
             'drop_back_m', 'drop_right_m',
             'baton_timeout', 'stage_timeout', 'proposal_ttl'])

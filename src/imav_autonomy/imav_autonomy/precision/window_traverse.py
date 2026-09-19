@@ -54,7 +54,7 @@ class WindowTraverse(Base, WindowTraversePolicy):
         super().__init__('window_traverse', [
             'align_gain', 'lateral_tolerance', 'coast_timeout',
             'approach_speed', 'cruise_speed', 'slow_distance',
-            'crossing_speed', 'max_lateral_speed', 'lateral_damping', 'lateral_bias_m',
+            'crossing_speed', 'max_lateral_speed', 'lateral_damping', 'lateral_bias_m', 'vertical_bias_m',
             'standoff', 'blind_distance', 'detection_timeout', 'proposal_ttl',
             'align_distance', 'distance_tolerance', 'vertical_tolerance',
             'hold_duration', 'acquisition_range', 'association_distance',

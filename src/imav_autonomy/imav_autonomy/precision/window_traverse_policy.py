@@ -293,7 +293,8 @@ class WindowTraversePolicy:
                 # medida, a esquerda; a parte alem dos 0.032 da TF nao tem
                 # causa provada (hipotese: borda direita do vao engordada pelo
                 # SGBM), e a fonte disso segue em aberto.
-                return -x+self.settings['lateral_bias_m'], -y, z, self.measurement_source
+                return (-x+self.settings['lateral_bias_m'], -y+self.settings['vertical_bias_m'],
+                        z, self.measurement_source)
         if (self.target is None or self.odom is None
                 or time.monotonic()-self.odom_at > .5):
             return None
@@ -306,7 +307,8 @@ class WindowTraversePolicy:
         lateral = -dx*math.sin(yaw)+dy*math.cos(yaw)
         if forward <= 0.05:
             return None
-        return lateral, self.target[2]-pose.position.z, forward, 'ODOM'
+        return (lateral, self.target[2]-pose.position.z+self.settings['vertical_bias_m'],
+                forward, 'ODOM')
 
     def bearing(self):
         """Erro angular do centro da janela, em base_link.

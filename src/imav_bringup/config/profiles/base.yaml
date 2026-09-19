@@ -169,6 +169,7 @@ window_traverse:
   # 0.07: a camera fica 0.032 m a esquerda do corpo e a medida ainda deixa o
   # corpo 6-9 cm a direita do centro do vao (runs 20260914T035040, 161805,
   # 164726); no 164726 isso mais a deriva cega bateu na moldura da janela 2.
+  vertical_bias_m: 0.0
   lateral_bias_m: 0.07
   max_vertical_speed: 0.25
   standoff: 0.60
@@ -356,6 +357,8 @@ hotbox_seek:
   circle_ahead_m: 0.80
   circle_lateral_m: 0.35
   circle_radius_m: 1.5
+  # As faixas param 0.30 m antes da borda do circulo: +-1.2 m do eixo.
+  sweep_edge_margin_m: 0.30
   # 0.80 contra ~1.07 m de quadro a 1.20 m de altura (era 0.50 contra 0.64 m
   # a 0.60 m): qualquer centro de caixa fica a <= 0.40 m de uma faixa.
   sweep_spacing_m: 0.80
