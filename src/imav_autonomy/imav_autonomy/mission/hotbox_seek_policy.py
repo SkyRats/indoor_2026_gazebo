@@ -9,16 +9,17 @@ centralizar**.
 
 Dois sensores, dois estagios depois da espera:
 
-- `search`: varre o circulo do hot spot em zigue-zague (`lawnmower`), por
-  odometria a partir da pose do bastao. No Rulebook V5 as tres caixas saem
-  sorteadas num circulo de 3 m, entao nao ha posicao esperada para visitar
-  (ADR 0022, que supera a visita por posicao do ADR 0021). A camera termica
-  real tem 32x32 pixels; a `search_height` o quadro cobre cerca de 1 m no
-  topo das caixas e uma caixa (0,36 x 0,55) vira ~11x16 pixels. A 0,60 m, a
-  altura do ADR 0021, a caixa do V5 enche o quadro, o fundo vira quente e o
-  detector nao acha regiao. O detector e lido o tempo todo: exatamente uma
-  regiao quente fresca por `STREAK_REQUIRED` amostras seguidas leva a
-  `centre`; terminada a varredura sem calor, desiste.
+- `search`: varre por odometria, a partir da pose do bastao, o circulo
+  virtual de 3 m onde as tres caixas sao colocadas ao acaso (ADR 0022) —
+  nao ha posicao esperada para visitar. A camera termica real tem 32x32
+  pixels: a 1,2 m de altura as tres caixas juntas cabem no quadro mas cada
+  uma vira ~10x7 pixels e o centro de uma regiao nao localiza nada; a
+  `search_height` (0,60 m) o quadro cobre 0,64 m e a caixa vira ~20x14
+  pixels. As faixas transversais distam `sweep_spacing_m` (menor que o
+  quadro) e sao percorridas em serpentina (`plan_visits`); em cada ponta o
+  veiculo para por `dwell_s` lendo `/perception/hot_boxes`. Exatamente uma
+  regiao quente fresca por `STREAK_REQUIRED` amostras seguidas (em transito
+  ou parado) leva a `centre`; sem calor no circulo inteiro, desiste.
 - `centre`: servo visual em malha fechada pela camera termica inferior.
   `ground_offset` converte o erro em pixels do centro da regiao para um
   deslocamento no chao (metros, eixos do corpo) usando a altura do
@@ -63,36 +64,6 @@ VISIT_GAIN = 0.8
 
 def clamp(value, limit):
     return max(-limit, min(limit, value))
-
-
-def lawnmower(centre, radius, spacing, edge_margin, start=(0.0, 0.0)):
-    """Pontos (a frente, a esquerda) de uma varredura em zigue-zague do circulo.
-
-    Rulebook V5: as tres caixas saem sorteadas num circulo de 3 m, entao nao
-    ha posicao esperada para visitar; varre-se a area. As faixas sao
-    transversais ao percurso e avancam para a frente — a mais proxima da
-    janela 2 primeiro —, igualmente espacadas e nunca a mais de `spacing` uma
-    da outra. Cada faixa cobre a corda do circulo naquele ponto, encurtada de
-    `edge_margin` em cada ponta (o quadro da camera ja enxerga alem do fim da
-    faixa). A primeira faixa comeca pela ponta mais proxima de `start`; as
-    seguintes alternam.
-    """
-    ahead0, left0 = centre
-    lanes = max(1, math.ceil(2.0*radius/spacing))
-    step = 2.0*radius/lanes
-    points = []
-    towards_left = None
-    for i in range(lanes):
-        ahead = ahead0-radius+(i+0.5)*step
-        half = max(0.0, math.sqrt(max(0.0, radius**2-(ahead-ahead0)**2))-edge_margin)
-        ends = [left0-half, left0+half]
-        if towards_left is None:
-            towards_left = abs(ends[0]-start[1]) <= abs(ends[1]-start[1])
-        if not towards_left:
-            ends.reverse()
-        points += [(ahead, ends[0]), (ahead, ends[1])]
-        towards_left = not towards_left
-    return points
 
 
 def ground_offset(centre_px, width, height_px, focal_px, height_m):
@@ -160,11 +131,12 @@ class HotboxSeekPolicy:
         self.streak = 0
         self.stage_origin = None
         self.lost_since = None
-        #: Varredura: pontos do zigue-zague no frame da origem de `search` (a
-        #: pose do bastao), indice do ponto atual e pontos ja alcancados.
+        #: Visita as caixas: alvos no frame da origem de `search` (a pose do
+        #: bastao), indice do alvo atual, alvos ja visitados e inicio do dwell.
         self.targets = []
         self.visiting = None
         self.visited = []
+        self.dwell_since = None
         self.release_state = None
         self.centre_error_px = None
         self.ground_error_m = None
@@ -307,19 +279,46 @@ class HotboxSeekPolicy:
         return getattr(self, self.stage)()
 
     def plan_visits(self):
-        """Pontos da varredura no frame da origem de `search`.
+        """Alvos (a frente, a esquerda) no frame da origem de `search`: as
+        pontas das faixas de uma varredura do circulo virtual das caixas.
 
-        O circulo do hot spot fica `circle_ahead_m` a frente e
-        `circle_left_m` a esquerda de onde o bastao da janela 2 chega (a
-        janela azul esta 0,35 m a direita do eixo do percurso, e o circulo e
-        centrado no eixo).
+        O circulo (raio `circle_radius_m`) fica `circle_ahead_m` a frente e
+        `circle_lateral_m` a esquerda da pose do bastao (a janela 2 azul
+        esta em y=-0,35 e o circulo centrado em y=0 do mundo). As caixas sao
+        colocadas ao acaso dentro dele no dia, entao nao ha posicao esperada:
+        as faixas transversais distam `sweep_spacing_m` (menor que a largura
+        do quadro termico no chao a `search_height`) e cada corda e esticada
+        em meio espacamento para cobrir a borda. Comeca pela faixa mais
+        proxima do veiculo e avanca; as faixas que ficaram para tras (o
+        bastao chega ja dentro do circulo) sao varridas por ultimo, da mais
+        proxima para a mais distante. As pontas alternam de lado
+        (serpentina) e o streak em transito vale, entao a caixa e adquirida
+        no caminho, nao nas pontas.
         """
-        self.targets = lawnmower(
-            (self.settings['circle_ahead_m'], self.settings['circle_left_m']),
-            self.settings['circle_radius_m'], self.settings['lane_spacing_m'],
-            self.settings['edge_margin_m'], self.local_position())
+        ahead = self.settings['circle_ahead_m']
+        left = self.settings['circle_lateral_m']
+        radius = self.settings['circle_radius_m']
+        spacing = self.settings['sweep_spacing_m']
+        lanes = []
+        for k in range(int(math.ceil(2*radius/spacing))):
+            offset = -radius+spacing/2.0+k*spacing
+            if offset >= radius:
+                break
+            half = math.sqrt(max(radius*radius-offset*offset, 0.0))+spacing/2.0
+            lanes.append((ahead+offset, half))
+        here = self.local_position()
+        forward = [lane for lane in lanes if lane[0] >= here[0]-spacing/2.0]
+        behind = [lane for lane in lanes if lane[0] < here[0]-spacing/2.0]
+        side = 1.0 if here[1] >= left else -1.0
+        targets = []
+        for x, half in forward+behind[::-1]:
+            targets.append((x, left+side*half))
+            targets.append((x, left-side*half))
+            side = -side
+        self.targets = targets
         self.visiting = 0
         self.visited = []
+        self.dwell_since = None
 
     def retarget(self, target):
         """Alvo reexpresso relativo a posicao atual (guinada mantida)."""
@@ -349,14 +348,18 @@ class HotboxSeekPolicy:
         ex, ey = ahead-here[0], left-here[1]
         cap = self.settings['visit_speed']
         vz = self.vertical(cap)
-        if math.hypot(ex, ey) <= self.settings['arrive_tolerance']:
-            # Ponta de faixa alcancada sem calor: segue para a proxima. O
-            # detector e lido o tempo todo (o `if` do streak acima), nao so
-            # nas pontas.
+        if math.hypot(ex, ey) > self.settings['arrive_tolerance']:
+            self.dwell_since = None
+            return (clamp(VISIT_GAIN*ex, cap), clamp(VISIT_GAIN*ey, cap), vz, 0.0), 'VARRENDO'
+        # Na ponta da faixa: parado, lendo o detector por `dwell_s`. Sem
+        # calor, a proxima. O streak em transito tambem vale (o `if` acima).
+        self.dwell_since = self.dwell_since or time.monotonic()
+        if time.monotonic()-self.dwell_since >= self.settings['dwell_s']:
             self.visited.append(self.visiting)
             self.visiting += 1
-            return (0.0, 0.0, vz, 0.0), 'FAIXA_VARRIDA'
-        return (clamp(VISIT_GAIN*ex, cap), clamp(VISIT_GAIN*ey, cap), vz, 0.0), 'VARRENDO'
+            self.dwell_since = None
+            return (0.0, 0.0, vz, 0.0), 'PONTA_FRIA'
+        return (0.0, 0.0, vz, 0.0), 'LENDO_PONTA'
 
     def centre(self):
         if self.release_state == 'RELEASED':

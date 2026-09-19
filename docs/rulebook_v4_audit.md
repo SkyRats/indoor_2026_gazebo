@@ -23,10 +23,10 @@ diferença nenhuma.**
 | arena | 14 × 7 × 4 m | `worlds/imav2026_indoor.world`, `models/imav2026_arena` | sim |
 | pé-direito do hall | 7,90 m | hall modelado com teto | sim |
 | piso | tapete vermelho + três faixas de papel floral | `imav2026_arena`, faixas de 0,6 m em y = −1,8 / 0 / +1,8 | sim |
-| janela azul | 600 × 500 mm a 1,20 m | `win_panel_*` / `frame_blue_*` em x = 2,5 | sim |
-| janela vermelha | 400 × 400 mm | `frame_red_*` em x = 2,5 | sim |
-| barra vermelha (voar por cima) | altura ajustável | obstáculo B em x = 4,0 | sim |
-| barras azuis (voar por baixo) | altura ajustável | obstáculo C em x = 5,5 | sim |
+| janela azul | 600 × 500 mm a 1,20 m | `win_panel_*` / `frame_blue_*` em x = 1,5 | sim |
+| janela vermelha | 400 × 400 mm | `frame_red_*` em x = 1,5 | sim |
+| barra vermelha (voar por cima) | altura ajustável | obstáculo B em x = 2,5 | sim |
+| barras azuis (voar por baixo) | altura ajustável | obstáculo C em x = 3,5 e 4,5 (quadros próprios, 1 m entre eles) | sim |
 | tubos PVC | diâmetro 10 cm | obstáculo D | sim |
 | plataforma de pouso | 80 × 80 cm, ArUco 5×5 do mesmo tamanho | `models/landing_platform` | sim |
 | modos da plataforma | parada · translação 0,1 m/s · pitch com translação | `<mode>` do plugin | parcial, ver abaixo |
@@ -142,7 +142,7 @@ dimensões das janelas mudarem no V4, mudam as constantes daquele gerador.
 | barras azuis | degraus 400 / 800 / 1200 | 800 (degrau 2) |
 | obstáculo de tubos | PVC 100 mm; dois postes frontais a 1000, travessa a 461, diagonal a 45° de 922 até o alto, **terceiro poste central 1000 atrás**, 2000 de altura, sem travessa no topo | refeito assim (`tube_front_l/r`, `tube_h_low`, `tube_diag`, `tube_back`) |
 | passagem pelos tubos | "through a pipe passage" — atravessa-se | `tube_pass`: por cima da travessa a 0,76 m, à esquerda, ao lado do poste de trás |
-| segunda janela | "two areas with two types of windows" | painel copiado em x = 10,0 |
+| segunda janela | "two areas with two types of windows" | painel copiado em x = 8,2 |
 | pontuação | Tab. 2: janela 1 / 0,5 pt; barras 0,25–0,75 pt por degrau; tubos 0,5 pt; bônus por missões; peso; pouso 1 / 2 pt; A1 = 0,4 / 0,7 / 1 | não modelada |
 
 Fica em aberto o layout longitudinal exato da Fig. 7 (ordem e espaçamento

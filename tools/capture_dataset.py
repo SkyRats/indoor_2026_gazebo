@@ -29,28 +29,28 @@ from sensor_msgs.msg import CameraInfo, Image
 #: Alvos conhecidos da arena: centro para gerar poses, e a caixa em coordenadas
 #: do mundo que e projetada para pre-preencher o rotulo.
 TARGETS = {
-    'janela_azul': {'centre': (2.48, -0.35, 1.60), 'class': 'blue',
-                    'box': (2.50, -0.65, 1.35, 2.50, -0.05, 1.85)},
-    # Cilindro de r=0.03 em x=4.0, z=1.6, ao longo de Y entre os postes.
-    'barra_vermelha': {'centre': (4.00, 0.00, 1.60), 'class': 'red',
-                       'box': (3.97, -0.75, 1.57, 4.03, 0.75, 1.63)},
-    # As duas azuis (r=0.025, z=0.80) a 0.30 m uma da outra: de frente elas se
-    # sobrepoem e o detector ve uma barra mais grossa; e um dos casos que o
-    # dataset existe para medir (run 20260913T075635, alcance 0.155 m).
-    'barra_azul_1': {'centre': (5.35, 0.00, 0.80), 'class': 'blue',
-                     'box': (5.325, -0.75, 0.775, 5.375, 0.75, 0.825)},
-    'barra_azul_2': {'centre': (5.65, 0.00, 0.80), 'class': 'blue',
-                     'box': (5.625, -0.75, 0.775, 5.675, 0.75, 0.825)},
-    # Quadro de tubos do V4 (Fig. 13b): o plano frontal, x=7.0, 1.0 x 2.0 m;
-    # o poste de tras (x=8.0) fica fora da caixa de proposito — e o que o
+    'janela_azul': {'centre': (1.48, -0.35, 1.60), 'class': 'blue',
+                    'box': (1.50, -0.65, 1.35, 1.50, -0.05, 1.85)},
+    # Cilindro de r=0.03 em x=2.5, z=1.6, ao longo de Y entre os postes.
+    'barra_vermelha': {'centre': (2.50, 0.00, 1.60), 'class': 'red',
+                       'box': (2.47, -0.75, 1.57, 2.53, 0.75, 1.63)},
+    # As duas azuis (r=0.025, z=0.80) em quadros proprios, 1.0 m uma da outra
+    # (desenho da arena de 14/set/2026): de frente a segunda aparece atras da
+    # primeira, 1 m mais fundo — o detector nao pode fundi-las numa so.
+    'barra_azul_1': {'centre': (3.50, 0.00, 0.80), 'class': 'blue',
+                     'box': (3.475, -0.75, 0.775, 3.525, 0.75, 0.825)},
+    'barra_azul_2': {'centre': (4.50, 0.00, 0.80), 'class': 'blue',
+                     'box': (4.475, -0.75, 0.775, 4.525, 0.75, 0.825)},
+    # Quadro de tubos do V4 (Fig. 13b): o plano frontal, x=6.2, 0.75 x 2.0 m;
+    # o poste de tras (x=7.2) fica fora da caixa de proposito — e o que o
     # detector NAO deve fundir com o plano da frente.
-    'tubos': {'centre': (7.00, 0.00, 1.00), 'class': 'red',
-              'box': (6.95, -0.55, 0.00, 7.05, 0.55, 2.00)},
+    'tubos': {'centre': (6.20, 0.00, 1.00), 'class': 'red',
+              'box': (6.15, -0.425, 0.00, 6.25, 0.425, 2.00)},
     # A travessa do quadro (tubo de 0.10 m a 0.461 m): e a "barra vermelha"
     # que o tube_pass passa por cima. Baixa, com o piso logo atras dela em
     # profundidade — o caso que os portoes de fundo do detector nao previram.
-    'travessa_tubos': {'centre': (7.00, 0.00, 0.461), 'class': 'red',
-                       'box': (6.95, -0.50, 0.411, 7.05, 0.50, 0.511)},
+    'travessa_tubos': {'centre': (6.20, 0.00, 0.461), 'class': 'red',
+                       'box': (6.15, -0.375, 0.411, 6.25, 0.375, 0.511)},
 }
 #: Grades de poses. `padrao` e a grade pequena original (uma pessoa confere
 #: cada caixa); `desafiador` cobre o que derrubou o voo: muito perto (0.5 m),

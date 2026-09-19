@@ -162,6 +162,32 @@ def test_far_from_the_target_it_cruises_and_only_near_it_creeps():
     assert 0 < velocity[0] <= cfg['approach_speed']
 
 
+def test_rearmed_without_a_detection_it_retreats_up_to_the_limit_to_see_the_panel():
+    """Arena cotada (ADR 0022): os tubos entregam a ~0.65 m do painel da janela
+    2 e dali a camera so ve a moldura (run 20260914T234621, 60 s pairando).
+    Rearmada, na cota da travessia anterior e sem deteccao, recua por odom
+    ate search_retreat_m; depois volta a pairar."""
+    import time
+    from types import SimpleNamespace as NS
+    from imav_autonomy.precision.window_traverse_policy import WindowTraversePolicy
+    import yaml
+    from conftest import ROOT
+    cfg = yaml.safe_load((ROOT/'src/imav_bringup/config/profiles/base.yaml').read_text())['window_traverse']
+    p = WindowTraversePolicy(dict(cfg), 'traverse', True)
+    p.stage, p.enabled, p.rearmed, p.crossing_altitude = 'hover', True, True, 1.6
+    p.odom = NS(pose=NS(pose=NS(position=NS(x=7.6, y=-.35, z=1.6))))
+    p.odom_at = time.monotonic()
+    velocity, note = p.behave(.05)
+    assert note == 'RECUANDO_PARA_VER' and velocity[0] < 0 and velocity[1] == 0 and velocity[2] == 0
+    p.odom = NS(pose=NS(pose=NS(position=NS(x=7.6-cfg['search_retreat_m']-.01, y=-.35, z=1.6))))
+    assert p.behave(.05) == (None, 'PAIRANDO')
+    q = WindowTraversePolicy(dict(cfg, search_retreat_m=0.0), 'traverse', True)
+    q.stage, q.enabled, q.rearmed, q.crossing_altitude = 'hover', True, True, 1.6
+    q.odom = NS(pose=NS(pose=NS(position=NS(x=7.6, y=-.35, z=1.6))))
+    q.odom_at = time.monotonic()
+    assert q.behave(.05) == (None, 'PAIRANDO'), 'zero desliga o recuo'
+
+
 def test_the_blind_segment_holds_the_lateral_line_by_odometry():
     """Run 20260913T053754: 70 s parado no plano da janela, erro lateral de 7
     a 24 cm, e o trecho cego nao corrigia de lado."""
@@ -251,6 +277,10 @@ def test_a_rearmed_search_first_returns_to_the_altitude_of_the_first_crossing():
     assert note == 'SUBINDO_PARA_BUSCA' and 0 < velocity[2] <= PROFILE['max_vertical_speed']
     assert velocity[0] == 0.0 and velocity[1] == 0.0
     p.odom = odom_at(8.5, z=1.58)
+    velocity, note = p.behave(0.)
+    # Na cota e sem deteccao: recua ate search_retreat_m (ADR 0022), depois paira.
+    assert note == 'RECUANDO_PARA_VER' and velocity[0] < 0
+    p.odom = odom_at(8.5-PROFILE['search_retreat_m']-.01, z=1.58)
     velocity, note = p.behave(0.)
     assert note == 'PAIRANDO' and velocity is None
     q = policy(stage='hover', stop='traverse')          # primeira janela: nada a subir

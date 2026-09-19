@@ -132,6 +132,8 @@ def test_a_blue_bar_at_manoeuvre_range_is_refused():
 
 def test_searching_forever_is_not_an_option():
     p = policy('approach')
+    p.entered = time.monotonic()-4.0                     # espera parada ja passou
+    p.approach(math.inf)                                 # zera a contagem da busca
     p.odom = odom_at(1.6, x=PROFILE['search_distance']+.1)
     velocity, note = p.approach(math.inf)
     assert note == 'BARRA_NAO_ENCONTRADA'
@@ -155,7 +157,7 @@ def test_the_climb_targets_top_plus_clearance_and_needs_the_camera_to_agree():
     assert note == 'SEGURANDO_CONSENSO' and velocity[2] == 0.0
     settled(p)
     velocity, note = p.climb(math.inf)
-    assert note == 'CONSENSO_VISUAL_ODOM' and p.stage == 'over'
+    assert note.startswith('CONSENSO_') and 'VISUAL' in note and 'ODOM' in note and p.stage == 'over'
 
 
 def test_a_bar_seen_above_the_axis_contradicts_and_keeps_climbing():
@@ -214,9 +216,28 @@ def test_over_advances_by_odometry_then_descends_to_the_exit_height_and_hands_ov
     velocity, note = p.descend(math.inf)
     assert note == 'DESCENDO' and velocity[2] < 0
     p.height = PROFILE['exit_height']+.02
+    # Recuo opcional (ADR 0022): com exit_back_m > 0, na altura recua por
+    # baixo da vermelha antes de entregar. O perfil deixa 0 (sem recuo).
+    p.settings['exit_back_m'] = 0.4
+    velocity, note = p.descend(math.inf)
+    assert note == 'RECUANDO' and velocity[0] < 0 and p.stage == 'descend'
+    x0 = p.odom.pose.pose.position.x
+    p.odom = odom_at(p.odom.pose.pose.position.z, x=x0-.41)
     velocity, note = p.descend(math.inf)
     assert note == 'NA_ALTURA' and p.stage == 'done' and 'descend' in p.completed
     assert p.behave() == (None, 'ENTREGUE')
+
+
+def test_the_retreat_only_starts_at_exit_height_and_can_be_switched_off():
+    p = policy('descend')
+    p.odom = odom_at(1.9)
+    p.height = 1.9
+    velocity, note = p.descend(math.inf)
+    assert note == 'DESCENDO' and velocity[0] == 0.0, 'alto ainda: recuar seria bater na vermelha por tras'
+    q = policy('descend')
+    q.height = PROFILE['exit_height']
+    velocity, note = q.descend(math.inf)
+    assert note == 'NA_ALTURA' and q.stage == 'done'
     q = policy('descend')
     q.height_at = -math.inf
     velocity, note = q.descend(math.inf)
@@ -303,3 +324,69 @@ def test_the_search_waits_still_for_the_camera_before_creeping_forward():
     p.entered = time.monotonic()-4.0
     velocity, note = p.approach(math.inf)
     assert note == 'PROCURANDO' and velocity[0] > 0
+
+
+def test_the_scan_opening_above_the_bar_completes_the_consensus_without_the_camera():
+    """Run 20260914T222714 (arena cotada): a camera perdeu a barra de perto sem
+    CLEARED_VISUAL e a subida estourou com odom liberado. A varredura (faixa
+    com a altura do envelope, ADR 0020) fechava a 0.66 m e abriu para 4 m ao
+    passar do topo: odom + varredura fecham o consenso; sem ter visto a barra
+    na varredura antes, "livre" nao vale."""
+    p = policy('climb')
+    p.bar_top_z, p.bar_top_source = 1.40, 'geometry'
+    p.bar_at = -math.inf                                  # camera sem barra
+    p.odom = odom_at(p.bar_top_z+PROFILE['vertical_clearance']+.05)
+    velocity, note = p.climb(4.0)
+    assert note == 'SUBINDO_PARA_O_TOPO', 'varredura livre sem nunca ter fechado nao libera'
+    assert p.last_clearance_evidence['scan_cleared'] is None
+    p.odom = odom_at(1.35)
+    velocity, note = p.climb(.66)                         # barra na faixa da varredura
+    assert p.last_clearance_evidence['scan_cleared'] is False and velocity[2] > 0
+    p.odom = odom_at(p.bar_top_z+PROFILE['vertical_clearance']+.05)
+    velocity, note = p.climb(4.0)
+    assert note == 'SEGURANDO_CONSENSO' and p.last_clearance_evidence['scan_cleared'] is True
+    settled(p)
+    velocity, note = p.climb(4.0)
+    assert note == 'CONSENSO_SCAN_ODOM' and p.stage == 'over'
+
+
+def test_the_scan_still_blocked_at_the_bar_contradicts_the_odometry():
+    p = policy('climb')
+    p.bar_top_z, p.bar_top_source = 1.40, 'geometry'
+    p.bar_at = -math.inf
+    p.odom = odom_at(p.bar_top_z+PROFILE['vertical_clearance']+.05)
+    velocity, note = p.climb(.66)
+    assert p.stage == 'climb' and 'contradicao:scan' == p.last_clearance_reason
+
+
+def test_the_search_does_not_creep_into_a_corridor_shorter_than_the_standoff():
+    """Runs 20260914T215206 e 222221 (arena cotada): a janela entrega a
+    0.35-0.45 m da vermelha, a camera ainda nao da alcance, e rastejar as
+    cegas bate nela. Com a varredura acusando algo ate o standoff, espera."""
+    p = policy('approach')
+    p.bar_at = -math.inf
+    p.entered = time.monotonic()-4.0
+    velocity, note = p.approach(PROFILE['standoff'])
+    assert note == 'PROCURANDO_PARADO' and velocity == (0., 0., 0., 0.)
+    velocity, note = p.approach(PROFILE['standoff']+PROFILE['distance_tolerance']+.3)
+    assert note == 'PROCURANDO' and velocity[0] > 0
+
+
+def test_the_coast_after_the_window_does_not_count_as_search_distance():
+    """Run 20260914T220852 (arena cotada, barra 1,0 m depois da janela): o
+    embalo da travessia andou 0.20 m durante a espera parada e estourou os
+    0.20 m de `search_distance` em 0.5 s; o tracker confirmou a barra 1.5 s
+    depois do aborto. A busca conta do fim da espera, nao da origem."""
+    p = policy('approach')
+    p.bar_at = -math.inf
+    origin_x = p.odom.pose.pose.position.x
+    p.odom = odom_at(p.odom.pose.pose.position.z, x=origin_x+PROFILE['search_distance']+.05)
+    velocity, note = p.approach(math.inf)
+    assert note == 'PROCURANDO_PARADO', 'embalo durante a espera nao desiste'
+    p.entered = time.monotonic()-4.0
+    velocity, note = p.approach(math.inf)
+    assert note == 'PROCURANDO', 'a busca comeca a contar agora'
+    p.odom = odom_at(p.odom.pose.pose.position.z,
+                     x=origin_x+2*PROFILE['search_distance']+.15)
+    velocity, note = p.approach(math.inf)
+    assert note == 'BARRA_NAO_ENCONTRADA' and p.abort

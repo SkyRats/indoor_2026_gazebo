@@ -30,11 +30,11 @@ class BarUnder(Base, BarUnderPolicy):
         super().__init__('bar_under', [
             'standoff', 'distance_tolerance', 'lateral_tolerance', 'approach_speed',
             'cruise_speed', 'slow_distance', 'descend_speed', 'climb_speed',
-            'crossing_speed', 'under_distance', 'under_clearance', 'required_bars', 'search_distance', 'clear_dwell',
+            'crossing_speed', 'under_distance', 'under_clearance', 'search_distance', 'clear_dwell',
             'vertical_clearance', 'elevation_margin', 'lateral_gain', 'max_lateral_speed',
             'view_gain', 'corridor_radius', 'altitude_tolerance', 'min_height',
             'scan_max_age', 'detection_timeout', 'proposal_ttl',
-            'stage_timeout', 'baton_timeout', 'bar_range_match', 'bar_height_min', 'bar_height_max'])
+            'stage_timeout', 'baton_timeout', 'bar_range_match', 'bar_height_min', 'bar_height_max', 'bars_required'])
         self.declare_parameter('stop_stage', rclpy.Parameter.Type.STRING)
         self.declare_parameter('handover', rclpy.Parameter.Type.BOOL)
         BarUnderPolicy.__init__(self, self.settings,
@@ -103,13 +103,19 @@ class BarUnder(Base, BarUnderPolicy):
             'bar_elevation_rad': self.bar.get('elevation_rad') if self.fresh_bar() else None,
             'bar_bearing_rad': self.bar.get('bearing_rad') if self.fresh_bar() else None,
             'bar_bottom_z_m': self.bar_bottom_z,
+            'scan_led': self.scan_led, 'standoff_distance_m': self.standoff_distance,
+            'blue_bars_seen': self.distinct_bars_seen(),
+            # Todas as barras publicadas no ultimo quadro: para ver, no trace,
+            # se a da frente foi detectada e com que alcance (ADR 0022).
+            'candidates': [[bar.get('class'), bar.get('range_geom_m'), bar.get('range_m')]
+                           for bar in (self.bars_seen or [])],
             'bar_bottom_used_m': self.bottom(),
             'scan_cleared': self.last_clearance_evidence.get('scan_cleared'),
             'visual_cleared': self.last_clearance_evidence.get('visual_cleared'),
             'odom_cleared': self.last_clearance_evidence.get('odom_cleared'),
             'clearance_reason': self.last_clearance_reason,
             'travelled_m': self.travelled() if self.odom is not None else None,
-            'under_end_m': self.under_end, 'bar_gap_m': self.bar_gap,
+            'under_end_m': self.under_end,
             'velocity': None if velocity is None else list(velocity)})))
 
 

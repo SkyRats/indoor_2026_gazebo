@@ -200,10 +200,9 @@ class HotboxReleaseNode(Node):
 
 
 def main(args=None):
-    rclpy.init(args=args)
-    node = HotboxReleaseNode()
-    try:
-        rclpy.spin(node)
-    finally:
-        node.destroy_node()
-        rclpy.shutdown()
+    # O mesmo laco guardado dos outros nos: um `take` que falha na
+    # desserializacao nao derruba a guarda — e com ela a pilha inteira
+    # (run 20260914T221239: o no morreu com 'Unable to convert call argument'
+    # e o supervisor declarou EMERGENCY).
+    from ..perception.rgbd_nodes import run
+    run(HotboxReleaseNode)

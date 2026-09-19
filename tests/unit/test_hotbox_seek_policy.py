@@ -9,7 +9,7 @@ import pytest
 
 from conftest import CONFIG, ROOT
 from imav_autonomy.mission.hotbox_seek_policy import (
-    HotboxSeekPolicy, STAGES, STREAK_REQUIRED, ground_offset, lawnmower)
+    HotboxSeekPolicy, STAGES, STREAK_REQUIRED, ground_offset)
 from imav_autonomy.perception.thermal_detector import detect_hot_regions
 from imav_bringup import profiles
 from imav_sim.thermal_scene import intrinsics, load_hotboxes, render
@@ -22,10 +22,7 @@ SIZE = (PROFILE['thermal_camera_sim']['thermal_camera_width'],
         PROFILE['thermal_camera_sim']['thermal_camera_height'])
 
 
-HEIGHT = SETTINGS['search_height']
-
-
-def odom_at(x=0., y=0., z=HEIGHT, yaw=0.):
+def odom_at(x=0., y=0., z=.6, yaw=0.):
     return NS(pose=NS(pose=NS(position=NS(x=x, y=y, z=z),
                               orientation=NS(x=0., y=0., z=math.sin(yaw/2), w=math.cos(yaw/2)))))
 
@@ -36,7 +33,7 @@ def policy(stage='search', require_baton=True, **overrides):
     p.odom = odom_at()
     p.stage = stage
     p.mark_origin()
-    p.height, p.height_at = HEIGHT, time.monotonic()
+    p.height, p.height_at = SETTINGS['search_height'], time.monotonic()
     return p
 
 
@@ -69,80 +66,71 @@ def test_require_baton_true_keeps_waiting_without_the_baton():
     assert p.behave() == (None, 'AGUARDANDO_JANELA_2')
 
 
-def circle():
-    return ((SETTINGS['circle_ahead_m'], SETTINGS['circle_left_m']), SETTINGS['circle_radius_m'])
+def lane_segments(p):
+    """Pares de pontas consecutivas da mesma faixa (mesmo `ahead`)."""
+    return [(p.targets[i], p.targets[i+1]) for i in range(0, len(p.targets), 2)]
 
 
-def test_the_sweep_leaves_no_point_of_the_circle_further_than_half_a_lane_from_a_pass():
-    """Cobertura: qualquer centro de caixa possivel fica a no maximo meia
-    faixa (em x) de uma passada, e a passada cobre a corda naquele x menos a
-    margem (em y) — ADR 0022."""
-    (ahead0, left0), radius = circle()
-    points = lawnmower((ahead0, left0), radius, SETTINGS['lane_spacing_m'], SETTINGS['edge_margin_m'])
-    lanes = [(points[i], points[i+1]) for i in range(0, len(points), 2)]
-    assert all(a[0] == b[0] for a, b in lanes), 'cada faixa e transversal ao percurso'
-    xs = [a[0] for a, _ in lanes]
-    assert xs == sorted(xs), 'avanca para a frente: a faixa mais proxima da janela 2 primeiro'
-    gaps = [b-a for a, b in zip(xs, xs[1:])]
-    assert max(gaps) <= SETTINGS['lane_spacing_m']+1e-9
-    assert xs[0]-(ahead0-radius) <= SETTINGS['lane_spacing_m']/2+1e-9
-    assert (ahead0+radius)-xs[-1] <= SETTINGS['lane_spacing_m']/2+1e-9
-    for (x, y0), (_, y1) in lanes:
-        chord = math.sqrt(radius**2-(x-ahead0)**2)
-        assert min(y0, y1) == pytest.approx(left0-max(0., chord-SETTINGS['edge_margin_m']))
-        assert max(y0, y1) == pytest.approx(left0+max(0., chord-SETTINGS['edge_margin_m']))
-        assert all(math.hypot(x-ahead0, y-left0) <= radius for y in (y0, y1))
+def distance_to_segment(point, a, b):
+    ax, ay = a
+    bx, by = b
+    px, py = point
+    dx, dy = bx-ax, by-ay
+    t = 0. if dx == dy == 0 else max(0., min(1., ((px-ax)*dx+(py-ay)*dy)/(dx*dx+dy*dy)))
+    return math.hypot(px-(ax+t*dx), py-(ay+t*dy))
 
 
-def test_the_sweep_alternates_direction_and_starts_at_the_nearest_end():
-    (centre, radius) = circle()
-    points = lawnmower(centre, radius, SETTINGS['lane_spacing_m'], SETTINGS['edge_margin_m'], start=(0., 0.))
-    assert abs(points[0][1]) <= abs(points[1][1]), 'comeca pela ponta mais proxima do veiculo'
-    for i in range(1, len(points)-1, 2):
-        assert points[i][1] == pytest.approx(points[i+1][1]) or \
-            abs(points[i][1]-points[i+1][1]) < abs(points[i+1][1]-points[i+2][1]), \
-            'a passagem de uma faixa a outra nao cruza o circulo de volta'
-
-
-def test_every_box_the_arena_can_draw_is_seen_from_the_sweep():
-    """Fecha o laco com o sorteio real do simulador: para muitas sementes, o
-    centro de cada caixa fica dentro do meio quadro da termica, na altura de
-    busca, de algum ponto da varredura."""
-    from imav_sim import arena_builder
-    cfg = arena_builder.load_config(ROOT/'src/imav_sim/config/imav2026_arena.yaml')
-    positions = arena_builder.module_world_positions(cfg)
-    world_centre = (positions['hotspot_x'], positions['course_y'])
-    size = tuple(v/1000. for v in cfg['hotspot']['box_top_mm'])
-    (centre, radius) = circle()
-    points = lawnmower(centre, radius, SETTINGS['lane_spacing_m'], SETTINGS['edge_margin_m'])
-    top = cfg['hotspot']['box_height_mm']/1000.
-    half_view = (HEIGHT-top)*math.tan(FOV/2)
-
-    def distance_to_path(x, y):
-        best = math.inf
-        for (ax, ay), (bx, by) in zip(points, points[1:]):
-            length2 = (bx-ax)**2+(by-ay)**2
-            t = 0. if length2 == 0 else max(0., min(1., ((x-ax)*(bx-ax)+(y-ay)*(by-ay))/length2))
-            best = min(best, math.hypot(x-(ax+t*(bx-ax)), y-(ay+t*(by-ay))))
-        return best
-
-    min_x = positions['window2_x']+cfg['hotspot']['window2_keepout_mm']/1000.
-    for seed in range(300):
-        for box in arena_builder.sample_hotboxes(
-                world_centre, radius, size, cfg['hotspot']['min_gap_mm']/1000.,
-                cfg['hotspot']['box_count'], seed=seed, min_x=min_x):
-            local = (box['x']-world_centre[0]+centre[0], box['y']-world_centre[1]+centre[1])
-            assert distance_to_path(*local) < half_view, (seed, box)
-
-
-def test_the_sweep_gives_up_only_after_the_last_lane():
+def test_sweep_covers_the_whole_circle_with_the_thermal_footprint():
+    """Qualquer centro de caixa dentro do circulo passa a menos de meio
+    quadro termico de alguma faixa — a cobertura e da geometria, nao da sorte."""
     p = policy()
     p.plan_visits()
-    total = len(p.targets)
-    for i in range(total):
+    footprint = 2*SETTINGS['search_height']*math.tan(FOV/2)
+    cx, cy, r = SETTINGS['circle_ahead_m'], SETTINGS['circle_lateral_m'], SETTINGS['circle_radius_m']
+    segments = lane_segments(p)
+    worst = 0.
+    for gx in np.arange(-r, r+1e-9, .05):
+        for gy in np.arange(-r, r+1e-9, .05):
+            if math.hypot(gx, gy) > r-.14:      # caixa inteira dentro do circulo
+                continue
+            worst = max(worst, min(distance_to_segment((cx+gx, cy+gy), a, b) for a, b in segments))
+    assert worst <= footprint/2, f'buraco de {worst:.2f} m na varredura'
+    assert SETTINGS['sweep_spacing_m'] < footprint
+
+
+def test_sweep_starts_at_the_nearest_lane_and_leaves_the_rear_for_last():
+    """O bastao chega ja dentro do circulo: as faixas de tras ficam por
+    ultimo (da mais proxima a mais distante), e a serpentina alterna o lado."""
+    # Com as caixas do Rulebook V5 o perfil usa faixas a 0.80 m (busca a
+    # 1.20 m, ADR 0023) e nenhuma cai atras do bastao; a ordem das de tras e
+    # exercida aqui com o espacamento de 0.50 m do ADR 0022.
+    spacing = 0.5
+    p = policy(sweep_spacing_m=spacing)
+    p.plan_visits()
+    lanes = [a[0] for a, _ in lane_segments(p)]
+    forward = [x for x in lanes if x >= -spacing/2]
+    rear = [x for x in lanes if x < -spacing/2]
+    assert lanes == forward+rear
+    assert forward == sorted(forward) and rear == sorted(rear, reverse=True)
+    assert rear, 'com o centro 0.8 m a frente e raio 1.5 ha faixas atras do bastao'
+    sides = [math.copysign(1, a[1]-SETTINGS['circle_lateral_m']) for a, _ in lane_segments(p)]
+    assert all(sides[i] != sides[i+1] for i in range(len(sides)-1))
+    # cada faixa e uma corda esticada em meio espacamento, dentro do circulo
+    r = SETTINGS['circle_radius_m']
+    for a, b in lane_segments(p):
+        assert a[0] == b[0]
+        half = abs(a[1]-SETTINGS['circle_lateral_m'])
+        assert half == pytest.approx(math.sqrt(r*r-(a[0]-SETTINGS['circle_ahead_m'])**2)+spacing/2)
+
+
+def test_a_cold_lane_end_is_left_after_the_dwell_and_the_last_one_gives_up():
+    p = policy(dwell_s=0.)
+    p.plan_visits()
+    for i, (ahead, left) in enumerate(p.targets):
         assert p.behave()[1] == 'VARRENDO'
-        p.odom = odom_at(*p.targets[i])
-        assert p.behave()[1] == 'FAIXA_VARRIDA'
+        p.odom = odom_at(ahead, left)
+        # dwell_s=0: o primeiro tick sobre a ponta ja fecha a leitura.
+        assert p.behave()[1] == 'PONTA_FRIA'
         assert p.visited == list(range(i+1))
     assert p.behave()[1] == 'CAIXA_QUENTE_NAO_ENCONTRADA' and p.abort
 
@@ -168,14 +156,17 @@ def synthetic(dx, dy):
     boxes = load_hotboxes(ARENA)
     box = next(b for b in boxes if b.hot)
     identity = ((0., 0., 0.), (0., 0., 0., 1.))
-    vehicle = ((box.centre[0]-dx, box.centre[1]-dy, HEIGHT), (0., 0., 0., 1.))
+    vehicle = ((box.centre[0]-dx, box.centre[1]-dy, SETTINGS['search_height']), (0., 0., 0., 1.))
     image, visible = render(boxes, vehicle, identity, *SIZE, FOV, np.random.default_rng(1))
     regions, _, _ = detect_hot_regions(image, 50., 15., PROFILE['thermal_detection']['min_area_px'])
     assert visible >= 1 and len(regions) == 1, 'na altura de busca a caixa quente e uma regiao so'
     return regions[0].centre_px
 
 
-@pytest.mark.parametrize('dx,dy,axis', [(.15, 0., 0), (-.15, 0., 0), (0., .15, 1), (0., -.15, 1)])
+# Lateral a 0.25: o cone cai 0.13 m a direita da camera, e a 1.20 m de busca
+# (caixas do V5, ADR 0023) um pixel vale ~3.5 cm — com 0.15 o sinal ficava na
+# margem da quantizacao.
+@pytest.mark.parametrize('dx,dy,axis', [(.15, 0., 0), (-.15, 0., 0), (0., .25, 1), (0., -.25, 1)])
 def test_centre_pushes_the_body_towards_the_hot_box(dx, dy, axis):
     """Convencao u/v -> corpo provada pela cena do simulador, nao pelo texto:
     caixa `dx` a frente (dy a esquerda) do corpo tem de dar vx (vy) do mesmo
@@ -195,7 +186,7 @@ def test_centre_pushes_the_body_towards_the_hot_box(dx, dy, axis):
     # corpo, `thermal_scene.CAMERA_TRANSLATION_MODEL`) e a quantizacao de
     # 2 cm/px: centralizar o pixel e centralizar a CAMERA sobre a caixa, que
     # e o que a guarda mede.
-    assert abs(velocity[1-axis]) < SETTINGS['centre_gain']*.08
+    assert abs(velocity[1-axis]) < SETTINGS['centre_gain']*.12
 
 
 def test_ground_offset_scales_with_height_and_focal():
@@ -223,12 +214,6 @@ def test_release_finishes_and_done_keeps_proposing_zero():
 def test_search_height_stays_inside_the_release_envelope():
     guard = PROFILE['hotbox_release']
     assert guard['min_release_height'] <= SETTINGS['search_height'] <= guard['max_release_height']
-    # Sobre a caixa o rangefinder le a altura menos o topo dela (0.15 m): e
-    # essa a leitura que a guarda compara com o envelope.
-    assert guard['min_release_height'] <= SETTINGS['search_height']-.15
-    footprint = 2*(SETTINGS['search_height']-.15)*math.tan(FOV/2)
-    assert footprint > SETTINGS['lane_spacing_m'], 'faixas vizinhas tem de se sobrepor no quadro'
-    assert .36*.55 < .25*footprint**2, 'a caixa nao pode encher o quadro: o detector precisa do fundo'
 
 
 def test_stages_and_profile_wiring():

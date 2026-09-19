@@ -32,7 +32,10 @@ launch:
 
 vehicle:
   envelope_width: 0.333
-  envelope_height: 0.16
+  # 0.25: altura do drone real com o cone (equipe, 14/set/2026; ADR 0022) —
+  # a caixa de colisao do imav_iris_small acompanha (0.20 + helices 0.023 +
+  # topo). Era 0.16 (caixa 0.1078).
+  envelope_height: 0.25
   clearance_margin: 0.05
 
 perception:
@@ -94,7 +97,13 @@ perception:
   # Sem estereo, o alcance pela espessura so vale para uma silhueta de barra:
   # ate 64 px (0.06 m a >= 0.30 m) e vao de meio quadro. O fantasma azul do
   # run 20260913T075635 tinha 103 px; a vermelha a 0.8 m (run 203321), 25-43.
-  bar_geom_max_thickness_px: 64
+  # 96 (arena cotada, ADR 0022): a janela entrega a 0.35-0.45 m da vermelha
+  # (camera 0.07 a frente do corpo) e a barra de 0.06 m ocupa 50-60 px; com 64
+  # o alcance pela espessura nao saia, a estereo nao mede a barra lisa tao
+  # perto, e bar_cross ficou sem alcance com a barra rastreada no quadro
+  # (runs 20260914T215206, 220852 e 222221). 96 px = 0.06 m a 0.20 m; o
+  # fantasma azul do run 20260913T075635 media 103 e continua fora.
+  bar_geom_max_thickness_px: 96
   ground_search_top: 0.5
   ground_plane_tolerance: 0.1
   ground_level_min: 0.8
@@ -110,7 +119,12 @@ perception:
   bar_diameter_blue: 0.05
   bar_probe_px: 40
   bar_probe_evidence: 0.3
-  bar_standoff_m: 0.5
+  # 0.15 (ADR 0022, azuis a 0.40 m): vista de cima a ~0.8 m, o chao sondado
+  # logo abaixo da barra da frente fica so 0.3-0.5 m alem dela e o portao de
+  # 0.5 a rejeitava, enquanto a de tras (chao longe) passava — o tracker
+  # ficava na segunda azul (runs 20260914T221823 a 232351). Moldura pintada
+  # (degrau 0) e carpete (degrau negativo) continuam fora.
+  bar_standoff_m: 0.15
   bar_rim_overlap: 0.05
   bar_confirmation_time: 0.25
   bar_exit_margin_ratio: 0.12
@@ -124,7 +138,10 @@ stereo_depth:
   threads: 4
 
 window_traverse:
-  align_distance: 1.5
+  # 1.0 (arena cotada, ADR 0022): a janela 2 fica 1,0 m depois do poste de
+  # tras do quadro de tubos; com 1.5 o alinhamento recuava 0.8 m, para o meio
+  # do quadro. Na janela 1 o veiculo nasce a 1.5 m e avanca 0.5 antes de alinhar.
+  align_distance: 1.0
   distance_tolerance: 0.08
   vertical_tolerance: 0.08
   hold_duration: 3.0
@@ -159,7 +176,17 @@ window_traverse:
   # setor util medido (ADR 0020). Com 0.60 a travessia cega terminou a
   # plano+0.63 e, sem sucessor, o veiculo deslizou ate 3.36 (run
   # 20260914T035040.474507Z-sim-sim_m1_gps_full_attempt).
-  blind_distance: 0.45
+  # 0.35 (arena cotada, ADR 0022): a barra vermelha esta 1,0 m depois da
+  # janela; com 0.45 a travessia entregava a 0.54 m dela, perto demais para a
+  # camera (run 20260914T215206: BARRA_NAO_ENCONTRADA e colisao). O corpo
+  # (meio drone 0.25) sai do painel (0.03) com 0.07 m de folga.
+  blind_distance: 0.35
+  # 0.40 (arena cotada, ADR 0022): os tubos entregam a ~0.65 m do painel da
+  # janela 2 e dali a camera so ve a moldura (no_front_panel_candidate, run
+  # 20260914T234621: 60 s pairando sem adquirir). Rearmada e sem deteccao, a
+  # busca recua por odom ate isto para ver o painel; o poste de tras dos tubos
+  # fica a 0.35 m ao lado da linha da janela azul. Zero desliga o recuo.
+  search_retreat_m: 0.40
   detection_timeout: 0.5
   proposal_ttl: 0.3
   handover: false
@@ -167,7 +194,10 @@ window_traverse:
 bar_cross:
   stop_stage: waiting
   handover: false
-  standoff: 0.80
+  # 0.60 (arena cotada, ADR 0022): a janela entrega a ~0.65 m da barra
+  # (plano + blind_distance 0.35); com 0.80 a aproximacao recuaria para dentro
+  # do painel. Acima dos 0.44 m que o escudo exige a 0.25 m/s.
+  standoff: 0.60
   distance_tolerance: 0.10
   lateral_tolerance: 0.10
   approach_speed: 0.25
@@ -177,10 +207,16 @@ bar_cross:
   descend_speed: 0.25
   # 0.30: por cima da barra devagar; a 0.40 a descida comecava ja perto das azuis.
   crossing_speed: 0.30
-  over_distance: 1.20
-  # 0.5: a janela entrega a ~0.9 m da barra; procurar 1.5 m as cegas na altura
-  # dela raspou o tubo (run 20260913T203321, topo do corpo 1.61 vs barra 1.57).
-  search_distance: 0.50
+  # 0.85: 0.6 de standoff + 0.25 de corpo e folga (acima de standoff + raio do
+  # escudo); com o embalo (~0.18 m, run 20260914T221239) termina ~0.45 m depois
+  # da barra e ~0.55 m antes da primeira azul. Com 1.00 entregou a 0.42 m da
+  # azul: de tao perto a camera so via a SEGUNDA azul (1.35 m), aproximou dela
+  # e bateu na primeira (mesmo run).
+  over_distance: 0.85
+  # 0.2 (minimo do schema): a janela entrega a ~0.65 m da barra; rastejar 0.5 m
+  # as cegas na altura dela foi o que bateu no run 20260914T215206 (arena
+  # cotada). Antes: 1.5 m raspou o tubo (run 20260913T203321).
+  search_distance: 0.20
   clear_dwell: 0.5
   vertical_clearance: 0.25
   elevation_margin: 0.12
@@ -200,7 +236,21 @@ bar_cross:
   bar_range_match: 0.40
   bar_height_min: 1.00
   bar_height_max: 2.20
-  exit_height: 1.00
+  # 0.90 (arena cotada, ADR 0022): a primeira azul (0.80) fica a ~0.55 m quando
+  # a vermelha entrega; a 1.00 m de altura ela ficava a -28 graus, na borda do
+  # quadro, o detector so achou a SEGUNDA azul (1.5 m) e o veiculo bateu na
+  # primeira (run 20260914T221823). A 0.90 fica a -10 graus, no centro. A
+  # descida e parada, antes de qualquer avanco.
+  # 1.05 (arena cotada, ADR 0022, azuis a 0.80): da entrega, ~0.6 m antes
+  # da primeira azul, ela fica a -23 graus (dentro dos ~37 de meio campo) e a
+  # segunda (1.6 m) a -9: 45 px de separacao. A 0.90 as duas caiam no
+  # horizonte da imagem e a da frente sumia (runs 20260914T224514 e 225226);
+  # a 1.00 a primeira ficava a -28, na borda (run 221823).
+  exit_height: 1.05
+  # 0: sem recuo — o operador pediu so descer depois da vermelha (14/set).
+  # Um valor positivo recua isso por odom, ja em exit_height, antes de
+  # entregar (ensaio dos runs 20260914T230239 e 230922: 0.40).
+  exit_back_m: 0.0
 
 sensors:
   range_hz: 20.0
@@ -220,9 +270,6 @@ thermal_camera_sim:
   thermal_camera_height: 32
   thermal_camera_hz: 20.0
   thermal_camera_fov: 0.977384
-
-sim_arena:
-  hotbox_seed: 0
 
 thermal_detection:
   min_celsius: 50.0
@@ -260,22 +307,36 @@ hotbox_seek:
   # Bastao da janela 2 exigido antes de buscar (padrao). False so no ensaio
   # isolado da Missao 3 (sim_m3_seek): sem a Missao 1 ter fechado o circuito.
   require_baton: true
-  # 1.20 m: a caixa do V5 (0.36 x 0.55 x 0.15) a 0.60 m enche o quadro de
-  # 32x32 px da termica e o detector perde o fundo; a 1.20 m o quadro cobre
-  # ~1.07 m no topo da caixa e ela vira ~11x16 px. Sobre a caixa o
-  # rangefinder le ~1.05 m, dentro do envelope de soltura. Ver ADR 0022.
+  # 0.60 m: a camera termica real tem 32x32 pixels (informado em 14/set/2026);
+  # com FOV 0.977 rad o quadro cobre 0.64 m no chao — uma caixa inteira
+  # (0.40 x 0.28) e nada da vizinha (0.45 entre centros) — e a caixa vira
+  # ~20x14 px. Dentro do envelope de soltura (0.50-1.50). Ver ADR 0021.
   search_height: 1.20
-  # Circulo do hot spot (Rulebook V5): centro 1.5 m depois do plano do painel
-  # 2, no eixo do percurso. O bastao chega 0.6-0.8 m depois do plano, pela
-  # janela azul, que fica 0.35 m a direita do eixo; com
-  # window_traverse.blind_distance 0.25 chega ~0.4 m depois do plano -> 1.1.
-  circle_ahead_m: 1.10
-  circle_left_m: 0.35
-  circle_radius_m: 1.50
-  lane_spacing_m: 0.80
-  edge_margin_m: 0.30
-  visit_speed: 0.25
-  arrive_tolerance: 0.10
+  # ^ Rulebook V5 (ADR 0023): a caixa e maior (0.36 x 0.55 x 0.15, Fig. 17).
+  # A 0.60 m ela enche o quadro de 32x32 px, o fundo vira quente e o detector
+  # nao acha regiao; a 1.20 m o quadro cobre ~1.07 m no topo da caixa e ela
+  # vira ~11x16 px. Sobre a caixa o rangefinder le ~1.05 m, dentro do
+  # envelope de soltura (0.50-1.50).
+  # Circulo virtual das caixas (ADR 0022): centro 1.5 m depois da janela 2
+  # (x=9.7 no mundo, janela 2 em x=8.2), diametro 3 m. O bastao da janela 2
+  # chega com o veiculo 0.6-0.8 m depois do plano dela (runs 20260914T161805
+  # e 210015) -> centro ~0.8 m a frente. Janela 2 azul em y=-0.35, circulo
+  # centrado em y=0 -> 0.35 a esquerda. A varredura em faixas transversais a
+  # 0.50 m (quadro termico de 0.64 m a 0.60 m de altura) cobre o circulo
+  # inteiro: as caixas ficam ao acaso dentro dele no dia.
+  circle_ahead_m: 0.80
+  circle_lateral_m: 0.35
+  circle_radius_m: 1.5
+  # 0.80 contra ~1.07 m de quadro a 1.20 m de altura (era 0.50 contra 0.64 m
+  # a 0.60 m): qualquer centro de caixa fica a <= 0.40 m de uma faixa.
+  sweep_spacing_m: 0.80
+  # 0.30: quadro de 0.64 m a 0.30 m/s fica 2 s sobre a caixa, contra os 3
+  # quadros a 20 Hz exigidos; a varredura toda (~17 m) cabe em ~60 s.
+  visit_speed: 0.30
+  arrive_tolerance: 0.08
+  # 0.2: o streak em transito ja adquire a caixa; nas pontas das faixas so
+  # se garante que 4 quadros sejam lidos parado antes de virar.
+  dwell_s: 0.2
   max_age: 0.30
   lost_timeout: 2.00
   centre_gain: 0.8
@@ -283,6 +344,8 @@ hotbox_seek:
   drop_back_m: 0.0094
   drop_right_m: 0.130
   baton_timeout: 2.0
+  # 120: a varredura completa do circulo (~17 m a 0.30 m/s = ~60 s) mais as
+  # faixas de tras e a subida/descida ao search_height.
   stage_timeout: 120.0
   proposal_ttl: 0.3
 
@@ -364,23 +427,29 @@ sitl_gps_reference:
 bar_under:
   stop_stage: waiting
   handover: false
-  standoff: 0.80
+  # 0.60 (arena cotada, ADR 0022): a vermelha termina 0.6 m antes da primeira
+  # azul; com 0.80 a aproximacao recuaria por baixo da vermelha.
+  standoff: 0.60
   distance_tolerance: 0.10
   lateral_tolerance: 0.10
   approach_speed: 0.25
-  cruise_speed: 0.50
+  # 0.25 (arena cotada, ADR 0022): a primeira azul esta a ~0.55 m quando a
+  # vermelha entrega; nao ha trecho longo para cruzar rapido, e a 0.50 m/s o
+  # veiculo chegou a ela antes de o detector a confirmar (run 20260914T221823).
+  cruise_speed: 0.25
   slow_distance: 0.50
   descend_speed: 0.25
   climb_speed: 0.30
   # 0.30: por baixo devagar; a 0.40 a subida terminava a 0.4 m do quadro de tubos.
   crossing_speed: 0.30
   # Fallback: so usado se nenhuma estimativa da barra existir ao entrar em
-  # `under` (nem camera, nem memoria em odom). 1.50: do standoff (0.80 antes
-  # da primeira azul) ate 0.15 m alem da segunda (0.30 atras da primeira) e
-  # mais o meio corpo; o valor que passou tres vezes contando da origem antiga.
-  under_distance: 1.50
-  # 0.30 entre as barras + 0.40 de corpo e folga + 0.20 do vies medido na
-  # estimativa por camera perto do min_depth = 0.90. No run
+  # `under` (nem camera, nem memoria em odom). 2.20: do standoff (0.80 antes
+  # da primeira azul) ate 0.15 m alem da segunda (1.0 m atras da primeira,
+  # arena de 14/set/2026) e mais o meio corpo (era 1.50 com as barras a 0.30).
+  under_distance: 2.20
+  # 1.00 entre as barras (arena de 14/set/2026; era 0.30) + 0.40 de corpo e
+  # folga + 0.20 do vies medido na estimativa por camera perto do min_depth
+  # = 1.60 (era 0.90 com as barras a 0.30; a conta abaixo e daquela epoca). No run
   # 20260914T041759.702562Z-sim-sim_m1_gps_circuit_blue, ao entrar em `under`
   # (x=4.77, 1a barra azul em x=5.35, 0.58 m reais) a estimativa deu alcance
   # 0.456 m, elevacao 0.488 rad -> horizontal 0.40 m: vies de -0.18 m (camera
@@ -390,8 +459,7 @@ bar_under:
   # (x=5.65), corpo ainda embaixo dela; no run 20260914T025237 (sem esse
   # vies) a subida comecou 0.82 m alem e saiu limpa. `under_end` = horizontal
   # ate a barra (medido ao entrar em `under`) + under_clearance.
-  required_bars: 1.0
-  under_clearance: 0.90
+  under_clearance: 1.60
   search_distance: 2.00
   clear_dwell: 0.5
   vertical_clearance: 0.25
@@ -401,6 +469,10 @@ bar_under:
   view_gain: 0.8
   corridor_radius: 0.23
   altitude_tolerance: 0.10
+  # 2: as duas azuis da arena cotada (ADR 0022). So avanca (e so desce para
+  # passar) depois de ter visto duas barras azuis distintas em odom; ate la
+  # observa, desce e centra parado (operador, 14/set).
+  bars_required: 2.0
   min_height: 0.30
   # 0.45: a varredura vem da estereo a 8 Hz e o SGBM leva ~110 ms por quadro;
   # com 0.30, 3% dos ticks liam LIDAR_VELHO e paravam o veiculo (run 20260914T021720).
@@ -429,27 +501,43 @@ tube_pass:
   lateral_gain: 1.2
   lateral_tolerance: 0.05
   crossing_speed: 0.25
-  # Diagonal entre os planos (1.0 m): entra a 0.10 a esquerda do centro (0.18 m
-  # do poste frontal) e sai a 0.38 (0.16 m do poste de tras; a diagonal no pior
-  # lado ainda deixa 0.15 m de teto). Uma lateral so nos dois planos deixaria
-  # 33 mm por lado (run 20260913T200343); com 0.32 o P lateral chegava ao poste
-  # 6 cm atrasado e a borda dele entrava no corredor (runs 204725 e 211251).
-  entry_offset: 0.10
+  # Diagonal entre os planos (1.0 m): entra centrado (postes a 0.75 m na arena
+  # de 14/set/2026: 0.158 m por lado para o envelope de 0.334; com 0.10 sobravam
+  # 0.075 de um lado e o P lateral ja errou 6 cm) e sai a
+  # 0.38 (0.18 m do poste de tras; a diagonal no pior lado ainda deixa 0.15 m de
+  # teto). Uma lateral so nos dois planos deixaria 33 mm por lado (run
+  # 20260913T200343); com 0.32 o P lateral chegava ao poste 6 cm atrasado e a
+  # borda dele entrava no corredor (runs 204725 e 211251).
+  entry_offset: 0.0
   exit_offset: 0.38
   # 2.10 (revisao 14/set): 0.8 de standoff + 1.0 de profundidade do quadro +
   # 0.3 de corpo e folga, acompanhando o standoff 0.80.
   pass_distance: 2.10
-  # Travessa a 0.461 (cota fixa da Fig. 13b) + raio 0.05 + 0.25 de folga: 0.17 m
-  # sobre a travessa e 0.21 m sob a diagonal no pior lado, a 0.32 m do centro.
-  pass_height: 0.76
+  # 0.85 (ADR 0022, corpo de 0.25): travessa 0.461 + raio 0.05 + meio corpo
+  # 0.125 + 0.21 de folga; o fundo do corpo passa 0.21 m sobre a travessa e o
+  # topo (0.975) fica 0.27 m sob a diagonal no centro do quadro (1.247, postes
+  # a 0.75 m, entrada centrada). Era 0.76 com o corpo de 0.16.
+  pass_height: 0.85
   # Depois de ATRAVESSOU o veiculo esta a exit_offset (0.38 m) do eixo do
   # quadro: `recentre` volta a ele antes de entregar. 0.05: mesma ordem de
   # lateral_tolerance/distance_tolerance deste comportamento.
   recentre_tolerance: 0.05
+  # Linha em que `recentre` entrega, a esquerda do eixo do quadro: 0 aqui; os
+  # perfis do circuito poem -0.35 (janela 2 azul) ou +0.35 (vermelha), porque
+  # a janela 2 fica a 1,0 m do poste de tras e a camera nao a ve de lado.
+  recentre_offset: 0.0
+  # Altura (rangefinder) em que `recentre` entrega: 1.55, quase a altura do
+  # centro da janela 2 (1.6 m). Com 1.40 o window_traverse fechou o alinhamento
+  # ainda 0.12 m baixo e o corpo de 0.25 m rocou a soleira (run
+  # 20260914T233938, cruzou a 1.48); a 0.76 (pass_height) o centro ficava 50
+  # graus acima do eixo optico, fora do quadro.
+  exit_height: 1.55
   vertical_gain: 0.8
   vertical_speed: 0.25
   vertical_tolerance: 0.05
-  frame_width: 1.0
+  # 0.75 m entre os postes frontais (desenho cotado da arena, 14/set/2026; a
+  # Fig. 13b do V4 dava 1.0).
+  frame_width: 0.75
   frame_depth: 1.0
   frame_tolerance: 0.15
   blocked_ahead: 0.35
@@ -463,3 +551,6 @@ tube_pass:
   proposal_ttl: 0.3
   stage_timeout: 30.0
   baton_timeout: 2.0
+
+sim_arena:
+  hotbox_seed: 0

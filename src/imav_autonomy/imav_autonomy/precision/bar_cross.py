@@ -85,7 +85,7 @@ class BarCross(Base, BarCrossPolicy):
             'corridor_radius', 'altitude_tolerance', 'ceiling_margin', 'max_altitude',
             'scan_max_age', 'detection_timeout', 'proposal_ttl', 'stage_timeout',
             'baton_timeout', 'bar_range_match', 'bar_height_min', 'bar_height_max',
-            'exit_height'])
+            'exit_height', 'exit_back_m'])
         self.declare_parameter('stop_stage', rclpy.Parameter.Type.STRING)
         stop_stage = self.get_parameter('stop_stage').value
         self.declare_parameter('handover', rclpy.Parameter.Type.BOOL)

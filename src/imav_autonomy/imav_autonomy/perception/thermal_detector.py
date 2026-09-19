@@ -129,10 +129,7 @@ class ThermalDetectorNode(Node):
 
 
 def main(args=None):
-    rclpy.init(args=args)
-    node = ThermalDetectorNode()
-    try:
-        rclpy.spin(node)
-    finally:
-        node.destroy_node()
-        rclpy.shutdown()
+    # Laco guardado (ver rgbd_nodes.run): um `take` que falha na
+    # desserializacao nao derruba o detector nem, por ele, a pilha.
+    from .rgbd_nodes import run
+    run(ThermalDetectorNode)

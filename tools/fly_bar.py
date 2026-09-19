@@ -35,14 +35,15 @@ from std_srvs.srv import SetBool
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fly_window import GUIDED, LAND, Flight, hover_passes, plain  # noqa: E402
 
-#: Barra vermelha do asset: cilindro de r=0.03 em x=4.00, z=1.60, ao longo de
+#: Barra vermelha do asset: cilindro de r=0.03 em x=2.50, z=1.60, ao longo de
 #: Y entre postes em y=+-0.75. O topo, que e o que precisa ser livrado, fica
 #: em 1.63. Conferido em src/imav_sim/models/imav2026_arena/model.sdf.
-BAR = {'plane_x': 4.00, 'top_z': 1.63, 'post_y': 0.75, 'post_r': 0.03}
-#: Barras azuis: dois cilindros de r=0.025 em z=0.80, em x=5.35 e x=5.65, com
+BAR = {'plane_x': 2.50, 'top_z': 1.63, 'post_y': 0.75, 'post_r': 0.03}
+#: Barras azuis: dois cilindros de r=0.025 em z=0.80, em x=3.5 e x=4.5 (quadros
+#: proprios, 1 m um do outro), com
 #: postes em y=+-0.75. Passa-se por **baixo**, entao o que conta e a base em
 #: 0.775 m e o **topo** do veiculo. Conferido no mesmo asset.
-BLUE = {'planes_x': (5.35, 5.65), 'bottom_z': 0.775,
+BLUE = {'planes_x': (3.5, 4.5), 'bottom_z': 0.775,
         'post_y': 0.75, 'post_r': 0.03}
 
 

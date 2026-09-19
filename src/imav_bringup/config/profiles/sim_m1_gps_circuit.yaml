@@ -7,40 +7,20 @@
 extends: sim_m1_gps_bar
 launch:
   # Rulebook V5: a decolagem fica na passagem lateral; course_entry leva o
-  # veiculo ate diante da janela 1 antes de o circuito comecar (ADR 0022).
+  # veiculo ate diante da janela 1 antes de o circuito comecar (ADR 0023).
   course_entry: true
   bar_under: true
   tube_pass: true
 bar_cross:
   handover: true
-  # Rulebook V5: so ha 1.0 m entre o painel 1 e a barra vermelha. Com 0.8 o
-  # veiculo recuou para o plano do painel, fora do vao, ficou preso nele e
-  # abortou TETO_SEM_LIBERAR (run 20260919T190338). Com 0.5 o corpo fica a
-  # ~0.4 m do painel e a ~0.45 m da barra.
-  standoff: 0.5
-  # Rulebook V5: a primeira barra azul fica 1.0 m depois da vermelha. A
-  # passagem por cima comeca em x~1.06 (standoff 0.5) e o veiculo ainda desliza
-  # ~0.1 m: com 1.2 desceu a 0.45 m da azul e o bar_under voou contra ela
-  # (run 20260919T184553); com 1.0 desceu a 0.31 m, a azul ficou abaixo do
-  # quadro e o bar_under estourou esperando ve-la (run 20260919T191333). Com
-  # 0.7 desce em x~1.85: 0.2 m livres atras (vermelha) e 0.65 m ate a azul.
-  over_distance: 0.7
   # 0.45 m acima do topo medido pela camera (meia altura do envelope e 0.08):
-  # o dono pediu mais folga sobre a vermelha (19/set/2026; com 0.25 a folga
-  # real foi 0.34 m no run 20260919T184553).
+  # o dono pediu mais folga sobre a vermelha (19/set/2026); com 0.45 a folga
+  # real foi 0.40 m (run 20260919T191459). A subida para no primeiro consenso.
   vertical_clearance: 0.45
   corridor_radius: 0.17
 bar_under:
   stop_stage: done
   handover: true
-  # Rulebook V5: duas barras azuis a 1.0 m uma da outra (antes 0.3 m num par
-  # de postes). O veiculo so se mexe depois de ver as DUAS juntas (pedido do
-  # dono, 19/set/2026) e a passagem termina 0.5 m depois da segunda. Chega a
-  # ~0.65 m da primeira.
-  required_bars: 2.0
-  standoff: 0.6
-  under_clearance: 0.45
-  under_distance: 2.2
   corridor_radius: 0.17
   # 0.20 m entre o topo do corpo e o fundo medido: o valor que passou tres
   # vezes (7ca1516, folgas +18 a +181 mm na verdade). Com 0.15 o alvo fica a
@@ -48,8 +28,19 @@ bar_under:
   vertical_clearance: 0.20
 tube_pass:
   stop_stage: done
+  # A arena gerada do Rulebook V5 tem os postes frontais a 1.0 m (Fig. 14b:
+  # largura 1000); o padrao 0.75 e o do desenho cotado de 14/set (ADR 0022).
+  frame_width: 1.0
+  # Com postes a 1.0 m, a 0.80 m do plano eles ficam a +-31 graus, na borda
+  # dos ~70 graus do /scan da estereo, e o quadro se perde (run
+  # 20260919T195521: QUADRO_NAO_ENCONTRADO). A 1.20 m ficam a +-23 graus. A
+  # travessia cresce os mesmos 0.40 m.
+  standoff: 1.2
+  pass_distance: 2.5
   handover: true
   corridor_radius: 0.17
+  # Janela 2 vermelha: vao em y=+0.35 do mundo, 0.35 a esquerda do eixo do quadro.
+  recentre_offset: 0.35
 # Corredor do escudo a 0.17 m = meio envelope (0.167). Com 0.23 a fita azul da
 # borda do vao da janela entrava no corredor com 5.5 cm de erro lateral (run
 # 20260913T052339, 80 s parado alternando ATRAVESSANDO/RECENTRANDO); 0.20
@@ -68,9 +59,3 @@ perception:
   window_colour_after_release: red
 window_traverse:
   lateral_tolerance: 0.03
-  # Rulebook V5: so ha 1.5 m entre a rede da gaiola e o painel 1; alinhar a
-  # 1.5 m levou o veiculo a x=-1.06, a linha da rede (run 20260919T183042).
-  align_distance: 1.0
-  # Modulos a 1.0 m: com 0.45 a janela entregava a 0.5 m da barra vermelha e
-  # o rastreador nao confirmava a barra (run 20260919T183042).
-  blind_distance: 0.25

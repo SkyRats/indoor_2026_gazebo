@@ -123,6 +123,8 @@ class WindowTraversePolicy:
         self.candidates = 0
         self.rejected = collections.Counter()
         self.rearmed = True
+        #: De onde a busca rearmada comecou a recuar (ver `behave`, hover).
+        self.search_origin = None
 
     def on_tubes(self, msg):
         """O bastao de volta: a passagem pelos tubos entregou, ha outra janela a frente."""
@@ -322,6 +324,7 @@ class WindowTraversePolicy:
         self.stage = stage
         self.entered = time.monotonic()
         self.stable_since = None
+        self.search_origin = None
 
     # ---- laco -----------------------------------------------------------
 
@@ -364,6 +367,18 @@ class WindowTraversePolicy:
                              min(self.settings['max_vertical_speed'],
                                  self.settings['align_gain']*error))
                     return (0.0, 0.0, vz, 0.0), 'SUBINDO_PARA_BUSCA'
+                # Na cota e sem deteccao: recua devagar, por odom, ate
+                # `search_retreat_m`. Arena cotada (ADR 0022): os tubos
+                # entregam a ~0.65 m do painel da janela 2 e dali a camera ve
+                # so a moldura (no_front_panel_candidate, run 20260914T234621,
+                # 60 s pairando); a ~1.0 m o painel volta ao quadro.
+                here = self.position()
+                origin = getattr(self, 'search_origin', None)
+                if origin is None:
+                    self.search_origin = origin = here
+                retreated = math.hypot(here[0]-origin[0], here[1]-origin[1])
+                if retreated < self.settings['search_retreat_m']:
+                    return (-0.5*self.settings['approach_speed'], 0.0, 0.0, 0.0), 'RECUANDO_PARA_VER'
             # Pairando o comportamento nao pede nada, e propor zero nao e a
             # mesma coisa que nao pedir: a cadeia so assume autoridade na
             # primeira proposta, e enquanto ela nao vem o autopiloto decola

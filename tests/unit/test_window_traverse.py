@@ -114,7 +114,7 @@ def test_align_goes_to_one_point_five_and_never_advances_when_height_is_wrong():
 
 def test_alignment_requires_dwell_and_does_not_approach_in_align_profile():
     fake = node()
-    feed(fake, [passage()])
+    feed(fake, [passage(distance=fake.settings['align_distance'])])
     fake.behave(.05)
     assert not fake.completed
     fake.stable_since = time.monotonic()-4

@@ -58,7 +58,7 @@ class WindowTraverse(Base, WindowTraversePolicy):
             'standoff', 'blind_distance', 'detection_timeout', 'proposal_ttl',
             'align_distance', 'distance_tolerance', 'vertical_tolerance',
             'hold_duration', 'acquisition_range', 'association_distance',
-            'max_vertical_speed'])
+            'max_vertical_speed', 'search_retreat_m'])
         self.declare_parameter('stop_stage', rclpy.Parameter.Type.STRING)
         stop_stage = self.get_parameter('stop_stage').value
         self.declare_parameter('handover', rclpy.Parameter.Type.BOOL)

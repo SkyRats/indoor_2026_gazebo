@@ -456,12 +456,7 @@ class WindowRGBDNode(Node):
         bar_track = tracks[self.bar_tracker_class]
         self.bars.publish(String(data=json.dumps(
             {'schema_version': 1, 'frame_id': 'odom', 'stamp': stamp,
-             'bars': confirmed_bar,
-             # Todas as barras vistas neste quadro, confirmadas ou nao. `bars`
-             # traz uma por cor; quem precisa saber que ha DUAS azuis a frente
-             # (Rulebook V5: dois modulos a 1 m) le daqui.
-             'raw_bars': raw_obstacles,
-             'tracking_state': bar_track['tracking_state'],
+             'bars': confirmed_bar, 'tracking_state': bar_track['tracking_state'],
              'visual_cleared': bar_track['visual_cleared'],
              'tracker': bar_track, 'trackers': tracks}, allow_nan=False)))
         serial = [{k: v.tolist() if isinstance(v, np.ndarray) else v for k, v in o.items()}
@@ -659,6 +654,8 @@ class WindowRGBDNode(Node):
                 cv2.line(bgr, tuple(p0), tuple(p1), (0, 255, 255), 1)
                 label = ('BAR_VISUAL_ONLY' if bar['range_m'] is None
                          else f"BAR_DEPTH_MEASURED {bar['range_m']:.2f}m")
+                if range_geom is not None:
+                    label += f' geom={range_geom:.2f}m'
                 cv2.putText(bgr, label, (int(x0), max(12, int(top)-4)),
                             cv2.FONT_HERSHEY_SIMPLEX, .42, colour, 1)
         return published

@@ -56,10 +56,14 @@ CLUSTER_GAP_M = 0.12
 CLUSTER_MAX_M = 0.25
 #: Rangefinder mais que isto abaixo da altura de passagem: e a travessa sob o nariz.
 OVER_TUBE_M = 0.25
-#: A deriva lateral vai de `entry_offset`, DRIFT_BEFORE_M antes do plano frontal, a
-#: `exit_offset`, DRIFT_AFTER_M depois dele (o poste de tras esta a 1.0 m).
-DRIFT_BEFORE_M = 0.3
-DRIFT_AFTER_M = 0.3
+#: A deriva lateral vai de `entry_offset` a `exit_offset` entre DRIFT_START_M e
+#: DRIFT_END_M DEPOIS do plano frontal (o poste de tras esta a 1.0 m). Arena
+#: cotada (ADR 0022, postes a 0.75 m): comecar 0.3 m antes do plano punha o
+#: veiculo ja 0.19-0.24 m fora do eixo ao cruzar os postes frontais e a margem
+#: ficou negativa (run 20260914T233938, -0.077 m). 0.15 e meio corpo mais folga
+#: depois do plano; 0.65 deixa 0.35 m ate o poste de tras com a deriva feita.
+DRIFT_START_M = 0.15
+DRIFT_END_M = 0.65
 
 
 def _stamp_seconds(stamp):
@@ -544,14 +548,14 @@ class TubePassPolicy:
         if advanced >= self.settings['pass_distance']:
             self.advance('recentre')
             return (0.0, 0.0, 0.0, 0.0), 'ATRAVESSOU'
-        # A deriva comeca `DRIFT_BEFORE_M` antes do plano frontal e termina
-        # `DRIFT_AFTER_M` depois dele, nao no poste de tras: com o alvo no
+        # A deriva comeca `DRIFT_START_M` depois do plano frontal e termina
+        # `DRIFT_END_M` depois dele, nao no poste de tras: com o alvo no
         # poste o P lateral chegava 6 cm atrasado (runs 20260913T204725,
         # 211251 e 211706) e a borda do poste (raio 0.05) entrava no
         # corredor de 0.17. No plano frontal o alvo ja e ~0.24, e o poste
         # frontal ainda fica a 0.04 m do envelope; o atraso trabalha a favor.
         past = advanced-self.settings['standoff']
-        t = max(0.0, min(1.0, (past+DRIFT_BEFORE_M)/(DRIFT_BEFORE_M+DRIFT_AFTER_M)))
+        t = max(0.0, min(1.0, (past-DRIFT_START_M)/(DRIFT_END_M-DRIFT_START_M)))
         wanted = self.settings['entry_offset']+t*(self.settings['exit_offset']-self.settings['entry_offset'])
         centre, source = self.lateral_reference()
         if centre is not None:
@@ -573,29 +577,51 @@ class TubePassPolicy:
         return -(x-x0)*sin+(y-y0)*cos
 
     def recentre(self, ahead):
-        """Volta, so por lateral, a linha central do quadro antes de entregar.
+        """Volta, sem avancar, a linha da janela seguinte e a altura de saida
+        antes de entregar.
 
         Depois de `ATRAVESSOU` o veiculo esta a `exit_offset` a esquerda do
-        eixo do quadro (`mark_centre_line`, gravada ao entrar em `pass`); um
-        P com `lateral_gain`/`lateral_speed`, `vx=0`, o traz de volta, ate o
-        desvio caber em `recentre_tolerance` **e** a velocidade lateral medida
-        (odom, eixo do corpo) cair abaixo de 0.05 m/s — so o erro de posicao
-        deixava `hold()` fechar no meio da freada, com o veiculo ainda
-        deslizando por cima da linha. Sem linha gravada (nao deveria
-        acontecer: todo caminho para `pass` grava uma) entrega direto, com a
-        nota `SEM_LINHA_CENTRAL`.
+        eixo do quadro (`mark_centre_line`, gravada ao entrar em `pass`) e a
+        `pass_height` (0,76 m). A janela 2 fica 1,0 m depois do poste de tras
+        (arena cotada, ADR 0022): dali a camera nao a ve nem de lado (o vao
+        azul esta 0,35 m a direita do eixo) nem de baixo (centro a 1,6 m,
+        50 graus acima do eixo optico a 0,7 m). Por isso este estagio leva o
+        veiculo, por odom e rangefinder, a `recentre_offset` da linha central
+        (esquerda positivo; -0,35 para a janela azul, +0,35 para a vermelha)
+        e a `exit_height`, com `vx=0`: um P lateral
+        (`lateral_gain`/`lateral_speed`) e um P vertical
+        (`vertical_gain`/`vertical_speed`). Fecha quando o desvio cabe em
+        `recentre_tolerance` **e** a velocidade lateral medida (odom, eixo do
+        corpo) cai abaixo de 0.05 m/s **e** a altura cabe em
+        `vertical_tolerance` — so o erro de posicao deixava `hold()` fechar
+        no meio da freada, com o veiculo ainda deslizando por cima da linha.
+        Sem linha gravada (nao deveria acontecer: todo caminho para `pass`
+        grava uma) entrega direto, com a nota `SEM_LINHA_CENTRAL`.
         """
         error = self.recentre_error()
         if error is None:
             self.advance('done')
             return (0.0, 0.0, 0.0, 0.0), 'SEM_LINHA_CENTRAL'
+        error -= self.settings['recentre_offset']
         vy = clamp(-self.settings['lateral_gain']*error, self.settings['lateral_speed'])
         measured = 0.0
         twist = getattr(self.odom, 'twist', None)
         if twist is not None:
             measured = twist.twist.linear.y
-        aligned = abs(error) <= self.settings['recentre_tolerance'] and abs(measured) < 0.05
+        vz, at_height = self.exit_vertical()
+        aligned = (abs(error) <= self.settings['recentre_tolerance'] and abs(measured) < 0.05
+                   and at_height)
         if self.hold(aligned):
             self.advance('done')
             return (0.0, 0.0, 0.0, 0.0), 'RECENTRADO'
-        return (0.0, vy, 0.0, 0.0), 'RECENTRANDO'
+        return (0.0, vy, vz, 0.0), 'RECENTRANDO'
+
+    def exit_vertical(self):
+        """(vz, na altura?) para `exit_height` pelo rangefinder. Sem leitura
+        fresca nao sobe nem fecha: entregar a janela sem saber a altura e
+        entregar as cegas."""
+        if not self.height_fresh():
+            return 0.0, False
+        error = self.settings['exit_height']-self.height
+        return (clamp(self.settings['vertical_gain']*error, self.settings['vertical_speed']),
+                abs(error) <= self.settings['vertical_tolerance'])

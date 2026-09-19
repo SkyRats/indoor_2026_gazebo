@@ -1,4 +1,4 @@
-# ADR 0022 — Circuito na arena do Rulebook V5: entrada lateral, duas barras azuis e varredura do hot spot
+# ADR 0023 — Arena gerada do Rulebook V5 e entrada lateral, sobre a lógica de voo do ADR 0022
 
 **Status:** aceito, em validação de voo · **Data:** 19/set/2026
 **Estende:** [ADR 0019](0019-circuito-da-missao-1-por-bastoes.md)
@@ -12,6 +12,21 @@ O Rulebook V5 mudou a arena em quatro pontos que o circuito validado em
 lado do eixo e só 0,5 m antes do painel 1); os módulos ficaram a 1,0 m um do
 outro (antes 1,5 m); as duas barras azuis viraram dois módulos separados por
 1,0 m; e as três caixas passaram a ser sorteadas num círculo de Ø3 m.
+
+## Relação com o ADR 0022
+
+O [ADR 0022](0022-arena-cotada-e-varredura-do-circulo-das-caixas.md), feito em
+paralelo noutra máquina, resolveu a mesma arena apertada com o veículo
+nascendo no corredor: `bar_cross`, `bar_under`, `tube_pass`
+(`recentre_offset`, `exit_height`), `window_traverse` (`search_retreat_m`) e
+a varredura em serpentina do `hotbox_seek`. **A lógica de voo que vale é a
+dele.** Os itens 3 a 5 abaixo, escritos aqui antes de esse trabalho chegar,
+foram substituídos por ela no merge de 19/set/2026; ficam como registro do
+que foi tentado. Deste ADR continuam valendo a arena gerada (itens 1, 2 e
+6), e três parâmetros por cima do 0022: `hotbox_seek.search_height` 1,20 e
+`sweep_spacing_m` 0,80 (a caixa do V5 é maior e enche o quadro a 0,60 m),
+`tube_pass.frame_width` 1,0 com `standoff` 1,2 / `pass_distance` 2,5 (postes
+a 1,0 m saem do campo do /scan a 0,8 m) e `bar_cross.vertical_clearance` 0,45.
 
 ## Decisão
 
