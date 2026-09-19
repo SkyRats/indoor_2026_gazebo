@@ -30,7 +30,8 @@ def test_indoor_world_has_two_balanced_ceiling_lights():
         ('hall_lamp', 'point'),
         ('hall_lamp_rear', 'point'),
     ]
-    assert [float(light.findtext('pose').split()[0]) for light in lights] == [5.5, 10.5]
+    # A traseira acompanhou a sala escura para x=11.5..14.0 (ADR 0022).
+    assert [float(light.findtext('pose').split()[0]) for light in lights] == [5.5, 12.0]
     front, rear = lights
     assert front.findtext('diffuse') == '0.45 0.45 0.48 1'
     assert rear.findtext('diffuse') == '0.12 0.12 0.13 1'

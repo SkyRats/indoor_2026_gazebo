@@ -1,6 +1,9 @@
 # Missão 3 — caixa quente e cone
 
-As três caixas ficam em `x = 11,2 m`, depois dos dois painéis de janelas. A
+As três caixas ficam em posições aleatórias dentro de um círculo virtual de
+3 m de diâmetro centrado 1,5 m depois da segunda janela (centro em
+`x = 9,7 m`, [ADR 0022](adr/0022-arena-cotada-e-varredura-do-circulo-das-caixas.md));
+no simulador estão espalhadas dentro dele. A
 caixa quente não tem cor ou material RGB diferente das demais. Somente o
 backend radiométrico do simulador conhece a marca privada do SDF e a converte
 em uma imagem `/thermal/image_raw` `32FC1`, em graus Celsius. A autonomia
@@ -55,12 +58,12 @@ Esse último comando não deve ser usado como lógica da missão.
 ## Circuito completo (Missão 1 + Missão 3)
 
 Quem leva o drone da janela 2 até a caixa quente é o comportamento
-`hotbox_seek` ([ADR 0021](adr/0021-caixa-quente-por-visita-e-servo-visual-inferior.md)):
-recebe o bastão da segunda travessia, visita as três posições esperadas das
-caixas a 0,60 m de altura (a câmera real tem 32 × 32 px: a essa altura o
-quadro cobre uma caixa só), para 1 s sobre cada uma lendo o detector e
-centraliza por servo visual a que acender. A guarda continua sendo quem
-solta.
+`hotbox_seek` ([ADR 0021](adr/0021-caixa-quente-por-visita-e-servo-visual-inferior.md),
+[ADR 0022](adr/0022-arena-cotada-e-varredura-do-circulo-das-caixas.md)):
+recebe o bastão da segunda travessia, varre o círculo das caixas em faixas
+transversais a 0,50 m, a 0,60 m de altura (a câmera real tem 32 × 32 px: a
+essa altura o quadro cobre 0,64 m no chão), e centraliza por servo visual a
+que acender. A guarda continua sendo quem solta.
 
 ```bash
 export DISPLAY=:0 XAUTHORITY=/run/user/1000/gdm/Xauthority
@@ -72,14 +75,23 @@ rtk python3 tools/fly_mission1.py --run-dir <run> --altitude 1.37 --hotbox
 rtk rviz2 -d src/imav_autonomy/rviz/circuit.rviz --ros-args -p use_sim_time:=true
 ```
 
-Validação de 14/set (HEAD 4f00891, três runs seguidos com rviz aberto):
-20260914T210015, 20260914T210353 e 20260914T210706, todos PASS com cone a
-no máximo 1,5 cm do centro da caixa 2 (offsets (0,015, −0,003),
-(−0,005, 0,013) e (0,003, −0,001) m) e pouso confirmado.
+Validação da arena anterior, 14/set (HEAD 4f00891, caixas em fileira em
+x = 11,2, três runs seguidos com rviz aberto): 20260914T210015,
+20260914T210353 e 20260914T210706, todos PASS com cone a no máximo 1,5 cm
+do centro da caixa 2 e pouso confirmado.
+
+Validação na arena cotada (ADR 0022), 14/set: run `20260914T235617`, PASS
+no circuito inteiro — vermelha (folga 0,155 m), azuis (folga sob a barra
+0,142 m), tubos (margem 0,027 m, na diagonal), janela 2 (lateral 0,058 m,
+vertical 0,106 m), varredura do círculo com três pontas frias antes de
+adquirir a caixa quente e cone a (0,000, −0,001) m do centro dela; pouso
+confirmado. O run anterior (`20260914T233938`) fechou o circuito com o cone
+a (−0,009, −0,024) m mas reprovou pela margem lateral nos tubos (−0,077 m),
+corrigida pela deriva só depois do plano frontal.
 
 O relatório ganha a seção `hotbox`: onde o cone parou pela verdade do
-Gazebo e se caiu dentro do topo da caixa 2 (|x − 11,2| ≤ 0,198 m,
-|y| ≤ 0,139 m).
+Gazebo e se caiu dentro do topo da caixa quente (|Δx| ≤ 0,198 m,
+|Δy| ≤ 0,139 m em relação ao centro da caixa marcada `_hot` no SDF).
 
 ## Missão 3 isolada
 
@@ -96,6 +108,7 @@ rtk ./tools/imav sim --profile sim_m3_seek --gui true
 rtk python3 tools/fly_hotbox.py --run-dir <run> --altitude 0.8
 ```
 
-Ressalva: nos runs do circuito (20260914T170511, 20260914T182005) a térmica
-já via a caixa a 1,5 m ao sair da janela 2 e `search` foi pulado — este
-ensaio existe para exercer a visita por odom, a 0,60 m.
+Ressalva: nos runs do circuito da arena anterior (20260914T170511,
+20260914T182005) a térmica já via a caixa a 1,5 m ao sair da janela 2 e
+`search` foi pulado — este ensaio existe para exercer a varredura por odom,
+a 0,60 m.

@@ -26,10 +26,15 @@
         </inertia>
       </inertial>
       <collision name='base_link_collision'>
-        <pose>0 0 -0.08 0 0 0</pose>
+        <!-- Caixa do corpo com a altura do drone real com o cone: ~0.25 m no
+             total (0.226 abaixo do base_link ate as helices em +0.023),
+             informado pela equipe em 14/set/2026 (ADR 0022). O topo fica em
+             -0.026 como antes; so o fundo desce. O cone (mesh de 0.10 m)
+             continua dentro desta caixa. -->
+        <pose>0 0 -0.126 0 0 0</pose>
         <geometry>
           <box>
-            <size>0.2203 0.2203 0.1078</size>
+            <size>0.2203 0.2203 0.2</size>
           </box>
         </geometry>
         <surface>

@@ -280,8 +280,8 @@ Para acompanhar cada elo:
     ros2 topic echo /autonomy/precision/status --no-arr # janela (crossings, rearmed)
 
 O relatório traz uma seção por obstáculo, medida na verdade do Gazebo:
-`red_bar` (folga no plano x = 4,0), `blue_bars` (folga sob 0,775 m),
-`tubes` (margem lateral em x = 7,0) e `window_2` (travessia do vão em
+`red_bar` (folga no plano x = 2,5), `blue_bars` (folga sob 0,775 m),
+`tubes` (margem lateral em x = 6,2) e `window_2` (travessia do vão em
 x = 9,48). PASS exige as quatro margens positivas, nenhum aborto,
 `crossings == 2` e pouso confirmado.
 

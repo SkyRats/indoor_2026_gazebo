@@ -18,9 +18,11 @@ from imav_autonomy.precision.tube_pass_policy import TubePassPolicy, STAGES, clu
 BASE = yaml.safe_load((ROOT/'src/imav_bringup/config/profiles/base.yaml').read_text())
 PROFILE = dict(BASE['tube_pass'], corridor_radius=.17)
 ENVELOPE = BASE['vehicle']
-#: Fig. 13b: postes frontais em y=+-0.5 (raio 0.05), poste de tras 1.0 m atras no centro,
-#: travessa a 0.461, diagonal do poste baixo (0.922) ao alto do outro.
-POST_INNER, BACK_POST_EDGE, DEPTH, RADIUS = 0.45, 0.05, 1.0, 0.05
+#: Arena cotada (ADR 0022): postes frontais em y=+-frame_width/2 (0.375, raio
+#: 0.05), poste de tras 1.0 m atras no centro, travessa a 0.461, diagonal do
+#: poste baixo (0.922) ao alto do outro.
+HALF = PROFILE['frame_width']/2
+POST_INNER, BACK_POST_EDGE, DEPTH, RADIUS = HALF-0.05, 0.05, 1.0, 0.05
 CROSSBAR_Z, DIAG_LOW_Z = 0.461, 0.922
 
 
@@ -44,7 +46,7 @@ def scan_of(points, rays=720):
 
 
 def frame_points(x=1.5, centre=0., back=True):
-    posts = [(x, centre+.5), (x, centre-.5)]
+    posts = [(x, centre+HALF), (x, centre-HALF)]
     if back:
         posts.append((x+1., centre))
     return posts
@@ -76,11 +78,12 @@ def test_clusters_turn_neighbouring_echoes_into_one_post_each():
 
 
 def test_the_frame_is_two_posts_one_metre_apart_and_the_back_post_confirms_it():
-    x, centre, back = find_frame(frame_points(1.5, .1), 1.0, 1.0, .15)
+    width = 2*HALF
+    x, centre, back = find_frame(frame_points(1.5, .1), width, 1.0, .15)
     assert x == pytest.approx(1.5) and centre == pytest.approx(.1) and back
-    assert find_frame(frame_points(1.5, 0., back=False), 1.0, 1.0, .15)[2] is False
-    assert find_frame([(1.5, .75), (1.5, -.75)], 1.0, 1.0, .15) is None, 'postes de janela a 1.5 m nao sao o quadro'
-    assert find_frame([(1.5, .5)], 1.0, 1.0, .15) is None, 'um poste sozinho nao e quadro'
+    assert find_frame(frame_points(1.5, 0., back=False), width, 1.0, .15)[2] is False
+    assert find_frame([(1.5, .75), (1.5, -.75)], width, 1.0, .15) is None, 'postes de janela a 1.5 m nao sao o quadro'
+    assert find_frame([(1.5, HALF)], width, 1.0, .15) is None, 'um poste sozinho nao e quadro'
 
 
 def test_the_passage_height_clears_the_crossbar_and_the_diagonal_on_its_worst_side():
@@ -88,9 +91,13 @@ def test_the_passage_height_clears_the_crossbar_and_the_diagonal_on_its_worst_si
     body_bottom = PROFILE['pass_height']-half
     body_top = PROFILE['pass_height']+half
     assert body_bottom-(CROSSBAR_Z+RADIUS) > .15
-    # pior lado: a diagonal sobe para a direita; a esquerda (y=+exit) ela esta em 0.922 + (0.5 - exit)
-    diag_at_exit = DIAG_LOW_Z+(.5-PROFILE['exit_offset'])
-    assert diag_at_exit-RADIUS-body_top > .12
+    # A diagonal so existe no plano frontal: do poste direito (y=-HALF, 0.922)
+    # ao esquerdo (y=+HALF), a 45 graus. O plano frontal e cruzado a
+    # entry_offset (esquerda positivo); o pior caso e o P lateral errar 6 cm
+    # para a direita (runs 20260913T204725 e 211251).
+    y_worst = PROFILE['entry_offset']-.06
+    diag_at_entry = DIAG_LOW_Z+(HALF+y_worst)
+    assert diag_at_entry-RADIUS-body_top > .12
 
 
 def test_the_diagonal_keeps_clear_of_each_post_where_the_post_is():
@@ -138,10 +145,17 @@ def test_pass_drifts_from_the_entry_to_the_exit_offset_around_the_front_plane_an
     assert note == 'ATRAVESSANDO_POSTES' and velocity[0] == PROFILE['crossing_speed']
     assert abs(velocity[1]) < 5e-3, 'no standoff a deriva ainda nao comecou'
     p.odom = odom_at(5.5+PROFILE['standoff'])                                  # no plano frontal
-    p.scan = scan_of([(0.0, .5-PROFILE['entry_offset']), (0.0, -.5-PROFILE['entry_offset']), (1.0, -PROFILE['entry_offset'])])
+    p.scan = scan_of([(0.0, HALF-PROFILE['entry_offset']), (0.0, -HALF-PROFILE['entry_offset']), (1.0, -PROFILE['entry_offset'])])
     velocity, note = p.pass_(3.0)
-    assert note == 'ATRAVESSANDO_POSTE_DE_TRAS' and velocity[1] > 0, 'meio caminho da deriva, pelo poste de tras'
-    p.odom = odom_at(5.5+PROFILE['standoff']+.5)
+    # Arena cotada (ADR 0022): no plano frontal a deriva ainda NAO comecou —
+    # os postes a 0.75 m nao deixam sair do eixo antes de passar por eles.
+    assert note == 'ATRAVESSANDO_POSTE_DE_TRAS' and abs(velocity[1]) < 5e-3, 'no plano frontal, centrado'
+    from imav_autonomy.precision.tube_pass_policy import DRIFT_START_M, DRIFT_END_M
+    p.odom = odom_at(5.5+PROFILE['standoff']+(DRIFT_START_M+DRIFT_END_M)/2)   # meio da janela de deriva
+    p.scan = scan_of([(-(DRIFT_START_M+DRIFT_END_M)/2, HALF), (-(DRIFT_START_M+DRIFT_END_M)/2, -HALF), (1.0-(DRIFT_START_M+DRIFT_END_M)/2, 0.)])
+    velocity, note = p.pass_(3.0)
+    assert velocity[1] > 0, 'meio caminho da deriva, pelo poste de tras'
+    p.odom = odom_at(5.5+PROFILE['standoff']+DRIFT_END_M+.05)               # deriva completa
     p.scan = scan_of([])
     velocity, note = p.pass_(3.0)
     assert note == 'ATRAVESSANDO_ODOM' and velocity[1] > 0
@@ -193,6 +207,7 @@ def test_recentre_completes_once_within_tolerance_and_stopped():
     lateral medida (odom) abaixo de 0.05 m/s parado o tempo do `clear_dwell`;
     so entao `advance('done')`, com `pass` e `recentre` ja em `completed_stages`."""
     p = policy('recentre')
+    p.settings['exit_height'] = PROFILE['pass_height']   # ja na altura: so a lateral conta aqui
     p.completed = ['approach', 'pass']
     p.centre_line = ((5.5, 0.), (1., 0.))
     p.odom = odom_at(6.0, y=.02)                   # dentro dos 0.05 m de tolerancia
@@ -201,6 +216,42 @@ def test_recentre_completes_once_within_tolerance_and_stopped():
     assert note == 'RECENTRADO' and p.stage == 'done'
     assert 'pass' in p.completed and 'recentre' in p.completed
     assert p.behave() == (None, 'ENTREGUE')
+
+
+def test_recentre_aims_at_the_offset_line_and_the_exit_height():
+    """Arena cotada (ADR 0022): a janela 2 azul esta 0.35 m a direita do eixo do
+    quadro e 1.6 m de altura, 1.0 m depois do poste de tras. `recentre` leva o
+    veiculo a `recentre_offset` (aqui -0.35) e a `exit_height`, sem avancar."""
+    p = policy('recentre')
+    p.settings.update(recentre_offset=-.35, exit_height=1.4)
+    p.completed = ['approach', 'pass']
+    p.centre_line = ((5.5, 0.), (1., 0.))
+    p.odom = odom_at(6.0, y=0.)                    # em cima do eixo: 0.35 a esquerda da linha pedida
+    velocity, note = p.recentre(math.inf)
+    assert note == 'RECENTRANDO' and velocity[0] == 0.0
+    assert velocity[1] < 0.0, 'linha pedida a direita: corrige para a direita'
+    assert velocity[2] > 0.0, 'exit_height 1.4 acima da pass_height 0.76: sobe'
+    p.odom = odom_at(6.0, y=-.35)
+    settled(p)
+    velocity, note = p.recentre(math.inf)
+    assert note == 'RECENTRANDO' and p.stage == 'recentre', 'na linha mas ainda baixo: nao entrega'
+    p.height, p.height_at = 1.4, time.monotonic()
+    p.stable_since = None
+    settled(p)
+    velocity, note = p.recentre(math.inf)
+    assert note == 'RECENTRADO' and p.stage == 'done'
+
+
+def test_recentre_does_not_finish_without_a_fresh_rangefinder():
+    p = policy('recentre')
+    p.settings['exit_height'] = PROFILE['pass_height']
+    p.completed = ['approach', 'pass']
+    p.centre_line = ((5.5, 0.), (1., 0.))
+    p.odom = odom_at(6.0, y=0.)
+    p.height_at = time.monotonic()-5.
+    settled(p)
+    velocity, note = p.recentre(math.inf)
+    assert note == 'RECENTRANDO' and velocity[2] == 0.0 and p.stage == 'recentre'
 
 
 def test_tubes_handover_complete_is_true_only_after_done():
@@ -232,9 +283,9 @@ def test_the_frame_is_recognised_with_the_vehicle_yawed_towards_it():
     def turned(x, y):
         return (x*math.cos(yaw)+y*math.sin(yaw), -x*math.sin(yaw)+y*math.cos(yaw))
     points = [turned(x, y) for x, y in frame_points(1.2, 0.)]
-    x, centre, back = find_frame(points, 1.0, 1.0, .15)
+    x, centre, back = find_frame(points, 2*HALF, 1.0, .15)
     assert abs(x-1.2) < .1 and back
-    assert find_frame([turned(1.2, .5), turned(2.2, -.5)], 1.0, 1.0, .15) is None, 'dois postes em diagonal nao sao o plano frontal'
+    assert find_frame([turned(1.2, HALF), turned(2.2, -HALF)], 2*HALF, 1.0, .15) is None, 'dois postes em diagonal nao sao o plano frontal'
 
 
 def test_inside_the_frame_the_posts_beside_and_the_back_post_ahead_start_the_pass_with_the_progress_already_counted():

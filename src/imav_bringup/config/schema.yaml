@@ -177,7 +177,7 @@ vehicle:
     min: 0.05
     max: 1.0
     safety: usada na folga vertical de aberturas
-    evidence: caixa de colisao 0.1078 + helices em +0.023 -> 0.16 com folga
+    evidence: '0.25 m: altura do drone real com o cone (equipe, 14/set/2026, ADR 0022); caixa de colisao do modelo 0.20 abaixo do base_link + helices em +0.023. Era 0.16 (caixa 0.1078)'
   clearance_margin:
     type: float
     unit: m
@@ -209,7 +209,7 @@ bar_cross:
     min: 0.4
     max: 3.0
     safety: valor baixo poe o veto do escudo dentro da manobra
-    evidence: '0.80 m: a parada a 0.25 m/s com raio e 0.44 m'
+    evidence: '0.60 m (arena cotada, ADR 0022): a janela 1 entrega a ~0.65 m da barra; acima dos 0.44 m de parada a 0.25 m/s com raio. Era 0.80'
   distance_tolerance:
     type: float
     unit: m
@@ -241,7 +241,7 @@ bar_cross:
     min: 0.05
     max: 1.0
     safety: acima de max_speed do escudo a proposta e recusada inteira
-    evidence: '0.50 m/s, como na janela'
+    evidence: '0.25 m/s (ADR 0022): a primeira azul esta a ~0.55 m quando a vermelha entrega; a 0.50 o veiculo chegou nela antes de o detector confirmar (run 20260914T221823). Era 0.50, como na janela'
   slow_distance:
     type: float
     unit: m
@@ -281,7 +281,7 @@ bar_cross:
     min: 0.2
     max: 6.0
     safety: sem teto o comportamento anda ate o proximo obstaculo
-    evidence: 'ver perfil'
+    evidence: '0.20 m (minimo): a janela entrega a ~0.65 m da barra; rastejar 0.5 m as cegas bateu nela (run 20260914T215206, ADR 0022)'
   clear_dwell:
     type: float
     unit: s
@@ -393,7 +393,7 @@ bar_cross:
     min: 0.5
     max: 5.0
     safety: curto demais desce com a barra ainda embaixo
-    evidence: '1.2 m: 0.8 de standoff + 0.4 de corpo e folga'
+    evidence: '0.85 m: 0.6 de standoff + 0.25 de corpo e folga (acima de standoff + raio do escudo), mais ~0.18 de embalo medido (run 20260914T221239); com 1.0 a entrega caia a 0.42 m da primeira azul, fora do campo da camera, que aproximou da segunda e bateu na primeira (ADR 0022). Era 1.2 com standoff 0.8'
   ceiling_margin:
     type: float
     unit: m
@@ -433,7 +433,15 @@ bar_cross:
     min: 0.3
     max: 3.0
     safety: alta demais a barra azul fica fora do quadro da camera frontal e a manobra seguinte nao a ve a tempo
-    evidence: '1.0 m: a azul a 0.80 fica a -11 graus a 1 m; a travessa da moldura (1.85) sai do quadro (run 20260913T070542)'
+    evidence: '1.05 m (ADR 0022, azuis a 0.80): da entrega, ~0.6 m antes da primeira azul, ela fica a -23 graus e a segunda a -9, separadas no quadro; a 0.90 as duas caiam no horizonte da imagem e a da frente sumia (runs 20260914T224514 e 225226); a 1.00 a primeira ficava a -28, na borda (run 221823)'
+  exit_back_m:
+    type: float
+    unit: m
+    meaning: recuo, por odom e ja em exit_height, depois da barra vermelha, antes de entregar
+    min: 0.0
+    max: 1.0
+    safety: 'recuar demais volta ao painel da janela 1 (1,0 m atras da vermelha); de menos entrega perto demais da primeira azul e a camera nao a distingue da segunda'
+    evidence: '0 (ADR 0022): o operador pediu so descer depois da vermelha, sem recuar (14/set). 0.40 foi ensaiado nos runs 20260914T230239 e 230922 (entrega a ~0.9 m da primeira azul)'
 
 sensors:
   _owner: imav_sim/model_builder.py
@@ -699,50 +707,50 @@ hotbox_seek:
     max: 3.0
     safety: fora do envelope de soltura (hotbox_release.min/max_release_height) a guarda nunca libera, por mais centralizado que esteja; acima de ~0.7 m o quadro de 32x32 px passa a ver mais de uma caixa
     evidence: '0.60 m: camera termica real de 32x32 px (14/set/2026); com FOV 0.977 rad o quadro cobre 0.64 m no chao, uma caixa inteira (0.40x0.28, ~20x14 px) e nada da vizinha (0.45 entre centros); dentro do envelope 0.50-1.50 (ADR 0021). Sem medida de voo ainda'
-  box_ahead_m:
+  circle_ahead_m:
     type: float
     unit: m
-    meaning: distancia a frente, a partir da pose do bastao da janela 2, da fileira de caixas
+    meaning: distancia a frente, a partir da pose do bastao da janela 2, do centro do circulo virtual onde as caixas sao colocadas
     min: 0.0
     max: 5.0
-    safety: errado em mais de ~0.3 m a caixa fica fora do quadro de 0.64 m e a busca desiste sem calor
-    evidence: 'fileira em x=11.2; bastao chegou com o veiculo em x=10.56 (ATRAVESSOU_ODOM) e 10.79 parado no run 20260914T161805 -> 0.5 m'
-  row_lateral_m:
+    safety: errado em mais que o raio a varredura cobre chao vazio e a busca desiste sem calor
+    evidence: 'centro do circulo 1.5 m depois da janela 2 (desenho cotado da arena, 14/set/2026; x=9.7 no imav2026_arena/model.sdf, janela 2 em 8.2); o bastao chegava 0.6-0.8 m depois do plano da janela nos runs 20260914T161805 e 210015 -> 0.8 m'
+  circle_lateral_m:
     type: float
     unit: m
-    meaning: deslocamento a esquerda (corpo) do centro da fileira em relacao a linha de cruzamento da janela 2
+    meaning: deslocamento a esquerda (corpo) do centro do circulo em relacao a linha de cruzamento da janela 2
     min: -2.0
     max: 2.0
-    safety: sinal trocado leva a busca para o lado errado e as tres visitas caem fora das caixas
-    evidence: 'janela 2 azul em y=-0.35, fileira centrada em y=0 do mundo -> +0.35 (esquerda); o veiculo cruzou a y=-0.44 no run 20260914T161805'
-  box_spacing_m:
+    safety: sinal trocado desloca a varredura 0.7 m para o lado errado e a borda do circulo daquele lado fica sem cobertura
+    evidence: 'janela 2 azul em y=-0.35, circulo centrado em y=0 do mundo -> +0.35 (esquerda); o veiculo cruzou a y=-0.44 no run 20260914T161805'
+  circle_radius_m:
     type: float
     unit: m
-    meaning: distancia entre centros de caixas vizinhas na fileira
+    meaning: raio do circulo virtual dentro do qual as tres caixas sao colocadas ao acaso
+    min: 0.2
+    max: 3.0
+    safety: menor que o real deixa a borda sem varrer; maior gasta tempo de missao e leva a varredura para perto da sala escura
+    evidence: 'diametro de 3 m (desenho cotado da arena, 14/set/2026: "3 boxes randomly placed within a 3 m virtual circle")'
+  sweep_spacing_m:
+    type: float
+    unit: m
+    meaning: distancia entre faixas transversais da varredura do circulo; cada corda e esticada em meio espacamento para cobrir a borda
     min: 0.1
     max: 2.0
-    safety: espacamento errado visita o vao entre caixas
-    evidence: '0.45 m: caixas em y=-0.45, 0, +0.45 (imav2026_arena/model.sdf)'
-  boxes:
-    type: float
-    unit: '-'
-    meaning: numero de caixas na fileira a visitar (float porque runtime.Base declara toda configuracao como DOUBLE; a politica arredonda)
-    min: 1
-    max: 10
-    safety: menos que o real deixa caixa sem visita; mais visita o vazio
-    evidence: '3 caixas (rulebook Missao 3; imav2026_arena/model.sdf)'
+    safety: maior que a largura do quadro termico no chao (2*search_height*tan(fov/2)) deixa corredores sem cobertura entre faixas
+    evidence: '0.50 m: quadro de 0.64 m a 0.60 m de altura -> 0.14 m de sobreposicao; 6 faixas no circulo de 3 m, ~17 m de percurso'
   visit_speed:
     type: float
     unit: m/s
-    meaning: teto do P de posicao entre posicoes de caixa
+    meaning: teto do P de posicao entre as pontas das faixas da varredura
     min: 0.05
     max: 1.0
     safety: rapido demais passa da posicao antes do detector confirmar 3 amostras seguidas
-    evidence: '0.20 m/s, a mesma ordem de approach_speed dos outros comportamentos do circuito'
+    evidence: '0.30 m/s: quadro de 0.64 m fica 2 s sobre a caixa, contra 3 quadros a 20 Hz exigidos; a varredura de ~17 m cabe em ~60 s (era 0.20 na visita por fileira, ADR 0021)'
   arrive_tolerance:
     type: float
     unit: m
-    meaning: raio em odom dentro do qual a posicao de caixa conta como alcancada e o dwell comeca
+    meaning: raio em odom dentro do qual a ponta de faixa conta como alcancada e o dwell comeca
     min: 0.02
     max: 0.5
     safety: larga demais le a caixa com metade dela fora do quadro; estreita demais nunca chega por ruido de odom
@@ -750,11 +758,11 @@ hotbox_seek:
   dwell_s:
     type: float
     unit: s
-    meaning: tempo parado sobre cada posicao de caixa lendo o detector antes de dar a caixa por fria
+    meaning: tempo parado em cada ponta de faixa lendo o detector antes de seguir para a proxima
     min: 0.2
     max: 10.0
     safety: curto demais nao da tempo de 3 amostras a 20 Hz depois de parar; longo demais gasta tempo de missao
-    evidence: '1.0 s: vinte quadros da camera termica a 20 Hz contra os 3 exigidos'
+    evidence: '0.2 s: o streak em transito ja adquire a caixa; parado na ponta le 4 quadros a 20 Hz contra os 3 exigidos (era 1.0 s na visita por fileira)'
   max_age:
     type: float
     unit: s
@@ -802,7 +810,7 @@ hotbox_seek:
     min: 5.0
     max: 120.0
     safety: sem teto um estagio poderia travar a manobra indefinidamente sem dar a evidencia de que nao vai terminar
-    evidence: '30.0 s, igual ao stage_timeout dos outros comportamentos do circuito'
+    evidence: '120 s: varredura completa do circulo (~17 m a 0.30 m/s, ~60 s) mais faixas de tras e o ajuste de altura; era 60 s na visita por fileira'
   proposal_ttl:
     type: float
     unit: s
@@ -1661,7 +1669,7 @@ perception:
     min: 8
     max: 200
     safety: 'alto demais da alcance a qualquer mancha da cor; baixo demais deixa a barra de perto sem alcance'
-    evidence: '64 px: 0.06 m a 0.30 m; a vermelha a 0.8 m mede 25-43 px, o fantasma azul do run 20260913T075635 media 103'
+    evidence: '96 px: 0.06 m a 0.20 m (ADR 0022: a janela 1 entrega a 0.35-0.45 m da vermelha, 50-60 px, e com 64 a barra rastreada ficava sem alcance nos runs 20260914T215206, 220852 e 222221); a vermelha a 0.8 m mede 25-43 px, o fantasma azul do run 20260913T075635 media 103 e continua fora'
   ground_search_top:
     type: float
     unit: '-'
@@ -1789,7 +1797,7 @@ perception:
     min: 0.05
     max: 5
     safety: valor baixo aceita moldura pintada em painel, que nao tem fundo atras
-    evidence: 0.5; mesmo degrau do background_step_m do detector de vao
+    evidence: '0.15 (ADR 0022): azuis a 0.40 m vistas de cima a ~0.8 m tem o chao sondado so 0.3-0.5 m alem delas e com 0.5 a da frente era rejeitada (runs 20260914T221823 a 232351); moldura pintada (degrau 0) e carpete (degrau negativo) seguem fora. Antes 0.5, o mesmo degrau do background_step_m do detector de vao'
   bar_rim_overlap:
     type: float
     unit: '-'
@@ -1870,7 +1878,7 @@ window_traverse:
     min: 0.8
     max: 3.0
     safety: reserva distancia para corrigir sem entrar na moldura
-    evidence: '1.5 m solicitado no plano de ensaios em quatro estagios'
+    evidence: '1.0 m (ADR 0022): a janela 2 fica 1,0 m depois do poste de tras do quadro de tubos; 1.5 m recuava 0.8 m para dentro do quadro. O plano de ensaios original pedia 1.5'
   distance_tolerance:
     type: float
     unit: m
@@ -2003,6 +2011,14 @@ window_traverse:
     max: 3
     safety: parar tarde nao deixa quadro para corrigir antes de cegar
     evidence: 'a deteccao morre por volta de 0.40 m; 0.60 deixa uma margem de quadros'
+  search_retreat_m:
+    type: float
+    unit: m
+    meaning: 'quanto a busca rearmada (janela 2) recua por odom, sem deteccao e ja na cota da travessia anterior, para trazer o painel para o quadro'
+    min: 0.0
+    max: 1.5
+    safety: 'recuar demais volta para o poste de tras do quadro de tubos (1,0 m atras da janela 2, 0,35 m ao lado da linha da janela azul)'
+    evidence: '0.40 m (ADR 0022): os tubos entregam a ~0.65 m do painel e dali a camera so ve a moldura (no_front_panel_candidate, run 20260914T234621); a ~1.0 m o painel de 1.5 m cabe no campo de 90 graus. Zero desliga'
   blind_distance:
     type: float
     unit: 'm'
@@ -2010,7 +2026,7 @@ window_traverse:
     min: 0.1
     max: 2
     safety: avancar demais cego bate no painel do outro lado
-    evidence: '0.45 m alem do centro deixa o corpo inteiro fora do painel (meio drone
+    evidence: '0.35 m (ADR 0022): a vermelha esta 1,0 m depois da janela; com 0.45 a entrega ficava a 0.54 m dela e a camera nao a achou (run 20260914T215206). Antes: 0.45 m alem do centro deixa o corpo inteiro fora do painel (meio drone
       0.25 m) e entrega o bastao a 1.07 m da barra vermelha, no limite do setor util
       +-35 graus medido na bancada de 14/set (ADR 0020); 0.60 m terminou a travessia
       cega em plano+0.63 e, sem sucessor, o veiculo deslizou ate 3.36 m (run
@@ -2119,7 +2135,7 @@ bar_under:
     min: 0.4
     max: 3.0
     safety: valor baixo poe o veto do escudo dentro da manobra
-    evidence: '0.80 m: a parada a 0.25 m/s com raio e 0.44 m'
+    evidence: '0.60 m (arena cotada, ADR 0022): a vermelha termina 0.6 m antes da primeira azul; acima dos 0.44 m de parada a 0.25 m/s com raio. Era 0.80'
   distance_tolerance:
     type: float
     unit: m
@@ -2306,8 +2322,9 @@ bar_under:
     min: 0.5
     max: 5.0
     safety: curto demais sobe com a segunda barra azul ainda em cima; longo demais entra no standoff dos tubos
-    evidence: '1.50 m: valor que fechava o estagio a partir da origem antiga
-      (posicao onde `approach`/`descend` parou, nao a barra); mantido so como
+    evidence: '2.20 m: do standoff (0.80 antes da primeira azul) ate 0.15 m
+      alem da segunda, que fica 1.0 m atras da primeira na arena de
+      14/set/2026, mais meio corpo (era 1.50 com as barras a 0.30 m); so
       fallback desde a revisao 14/set (ADR 0019)'
   under_clearance:
     type: float
@@ -2318,8 +2335,10 @@ bar_under:
     min: 0.1
     max: 2.0
     safety: curto demais sobe com a segunda barra azul ainda por cima; longo demais entra no standoff dos tubos
-    evidence: '0.90 m: 0.30 entre as barras + 0.40 de corpo e folga + 0.20 do
-      vies medido na estimativa por camera perto do min_depth. No run
+    evidence: '1.60 m: 1.00 entre as barras (arena de 14/set/2026, ADR 0022) +
+      0.40 de corpo e folga + 0.20 do vies medido na estimativa por camera
+      perto do min_depth. A medida do vies e da arena anterior (barras a
+      0.30, valor 0.90): no run
       20260914T041759.702562Z-sim-sim_m1_gps_circuit_blue, ao entrar em
       `under` (x=4.77, 1a barra azul em x=5.35, 0.58 m reais) a estimativa
       deu alcance 0.456 m, elevacao 0.488 rad -> horizontal 0.40 m: vies de
@@ -2338,6 +2357,14 @@ bar_under:
     max: 3.0
     safety: ganho alto oscila em altitude; zero deixa a barra sair do quadro
     evidence: '0.8'
+  bars_required:
+    type: float
+    unit: '-'
+    meaning: quantas barras azuis distintas (posicoes em odom a mais de 0.3 m) precisam ter sido vistas nos ultimos 3 s antes de avancar ou descer para passar (float porque runtime.Base declara toda configuracao como DOUBLE)
+    min: 1
+    max: 3
+    safety: menos que o real avanca contra a barra da frente seguindo a de tras; mais que o real nunca avanca e o estagio estoura
+    evidence: '2 (ADR 0022): duas azuis a 1,0 m; o tracker adquiria a de tras e o veiculo avancava contra a da frente (runs 20260914T221823 a 232351); pedido do operador em 14/set'
   min_height:
     type: float
     unit: m
@@ -2452,8 +2479,8 @@ tube_pass:
     meaning: 'lateral, a esquerda do centro do quadro, em que o plano frontal e cruzado'
     min: 0.0
     max: 0.45
-    safety: 'acima de 0.28 o envelope toca o poste frontal (borda interna a 0.45)'
-    evidence: '0.10 m: 0.18 m de folga do poste frontal; o poste de tras ainda esta 1 m adiante'
+    safety: 'acima de 0.16 o envelope (meio envelope 0.167) toca o poste frontal (borda interna a 0.325, postes a 0.75 m)'
+    evidence: '0.0 m: centrado sobram 0.158 m por lado com os postes a 0.75 m (desenho da arena de 14/set/2026); com 0.10 sobravam 0.075 de um lado e o P lateral ja errou 6 cm (runs 20260913T204725 e 211251); o poste de tras ainda esta 1 m adiante e a deriva ate exit_offset cabe nos 0.6 m da janela de deriva'
   exit_offset:
     type: float
     unit: 'm'
@@ -2477,8 +2504,8 @@ tube_pass:
     meaning: 'altura acima do chao (rangefinder) em que a travessa e passada por cima'
     min: 0.3
     max: 2.0
-    safety: 'abaixo de 0.59 o corpo toca a travessa (0.461 + raio + meio envelope); acima de 0.97 toca a diagonal no pior lado a 0.32 m'
-    evidence: '0.76 m: travessa 0.461 + raio 0.05 + 0.25 de folga, a mesma folga da barra vermelha; Fig. 13b do V4 (cota fixa)'
+    safety: 'abaixo de 0.64 o corpo (meio envelope 0.125) toca a travessa (0.461 + raio); acima de ~1.07 o topo toca a diagonal no centro do quadro (1.247, postes a 0.75 m)'
+    evidence: '0.85 m (ADR 0022, corpo de 0.25): travessa 0.461 + raio 0.05 + meio corpo 0.125 + 0.21 de folga; era 0.76 com o corpo de 0.16. Fig. 13b do V4 (cota fixa da travessa)'
   vertical_gain:
     type: float
     unit: '1/s'
@@ -2510,7 +2537,7 @@ tube_pass:
     min: 0.3
     max: 3.0
     safety: 'o par de postes e reconhecido por esta distancia; errar e nao achar o quadro'
-    evidence: '1.0 m, Fig. 13b do V4'
+    evidence: '0.75 m: desenho cotado da arena (14/set/2026, ADR 0022); a Fig. 13b do V4 dava 1.0'
   frame_depth:
     type: float
     unit: 'm'
@@ -2604,3 +2631,27 @@ tube_pass:
       distance_tolerance deste comportamento; run 20260914T041759 mostrou a
       travessia entregando ~0.42 m fora do eixo (exit_offset 0.38 mais deriva),
       o suficiente para tirar a janela 2 do corredor da varredura'
+  recentre_offset:
+    type: float
+    unit: m
+    meaning: 'linha, a esquerda do eixo do quadro (negativo = direita), em que
+      `recentre` entrega: a linha do vao da janela 2'
+    min: -1.0
+    max: 1.0
+    safety: 'errada, a janela 2 (1,0 m depois do poste de tras, ADR 0022) fica
+      fora do campo da camera e o window_traverse nunca a adquire'
+    evidence: 'janela 2 azul em y=-0.35 e vermelha em y=+0.35 do mundo, quadro
+      de tubos centrado em y=0 (imav2026_arena/model.sdf): -0.35 no perfil azul,
+      +0.35 no vermelho, 0 na base'
+  exit_height:
+    type: float
+    unit: m
+    meaning: 'altura pelo rangefinder em que `recentre` entrega o veiculo a janela 2'
+    min: 0.5
+    max: 2.5
+    safety: 'baixa demais deixa o centro da janela 2 (1.6 m) fora do campo
+      vertical da camera a 0.7 m; alta demais tira o vao do quadro pelo outro lado'
+    evidence: '1.55 m: quase o centro da janela 2 (1.6); com 1.40 o alinhamento
+      fechou 0.12 m baixo e o corpo de 0.25 m rocou a soleira (run 20260914T233938,
+      cruzou a 1.48); a pass_height (0.76) ficava 50 graus acima do eixo optico,
+      fora dos ~37 graus de meio campo vertical'

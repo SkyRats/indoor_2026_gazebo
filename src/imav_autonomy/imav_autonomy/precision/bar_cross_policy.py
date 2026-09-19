@@ -36,9 +36,16 @@ STAGES = ('waiting', 'approach', 'climb', 'over', 'descend', 'done')
 #: Ver bar_under_policy: raio de "mesma barra" em odom e quadros de insistencia
 #: para uma medida longe da memoria substitui-la.
 MEMORY_M = 0.3
+#: Amortecimento do avanco pela velocidade medida (ver `forward`).
+FORWARD_DAMPING = 0.8
 REPLACE_FRAMES = 10
 #: Quanto tempo a aproximacao espera parada pela camera antes de rastejar.
 SEARCH_HOLD_S = 3.0
+#: Liberacao pela varredura: o corredor tem de abrir pelo menos isto alem de
+#: onde a barra fechava a varredura. A faixa da varredura tem a altura do
+#: envelope (ADR 0020), entao "abriu" significa o envelope inteiro acima da
+#: barra; 1 m separa isso de uma medida ruidosa do mesmo tubo.
+SCAN_CLEAR_MARGIN_M = 1.0
 
 
 def _stamp_seconds(stamp):
@@ -100,6 +107,14 @@ class BarCrossPolicy:
         self.blocked_at = None
         self.blocked_since = None
         self.bar_centre = None
+        #: Corredor medido pela varredura com a barra dentro dele (a menos de
+        #: standoff + bar_range_match), nesta manobra: referencia para dizer
+        #: que a varredura "abriu" ao subir. Sem isso, "livre" pode ser so a
+        #: varredura nao enxergar o tubo.
+        self.scan_blocked_at = None
+        #: `travelled()` no fim da espera parada de `approach`: a busca
+        #: rastejante conta a partir daqui, nao do embalo da janela.
+        self.search_from = None
         self.far_frames = 0
         self.visual_latched = False
         self.height = None
@@ -308,6 +323,31 @@ class BarCrossPolicy:
             return False
         return None
 
+    def scan_clearance(self, ahead):
+        """True/False/None pela varredura de profundidade (ADR 0020, faixa com
+        a altura do envelope): a barra fecha o corredor a ~standoff enquanto
+        parte do envelope esta na altura dela e o corredor abre quando o
+        envelope inteiro passa do topo. So conta depois de a varredura ter
+        visto a barra nesta manobra (`scan_blocked_at`): corredor livre sem
+        nunca ter fechado pode ser a varredura nao enxergar o tubo.
+
+        Run 20260914T222714 (arena cotada): a janela entrega a 0.4 m da
+        vermelha, a camera perde a barra de perto sem o evento
+        CLEARED_VISUAL e a subida ficava sem consenso ate o estouro, com o
+        corredor em 0.66 m abaixo do topo e 4 m acima dele.
+        """
+        if ahead is None:
+            return None
+        # getattr: a bancada de bar_cross.py monta o no sem passar por
+        # __init__ (test_bar_cross.py).
+        blocked_at = getattr(self, 'scan_blocked_at', None)
+        if ahead <= self.settings['standoff']+self.settings['bar_range_match']:
+            self.scan_blocked_at = ahead
+            return False
+        if blocked_at is None:
+            return None
+        return ahead >= blocked_at+SCAN_CLEAR_MARGIN_M
+
     def odom_clearance(self):
         """True/False/None: acima do topo com folga, ainda nao, ou sem topo."""
         if self.bar_top_z is None:
@@ -376,10 +416,19 @@ class BarCrossPolicy:
         return clamp(self.settings['lateral_gain']*offset, self.settings['max_lateral_speed'])
 
     def forward(self, error):
-        """Longe anda, perto aproxima devagar; nunca recua mais que approach_speed."""
+        """Longe anda, perto aproxima devagar; nunca recua mais que approach_speed.
+
+        P com amortecimento pela velocidade medida (odom, eixo do corpo), como
+        o lateral do window_traverse: o P puro sobre a malha de velocidade
+        atrasada do autopiloto oscilava em torno do standoff (operador,
+        14/set: "subamortecido"). FORWARD_DAMPING 0.8 com ganho 0.6 deixa a
+        resposta perto do critico.
+        """
         limit = (self.settings['cruise_speed'] if error > self.settings['slow_distance']
                  else self.settings['approach_speed'])
-        return max(-self.settings['approach_speed'], min(limit, .6*error))
+        twist = getattr(self.odom, 'twist', None)
+        measured = 0.0 if twist is None else float(twist.twist.linear.x)
+        return max(-self.settings['approach_speed'], min(limit, .6*error-FORWARD_DAMPING*measured))
 
     # ---- laco -----------------------------------------------------------
 
@@ -414,6 +463,7 @@ class BarCrossPolicy:
     def approach(self, ahead):
         """Aproxima ate a barra estar a `standoff` pela camera, centrada no quadro."""
         seen = self.estimate()
+        self.scan_clearance(ahead)   # so anota onde a varredura ve a barra
         # O LiDAR so veta com referencia: algo claramente mais perto do que a
         # barra que a camera mede. Sem medida da camera, um eco a ~standoff e
         # provavelmente a propria barra (run 20260913T062555: a janela entregou
@@ -429,14 +479,28 @@ class BarCrossPolicy:
             return (0.0, 0.0, 0.0, 0.0), 'CORREDOR_FECHADO'
         self.blocked_since = None
         if seen is None:
-            if self.travelled() > self.settings['search_distance']:
-                return self.give_up('BARRA_NAO_ENCONTRADA')
             # Primeiro parado: a janela entrega a 0.4-0.9 m da barra, o embalo
-            # da travessia ja gasta 0.3 m, e o tracker leva 2-5 s para
+            # da travessia ja gasta 0.2-0.3 m, e o tracker leva 1.5-5 s para
             # confirmar a barra que a camera ja ve daqui. Run 20260913T212119:
             # avancando desde o primeiro tick, BARRA_NAO_ENCONTRADA em 1.4 s.
+            # O embalo nao e procura: `search_distance` conta a partir do fim
+            # da espera (run 20260914T220852, arena cotada: 0.20 m de embalo
+            # estouraram os 0.20 m de busca em 0.5 s, e o tracker confirmou a
+            # barra 1.5 s depois do aborto).
             if time.monotonic()-self.entered < SEARCH_HOLD_S:
+                self.search_from = None
                 return (0.0, 0.0, 0.0, 0.0), 'PROCURANDO_PARADO'
+            # Rastejar so com corredor livre alem do standoff: com a varredura
+            # acusando algo a menos que isso, e a propria barra sem alcance da
+            # camera (arena cotada: 0.35-0.45 m depois da janela) — avancar e
+            # bater nela (runs 20260914T215206 e 222221). Parado, a camera
+            # continua tentando ate o stage_timeout.
+            if ahead is not None and ahead <= self.settings['standoff']+self.settings['distance_tolerance']:
+                return (0.0, 0.0, 0.0, 0.0), 'PROCURANDO_PARADO'
+            if self.search_from is None:
+                self.search_from = self.travelled()
+            if self.travelled()-self.search_from > self.settings['search_distance']:
+                return self.give_up('BARRA_NAO_ENCONTRADA')
             return (self.settings['approach_speed'], 0.0, 0.0, 0.0), 'PROCURANDO'
         distance, bearing, _, source = seen
         if (distance <= self.settings['standoff']+self.settings['bar_range_match']
@@ -468,11 +532,12 @@ class BarCrossPolicy:
             self.visual_latched = True
         elif visual_cleared is False:
             self.visual_latched = False
+        scan_cleared = self.scan_clearance(ahead)
         allowed, reason, positives, contradictions = clearance_consensus(
-            True if self.visual_latched else visual_cleared, None, odom_cleared)
+            True if self.visual_latched else visual_cleared, scan_cleared, odom_cleared)
         self.last_clearance_reason = reason
         self.last_clearance_evidence = {
-            'visual_cleared': visual_cleared, 'scan_cleared': None,
+            'visual_cleared': visual_cleared, 'scan_cleared': scan_cleared,
             'odom_cleared': odom_cleared, 'positive': positives,
             'contradictory': contradictions}
         seen = self.measured()
@@ -480,7 +545,7 @@ class BarCrossPolicy:
         if allowed:
             if self.hold(True):
                 self.advance('over')
-                return (0.0, 0.0, 0.0, 0.0), 'CONSENSO_VISUAL_ODOM'
+                return (0.0, 0.0, 0.0, 0.0), 'CONSENSO_'+'_'.join(name.upper() for name in positives)
             # Consenso em curso: segurar a altitude — passar rente e pontuar.
             return (0.0, vy, 0.0, 0.0), 'SEGURANDO_CONSENSO'
         self.hold(False)
@@ -520,8 +585,18 @@ class BarCrossPolicy:
         if not self.height_fresh():
             return (0.0, 0.0, 0.0, 0.0), 'SEM_RANGEFINDER'
         error = self.settings['exit_height']-self.height
-        if abs(error) <= self.settings['altitude_tolerance']:
-            self.advance('done')
-            return (0.0, 0.0, 0.0, 0.0), 'NA_ALTURA'
-        return ((0.0, 0.0, clamp(.6*error, self.settings['descend_speed']), 0.0),
-                'DESCENDO')
+        vz = clamp(.6*error, self.settings['descend_speed'])
+        if abs(error) > self.settings['altitude_tolerance']:
+            return (0.0, 0.0, vz, 0.0), 'DESCENDO'
+        # Recuo, ja abaixo da barra (arena cotada, ADR 0022): `over` so pode
+        # terminar ~0.4 m depois da vermelha (corpo livre) e a primeira azul
+        # esta 1.0 m depois dela — a entrega ficava a 0.55 m da azul, onde a
+        # camera nao a distingue (runs 20260914T221823 a 225631: o tracker
+        # ficou na SEGUNDA azul e o veiculo bateu na primeira). Recuando
+        # `exit_back_m` por baixo da vermelha a entrega volta a ~0.9 m da
+        # azul, como no circuito antigo. So depois da altura: recuar a 1.9 m
+        # seria bater na vermelha por tras.
+        if self.settings['exit_back_m'] > 0 and self.travelled() > -self.settings['exit_back_m']:
+            return (-self.settings['approach_speed'], 0.0, vz, 0.0), 'RECUANDO'
+        self.advance('done')
+        return (0.0, 0.0, 0.0, 0.0), 'NA_ALTURA'

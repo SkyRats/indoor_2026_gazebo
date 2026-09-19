@@ -1,6 +1,6 @@
 # ADR 0021 — A caixa quente é achada visitando caixa a caixa e centralizada pela câmera térmica inferior
 
-**Status:** aceito · **Data:** 14/set/2026
+**Status:** aceito; a busca por visita a posições esperadas foi superada pelo [ADR 0022](0022-arena-cotada-e-varredura-do-circulo-das-caixas.md) (a centralização por servo visual continua) · **Data:** 14/set/2026
 **Estende:** [ADR 0019](0019-circuito-da-missao-1-por-bastoes.md)
 **Depende de:** [mission3_hotbox.md](../mission3_hotbox.md) (guarda de soltura)
 

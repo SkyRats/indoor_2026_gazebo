@@ -17,7 +17,7 @@ from imav_autonomy.precision.bar_cross import BarCross, clearance_consensus
 
 PROFILE = yaml.safe_load((ROOT/'src/imav_bringup/config/profiles/base.yaml').read_text())
 METHODS = ('behave', 'approach', 'climb', 'over', 'descend', 'advance', 'hold',
-           'blocking_class', 'visual_clearance', 'odom_clearance', 'top',
+           'blocking_class', 'visual_clearance', 'odom_clearance', 'scan_clearance', 'top',
            'measured', 'estimate', 'lateral', 'forward', 'remember_edge', 'plausible', 'floor_z', 'height_fresh', 'choose',
            'give_up', 'baton', 'fresh_bar', 'altitude', 'travelled',
            'mark_origin', 'on_bars', 'on_window', 'enable')

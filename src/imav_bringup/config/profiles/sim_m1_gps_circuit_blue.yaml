@@ -10,3 +10,6 @@ perception:
   window_colour_after_release: blue
 window_traverse:
   lateral_tolerance: 0.05
+tube_pass:
+  # Janela 2 azul: vao em y=-0.35 do mundo, 0.35 a direita do eixo do quadro.
+  recentre_offset: -0.35

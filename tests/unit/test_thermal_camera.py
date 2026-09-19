@@ -47,7 +47,9 @@ def test_exactly_one_box_is_hot_but_all_have_the_same_rgb_material():
 def test_radiometric_image_exposes_hot_box_to_pixel_only_detector():
     boxes = load_hotboxes(ARENA)
     identity = ((0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0))
-    vehicle = ((11.2, 0.0, 2.0), (0.0, 0.0, 0.0, 1.0))
+    # Sobre o centro do circulo das caixas (x=9.7), a 3 m: o quadro cobre
+    # 3.2 m e as tres caixas espalhadas (raio 1.5) cabem nele.
+    vehicle = ((9.7, 0.0, 3.0), (0.0, 0.0, 0.0, 1.0))
     image, visible = render(
         boxes, vehicle, identity, 256, 192, 0.977384,
         np.random.default_rng(7))

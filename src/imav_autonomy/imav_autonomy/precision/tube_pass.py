@@ -35,7 +35,7 @@ class TubePass(Base, TubePassPolicy):
             'vertical_speed', 'vertical_tolerance', 'frame_width', 'frame_depth',
             'frame_tolerance', 'blocked_ahead', 'search_distance', 'corridor_radius',
             'clear_dwell', 'scan_max_age', 'proposal_ttl', 'stage_timeout',
-            'baton_timeout', 'recentre_tolerance'])
+            'baton_timeout', 'recentre_tolerance', 'recentre_offset', 'exit_height'])
         self.declare_parameter('stop_stage', rclpy.Parameter.Type.STRING)
         self.declare_parameter('handover', rclpy.Parameter.Type.BOOL)
         TubePassPolicy.__init__(self, self.settings,

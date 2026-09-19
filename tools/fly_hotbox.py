@@ -36,16 +36,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fly_mission1 import CONE_LINK, HOTBOX  # noqa: E402
 from fly_window import GUIDED, LAND, Flight, hover_passes, plain  # noqa: E402
 
-#: y esperado da caixa quente por indice de fileira (rulebook Missao 3;
-#: imav2026_arena/model.sdf: hotbox_1 em y=-0.45, hotbox_2_hot em y=0,
-#: hotbox_3 em y=+0.45). Hoje so a caixa 2 e marcada `_hot` no SDF; a
-#: validacao contra a arena real acontece em `main`.
-HOTBOX_Y_BY_INDEX = {1: -0.45, 2: 0.0, 3: 0.45}
+#: A posicao esperada da caixa quente vem de `fly_mission1.HOTBOX`, lida do
+#: SDF da arena (caixa marcada `_hot`): as tres caixas ficam espalhadas num
+#: circulo (ADR 0022), nao numa fileira com y por indice. A coerencia entre
+#: `--hot-box` e a marca `_hot` e validada em `main`.
 
 #: Notas de `hotbox_seek_policy.search` que so aparecem se a busca por odom
 #: foi de fato exercida (e nao pulada por a termica ja ver a caixa ao sair da
 #: janela, como nos runs do circuito citados em docs/mission3_hotbox.md).
-SEARCH_NOTES = ('INDO_PARA_CAIXA', 'LENDO_CAIXA', 'CAIXA_FRIA')
+SEARCH_NOTES = ('VARRENDO', 'LENDO_PONTA', 'PONTA_FRIA')
 
 
 def actual_hot_index(arena_sdf):
@@ -133,13 +132,13 @@ def main():
         node.cone_truth.append((time.monotonic(), pose.x, pose.y, pose.z))
     node.create_subscription(LinkStates, '/link_states', on_cone_links, 10)
 
-    hotbox_y = HOTBOX_Y_BY_INDEX[args.hot_box]
+    hotbox_y = HOTBOX['y']
     report = {'verdict': 'FAIL', 'scope': 'mission3_seek',
               'takeoff_requested_m': args.altitude,
               'localization_provider': launch['localization_provider'],
               'ros_domain_id': metadata['ros_domain_id'],
-              'hot_box': {'index': args.hot_box, 'expected_y_m': hotbox_y},
-              'truth': {'hotbox': dict(HOTBOX, y=hotbox_y)}}
+              'hot_box': {'index': args.hot_box, 'expected_xy_m': [HOTBOX['x'], hotbox_y]},
+              'truth': {'hotbox': dict(HOTBOX)}}
     marks = {}
 
     def last(key):

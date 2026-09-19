@@ -9,15 +9,17 @@ centralizar**.
 
 Dois sensores, dois estagios depois da espera:
 
-- `search`: visita as tres posicoes esperadas das caixas, uma por vez, por
-  odometria a partir da pose do bastao. A camera termica real tem 32x32
+- `search`: varre por odometria, a partir da pose do bastao, o circulo
+  virtual de 3 m onde as tres caixas sao colocadas ao acaso (ADR 0022) —
+  nao ha posicao esperada para visitar. A camera termica real tem 32x32
   pixels: a 1,2 m de altura as tres caixas juntas cabem no quadro mas cada
   uma vira ~10x7 pixels e o centro de uma regiao nao localiza nada; a
-  `search_height` (0,60 m) o quadro cobre 0,64 m — uma caixa inteira e nada
-  da vizinha — e a caixa vira ~20x14 pixels. Sobre cada posicao o veiculo
-  para por `dwell_s` lendo `/perception/hot_boxes`; exatamente uma regiao
-  quente fresca por `STREAK_REQUIRED` amostras seguidas (em transito ou
-  parado) leva a `centre`; sem calor nas tres, desiste.
+  `search_height` (0,60 m) o quadro cobre 0,64 m e a caixa vira ~20x14
+  pixels. As faixas transversais distam `sweep_spacing_m` (menor que o
+  quadro) e sao percorridas em serpentina (`plan_visits`); em cada ponta o
+  veiculo para por `dwell_s` lendo `/perception/hot_boxes`. Exatamente uma
+  regiao quente fresca por `STREAK_REQUIRED` amostras seguidas (em transito
+  ou parado) leva a `centre`; sem calor no circulo inteiro, desiste.
 - `centre`: servo visual em malha fechada pela camera termica inferior.
   `ground_offset` converte o erro em pixels do centro da regiao para um
   deslocamento no chao (metros, eixos do corpo) usando a altura do
@@ -277,21 +279,43 @@ class HotboxSeekPolicy:
         return getattr(self, self.stage)()
 
     def plan_visits(self):
-        """Alvos (a frente, a esquerda) no frame da origem de `search`.
+        """Alvos (a frente, a esquerda) no frame da origem de `search`: as
+        pontas das faixas de uma varredura do circulo virtual das caixas.
 
-        A fileira de caixas fica `box_ahead_m` a frente e centrada
-        `row_lateral_m` a esquerda da linha de cruzamento da janela 2 (a
-        janela azul esta em y=-0,35 e as caixas em y=0 do mundo), com
-        `box_spacing_m` entre caixas. A ordem e da mais proxima do veiculo
-        para a mais distante, para nao cruzar a fileira duas vezes.
+        O circulo (raio `circle_radius_m`) fica `circle_ahead_m` a frente e
+        `circle_lateral_m` a esquerda da pose do bastao (a janela 2 azul
+        esta em y=-0,35 e o circulo centrado em y=0 do mundo). As caixas sao
+        colocadas ao acaso dentro dele no dia, entao nao ha posicao esperada:
+        as faixas transversais distam `sweep_spacing_m` (menor que a largura
+        do quadro termico no chao a `search_height`) e cada corda e esticada
+        em meio espacamento para cobrir a borda. Comeca pela faixa mais
+        proxima do veiculo e avanca; as faixas que ficaram para tras (o
+        bastao chega ja dentro do circulo) sao varridas por ultimo, da mais
+        proxima para a mais distante. As pontas alternam de lado
+        (serpentina) e o streak em transito vale, entao a caixa e adquirida
+        no caminho, nao nas pontas.
         """
-        n = int(self.settings['boxes'])
-        row = self.settings['row_lateral_m']
-        spacing = self.settings['box_spacing_m']
-        ahead = self.settings['box_ahead_m']
-        targets = [(ahead, row+(i-(n-1)/2.0)*spacing) for i in range(n)]
+        ahead = self.settings['circle_ahead_m']
+        left = self.settings['circle_lateral_m']
+        radius = self.settings['circle_radius_m']
+        spacing = self.settings['sweep_spacing_m']
+        lanes = []
+        for k in range(int(math.ceil(2*radius/spacing))):
+            offset = -radius+spacing/2.0+k*spacing
+            if offset >= radius:
+                break
+            half = math.sqrt(max(radius*radius-offset*offset, 0.0))+spacing/2.0
+            lanes.append((ahead+offset, half))
         here = self.local_position()
-        self.targets = sorted(targets, key=lambda t: math.hypot(t[0]-here[0], t[1]-here[1]))
+        forward = [lane for lane in lanes if lane[0] >= here[0]-spacing/2.0]
+        behind = [lane for lane in lanes if lane[0] < here[0]-spacing/2.0]
+        side = 1.0 if here[1] >= left else -1.0
+        targets = []
+        for x, half in forward+behind[::-1]:
+            targets.append((x, left+side*half))
+            targets.append((x, left-side*half))
+            side = -side
+        self.targets = targets
         self.visiting = 0
         self.visited = []
         self.dwell_since = None
@@ -326,16 +350,16 @@ class HotboxSeekPolicy:
         vz = self.vertical(cap)
         if math.hypot(ex, ey) > self.settings['arrive_tolerance']:
             self.dwell_since = None
-            return (clamp(VISIT_GAIN*ex, cap), clamp(VISIT_GAIN*ey, cap), vz, 0.0), 'INDO_PARA_CAIXA'
-        # Sobre a posicao: parado, lendo o detector por `dwell_s`. Sem calor,
-        # a proxima. O streak em transito tambem vale (o `if` acima).
+            return (clamp(VISIT_GAIN*ex, cap), clamp(VISIT_GAIN*ey, cap), vz, 0.0), 'VARRENDO'
+        # Na ponta da faixa: parado, lendo o detector por `dwell_s`. Sem
+        # calor, a proxima. O streak em transito tambem vale (o `if` acima).
         self.dwell_since = self.dwell_since or time.monotonic()
         if time.monotonic()-self.dwell_since >= self.settings['dwell_s']:
             self.visited.append(self.visiting)
             self.visiting += 1
             self.dwell_since = None
-            return (0.0, 0.0, vz, 0.0), 'CAIXA_FRIA'
-        return (0.0, 0.0, vz, 0.0), 'LENDO_CAIXA'
+            return (0.0, 0.0, vz, 0.0), 'PONTA_FRIA'
+        return (0.0, 0.0, vz, 0.0), 'LENDO_PONTA'
 
     def centre(self):
         if self.release_state == 'RELEASED':

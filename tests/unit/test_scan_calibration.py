@@ -109,11 +109,11 @@ def test_load_arena_parses_the_real_sdf_into_many_primitives():
 def test_load_arena_finds_the_red_bar_and_its_two_side_posts():
     primitives = load_arena(ARENA)
     bars = [p for p in primitives if p['kind'] == 'bar'
-            and abs(p['x']-4.0) < 0.01 and abs(p['z']-1.6) < 0.01]
-    assert len(bars) == 1, 'barra vermelha (redbar) nao encontrada em x=4.0 z=1.6'
+            and abs(p['x']-2.5) < 0.01 and abs(p['z']-1.6) < 0.01]
+    assert len(bars) == 1, 'barra vermelha (redbar) nao encontrada em x=2.5 z=1.6'
     posts = [p for p in primitives if p['kind'] == 'post'
-             and abs(p['x']-4.0) < 0.01 and abs(abs(p['y'])-0.75) < 0.01]
-    assert len(posts) == 2, 'postes redbar_post_l/r nao encontrados em (4.0, +-0.75)'
+             and abs(p['x']-2.5) < 0.01 and abs(abs(p['y'])-0.75) < 0.01]
+    assert len(posts) == 2, 'postes redbar_post_l/r nao encontrados em (2.5, +-0.75)'
 
 
 def _covers_point(shapes, x, y, tol=0.05):
@@ -131,19 +131,19 @@ def _covers_point(shapes, x, y, tol=0.05):
 def test_slice_at_the_red_bar_height_excludes_the_blue_bars():
     primitives = load_arena(ARENA)
     red_band = slice_at(primitives, 1.55, 1.70)
-    # Um canto do retangulo da redbar (x=4.0 +/-0.03, y=+-0.75) deve aparecer.
-    assert _covers_point(red_band, 4.0, 0.75) or _covers_point(red_band, 4.0, -0.75)
+    # Um canto do retangulo da redbar (x=2.5 +/-0.03, y=+-0.75) deve aparecer.
+    assert _covers_point(red_band, 2.5, 0.75) or _covers_point(red_band, 2.5, -0.75)
     # As bluebar_1/2 (z=0.8) nao cruzam esta faixa.
-    assert not _covers_point(red_band, 5.35, 0.0, tol=0.2)
-    assert not _covers_point(red_band, 5.65, 0.0, tol=0.2)
+    assert not _covers_point(red_band, 3.5, 0.0, tol=0.2)
+    assert not _covers_point(red_band, 4.5, 0.0, tol=0.2)
 
 
 def test_slice_at_the_blue_bar_height_excludes_the_red_bar():
     primitives = load_arena(ARENA)
     blue_band = slice_at(primitives, 0.70, 0.90)
-    assert _covers_point(blue_band, 5.35, 0.75) or _covers_point(blue_band, 5.35, -0.75)
-    assert _covers_point(blue_band, 5.65, 0.75) or _covers_point(blue_band, 5.65, -0.75)
-    assert not _covers_point(blue_band, 4.0, 0.0, tol=0.2)
+    assert _covers_point(blue_band, 3.5, 0.75) or _covers_point(blue_band, 3.5, -0.75)
+    assert _covers_point(blue_band, 4.5, 0.75) or _covers_point(blue_band, 4.5, -0.75)
+    assert not _covers_point(blue_band, 2.5, 0.0, tol=0.2)
 
 
 # --- load_world sobre o mundo real: arena sozinha nao e a cena inteira ---

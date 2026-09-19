@@ -31,7 +31,32 @@ STAGES = ('waiting', 'approach', 'descend', 'under', 'climb', 'done')
 #: fora dele, quantos quadros seguidos ela precisa insistir para substituir a
 #: memoria (0.5 s a 20 Hz). Ver `choose`.
 MEMORY_M = 0.3
+#: Amortecimento do avanco pela velocidade medida (ver `forward`).
+FORWARD_DAMPING = 0.8
 REPLACE_FRAMES = 10
+#: Quadros seguidos (a 8 Hz da percepcao, ADR 0020) com uma barra plausivel
+#: nitidamente mais perto que a lembrada para a manobra trocar para ela. Menos
+#: que REPLACE_FRAMES de proposito: a candidata esta na frente, com alcance,
+#: e o veiculo avanca contra ela enquanto espera (run 20260914T224006: em
+#: 1.5 s de aproximacao a 8 Hz nem dez quadros cabiam e o corredor fechou na
+#: primeira azul, ainda seguindo a segunda).
+NEARER_FRAMES = 3
+#: Quanto tempo `approach` fica parado, na altura em que a vermelha entregou,
+#: antes de se mexer: da camera acima das barras a azul da frente aparece
+#: abaixo da de tras no quadro e `choose` troca para ela (NEARER_FRAMES a
+#: 8 Hz cabem folgados em 1 s). Nivelar antes disso sobrepoe as duas barras
+#: no horizonte da imagem e a da frente some (run 20260914T225226).
+OBSERVE_HOLD_S = 1.0
+#: Eco da varredura ate esta distancia, com o fundo ja medido, e a barra da
+#: frente; a posicao dele fica em odom por SCAN_BAR_MEMORY_S, porque a
+#: varredura estereo so ve o tubo fino de forma intermitente (run
+#: 20260914T230922: eco a 0.64-0.93 m num tick, nenhum no seguinte).
+SCAN_BAR_MAX_M = 2.0
+SCAN_BAR_MEMORY_S = 1.0
+#: Janela em que uma barra azul vista (posicao em odom) continua contando
+#: para `bars_required`: o tracker alterna entre as duas barras, entao elas
+#: raramente estao no mesmo quadro.
+BARS_WINDOW_S = 3.0
 #: Quanto o alcance geometrico de perto pode exceder o eco do LiDAR e ainda ser
 #: a mesma barra: medido 0.90 contra 0.59 (run 20260913T194517) e 0.38 contra
 #: 0.60 (075635). Mais que isso e outra coisa no caminho.
@@ -82,6 +107,19 @@ class BarUnderPolicy:
         self.blocked_since = None
         self.bar_centre = None
         self.far_frames = 0
+        #: Quadros seguidos com uma barra plausivel nitidamente mais perto que
+        #: a lembrada (ver `choose`).
+        self.nearer_frames = 0
+        self.nearer_centre = None
+        #: A distancia da barra veio da varredura (barra da frente que a camera
+        #: nao segue), e a distancia usada ao fechar `approach`.
+        self.scan_led = False
+        self.standoff_distance = None
+        self.scan_bar = None
+        self.scan_bar_at = -math.inf
+        #: Barras azuis plausiveis vistas, por posicao em odom: [(spot, ultimo
+        #: instante)]. Duas posicoes a mais de MEMORY_M sao duas barras.
+        self.blue_spots = []
         self.floor_since = None
         self.height = None
         self.height_at = -math.inf
@@ -149,6 +187,7 @@ class BarUnderPolicy:
         plausible = [bar for bar in found if self.plausible(bar)]
         if not plausible:
             return
+        self.note_spots(plausible)
         chosen = self.choose(plausible)
         if chosen is None:
             return
@@ -167,6 +206,15 @@ class BarUnderPolicy:
         a nao ser que insista por `REPLACE_FRAMES` quadros seguidos, que e o
         caso da memoria errada (faixa do piso, run 070542) e precisa ser
         substituida.
+
+        Arena cotada (ADR 0022): as duas azuis ficam 1,0 m uma da outra e a
+        camera adquire a de TRAS durante a descida da vermelha (a da frente,
+        a 0,6 m, ainda esta abaixo do quadro). A memoria prendia a manobra
+        a segunda barra enquanto ela continuasse visivel, e o veiculo ia
+        direto contra a primeira (runs 20260914T221823 e 223303). Uma barra
+        plausivel mais de `MEMORY_M` mais perto que a lembrada, insistindo
+        por `NEARER_FRAMES` quadros, e a barra desta manobra: a passagem
+        por baixo e sempre pela mais proxima.
         """
         def centre(bar):
             point = bar.get('centre_point_geom')
@@ -178,7 +226,24 @@ class BarUnderPolicy:
                 and math.dist(centre(bar), self.bar_centre) <= MEMORY_M]
         if near:
             self.far_frames = 0
-            return min(near, key=lambda bar: float(bar['range_geom_m']))
+            remembered = min(near, key=lambda bar: float(bar['range_geom_m']))
+            nearest = min(plausible, key=lambda bar: float(bar['range_geom_m']))
+            if float(nearest['range_geom_m']) < float(remembered['range_geom_m'])-MEMORY_M:
+                # Uma barra de verdade fica parada em odom; um fantasma que
+                # acompanha o veiculo (run 075635) muda de lugar. Conta so a
+                # candidata que insiste no mesmo lugar.
+                spot = centre(nearest)
+                if (spot is None or self.nearer_centre is None
+                        or math.dist(spot, self.nearer_centre) > MEMORY_M):
+                    self.nearer_centre, self.nearer_frames = spot, 0
+                self.nearer_frames += 1
+                if self.nearer_frames >= NEARER_FRAMES:
+                    self.nearer_frames, self.nearer_centre = 0, None
+                    return nearest
+            else:
+                self.nearer_frames, self.nearer_centre = 0, None
+            return remembered
+        self.nearer_frames, self.nearer_centre = 0, None
         self.far_frames += 1
         if self.far_frames < REPLACE_FRAMES:
             return None
@@ -350,9 +415,19 @@ class BarUnderPolicy:
         return clamp(self.settings['lateral_gain']*offset, self.settings['max_lateral_speed'])
 
     def forward(self, error):
+        """Longe anda, perto aproxima devagar; nunca recua mais que approach_speed.
+
+        P com amortecimento pela velocidade medida (odom, eixo do corpo), como
+        o lateral do window_traverse: o P puro sobre a malha de velocidade
+        atrasada do autopiloto oscilava em torno do standoff (operador,
+        14/set: "subamortecido"). FORWARD_DAMPING 0.8 com ganho 0.6 deixa a
+        resposta perto do critico.
+        """
         limit = (self.settings['cruise_speed'] if error > self.settings['slow_distance']
                  else self.settings['approach_speed'])
-        return max(-self.settings['approach_speed'], min(limit, .6*error))
+        twist = getattr(self.odom, 'twist', None)
+        measured = 0.0 if twist is None else float(twist.twist.linear.x)
+        return max(-self.settings['approach_speed'], min(limit, .6*error-FORWARD_DAMPING*measured))
 
     def height_fresh(self):
         return self.height is not None and time.monotonic()-self.height_at < .5
@@ -406,9 +481,71 @@ class BarUnderPolicy:
         self.stable_since = None
         return (0.0, 0.0, 0.0, 0.0), reason
 
+    def body_axes(self):
+        p = self.odom.pose.pose.position
+        q = self.odom.pose.pose.orientation
+        yaw = math.atan2(2*(q.w*q.z+q.x*q.y), 1-2*(q.y*q.y+q.z*q.z))
+        return (p.x, p.y), (math.cos(yaw), math.sin(yaw))
+
+    def note_spots(self, plausible):
+        """Guarda onde (odom) cada barra plausivel foi vista, fundindo o que
+        cai a menos de MEMORY_M de uma posicao ja vista."""
+        now = time.monotonic()
+        for bar in plausible:
+            point = bar.get('centre_point_geom')
+            if not point:
+                continue
+            spot = [float(v) for v in point]
+            for entry in self.blue_spots:
+                if math.dist(entry[0], spot) <= MEMORY_M:
+                    entry[0] = [.7*a+.3*b for a, b in zip(entry[0], spot)]
+                    entry[1] = now
+                    break
+            else:
+                self.blue_spots.append([spot, now])
+        self.blue_spots = [entry for entry in self.blue_spots if now-entry[1] <= BARS_WINDOW_S]
+
+    def distinct_bars_seen(self):
+        """Quantas barras azuis distintas foram vistas em BARS_WINDOW_S."""
+        now = time.monotonic()
+        return sum(1 for entry in self.blue_spots if now-entry[1] <= BARS_WINDOW_S)
+
+    def nearer_by_scan(self, seen, ahead):
+        """A varredura manda na distancia quando discorda da camera.
+
+        Arena cotada (ADR 0022): as duas azuis ficam 1,0 m uma da outra, o
+        tracker azul e de alvo unico e fica na de TRAS (adquirida de cima,
+        durante a descida da vermelha); nivelado com elas, as duas se
+        sobrepoem no horizonte da imagem e o alcance pela espessura do blob
+        sai errado (0,2 m para a barra a 0,6 m). A camera alternava 2,0 m e
+        0,23 m e a aproximacao avancava e recuava sem fechar (runs
+        20260914T230239 e 230922). A faixa da varredura tem a altura do
+        envelope (ADR 0020): nivelado com a barra, o eco mais perto no
+        corredor esta na altura dela — e a distancia da barra da frente. O
+        eco e intermitente num tubo fino, entao a posicao dele fica em odom
+        por `SCAN_BAR_MEMORY_S`. Rumo e elevacao continuam da camera. Exige
+        o fundo ja medido (e o que a descida usa) e nada vermelho no eco.
+        """
+        now = time.monotonic()
+        if (ahead is not None and math.isfinite(ahead) and ahead < SCAN_BAR_MAX_M
+                and self.bar_bottom_z is not None and self.odom is not None
+                and self.blocking_class(ahead) != 'red'):
+            (x, y), (cos, sin) = self.body_axes()
+            self.scan_bar, self.scan_bar_at = (x+ahead*cos, y+ahead*sin), now
+        if seen is None or self.scan_bar is None or now-self.scan_bar_at > SCAN_BAR_MEMORY_S:
+            self.scan_led = False
+            return seen
+        (x, y), (cos, sin) = self.body_axes()
+        distance = (self.scan_bar[0]-x)*cos+(self.scan_bar[1]-y)*sin
+        if distance <= 0.05 or abs(distance-seen[0]) <= LIDAR_BAR_SLACK:
+            self.scan_led = False
+            return seen
+        self.scan_led = True
+        return (distance,)+tuple(seen[1:])
+
     def approach(self, ahead):
         """Aproxima descendo, com a barra servada para o centro do quadro."""
-        seen = self.estimate()
+        seen = self.nearer_by_scan(self.estimate(), ahead)
         # O LiDAR so veta com referencia: algo claramente mais perto do que a
         # barra que a camera mede. Sem medida da camera, um eco a ~standoff e
         # provavelmente a propria barra (run 20260913T062555: a janela entregou
@@ -454,11 +591,45 @@ class BarUnderPolicy:
         centred = abs(distance*math.tan(bearing)) <= self.settings['lateral_tolerance']
         levelled = abs(elevation) <= self.settings['elevation_margin']
         # Fechar o estagio exige a camera: a memoria em odom leva ate la, nao prova.
+        enough_bars = self.distinct_bars_seen() >= int(round(self.settings['bars_required']))
         if self.hold(source == 'camera' and abs(error) <= self.settings['distance_tolerance']
-                     and centred and levelled):
+                     and centred and levelled and enough_bars):
+            self.standoff_distance = distance
             self.advance('descend')
             return (0.0, 0.0, 0.0, 0.0), 'PRONTO_PARA_DESCER'
-        return (self.forward(error), vy, vz, 0.0), 'APROXIMANDO' if source == 'camera' else 'APROXIMANDO_ODOM'
+        # Arena cotada (ADR 0022, azuis a 0,40 m): a camera nao confirma a
+        # azul da frente parada no standoff (de perto o tracker fica na de
+        # tras ou o blob das duas da alcance errado — runs 20260914T221823 a
+        # 231942), e o veiculo ficava pairando na altura da barra ate bater
+        # ou estourar. Com o fundo ja medido e a barra estimada dentro de
+        # standoff+slow_distance (camera, varredura ou memoria em odom), nao
+        # ha o que esperar: desce daqui. Perto demais recua antes (acima). O
+        # fim de `under` fica limitado por `under_distance` (ver descend).
+        near_enough = (self.settings['standoff']-self.settings['distance_tolerance']
+                       <= distance <= self.settings['standoff']+self.settings['slow_distance'])
+        if (time.monotonic()-self.entered >= OBSERVE_HOLD_S and self.bar_bottom_z is not None
+                and near_enough and enough_bars):
+            self.standoff_distance = distance
+            self.advance('descend')
+            return (0.0, 0.0, 0.0, 0.0), 'DESCER_DAQUI'
+        # Arena cotada (ADR 0022): as duas azuis ficam 1,0 m uma da outra e,
+        # na entrega da vermelha, o tracker ja esta na de TRAS (adquirida
+        # durante a descida; a da frente, 0,6 m adiante, ainda estava abaixo
+        # do quadro). Avancar de imediato levou o veiculo contra a da frente
+        # (runs 20260914T221823, 223303, 224006, 224514); nivelar com a de
+        # tras sobrepos as duas no horizonte da imagem e a da frente sumiu
+        # (run 225226). Por isso o estagio comeca PARADO, na altura da
+        # entrega: dali a da frente aparece abaixo da de tras, e `choose`
+        # troca para ela. Recuar (error < 0) e sempre permitido.
+        vx = self.forward(error)
+        if time.monotonic()-self.entered < OBSERVE_HOLD_S:
+            return (min(vx, 0.0), 0.0, 0.0, 0.0), 'OBSERVANDO' if source == 'camera' else 'OBSERVANDO_ODOM'
+        # So avanca depois de ter visto `bars_required` barras azuis distintas
+        # (operador, 14/set: "so ir pra frente quando enxergar as duas"). Ate
+        # la desce e centra parado; recuar continua permitido.
+        if not enough_bars:
+            return (min(vx, 0.0), vy, vz, 0.0), 'AGUARDANDO_BARRAS' if source == 'camera' else 'AGUARDANDO_BARRAS_ODOM'
+        return (vx, vy, vz, 0.0), 'APROXIMANDO' if source == 'camera' else 'APROXIMANDO_ODOM'
 
     def descend(self, ahead):
         """Desce ate o odom dizer que o corpo esta abaixo do fundo medido.
@@ -493,8 +664,19 @@ class BarUnderPolicy:
                 # metodo, no mesmo instante em que a origem do estagio `under`
                 # sera marcada por `advance` — por isso o horizontal aqui e o
                 # horizontal que falta percorrer a partir dessa origem.
-                self.under_end = (seen[0]*math.cos(seen[2])+self.settings['under_clearance']
-                                  if seen is not None else None)
+                # Nunca alem do que a aproximacao mediu ao parar (a descida nao
+                # avanca): com a camera na segunda azul o horizontal seria o
+                # dela, e `under` levaria o veiculo baixo ate a travessa dos
+                # tubos (ADR 0022).
+                horizontal = None if seen is None else seen[0]*math.cos(seen[2])
+                if self.standoff_distance is not None:
+                    horizontal = (self.standoff_distance if horizontal is None
+                                  else min(horizontal, self.standoff_distance))
+                # E nunca alem de `under_distance`: com a distancia vinda da
+                # segunda azul o veiculo baixo iria ate a travessa dos tubos.
+                self.under_end = (min(horizontal+self.settings['under_clearance'],
+                                      self.settings['under_distance'])
+                                  if horizontal is not None else None)
                 self.advance('under')
                 return (0.0, 0.0, 0.0, 0.0), 'LIBERADO_POR_BAIXO'
             return (0.0, vy, 0.0, 0.0), 'SEGURANDO_CONSENSO'

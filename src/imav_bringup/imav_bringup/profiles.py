@@ -30,6 +30,10 @@ RENAMED = {
     'bar_cross.lidar_max_age': 'bar_cross.scan_max_age',
     'bar_under.lidar_max_age': 'bar_under.scan_max_age',
     'tube_pass.lidar_max_age': 'tube_pass.scan_max_age',
+    # ADR 0022: as caixas ficam ao acaso num circulo de 3 m; a busca varre o
+    # circulo em vez de visitar uma fileira de posicoes esperadas.
+    'hotbox_seek.box_ahead_m': 'hotbox_seek.circle_ahead_m',
+    'hotbox_seek.row_lateral_m': 'hotbox_seek.circle_lateral_m',
 }
 REMOVED = {
     'sensors.lidar_samples': 'o modelo nao tem LiDAR; o /scan sai da estereo (ADR 0020)',
@@ -43,6 +47,8 @@ REMOVED = {
     'stereo_odometry.frame_id': 'backend deve produzir odom -> base_link',
     'rtabmap.frame_id': 'RTAB-Map global consome o contrato canonico',
     'rtabmap.subscribe_stereo': 'virou rtabmap_mapping opcional',
+    'hotbox_seek.box_spacing_m': 'nao ha fileira: a busca varre o circulo das caixas com hotbox_seek.sweep_spacing_m (ADR 0022)',
+    'hotbox_seek.boxes': 'a varredura cobre o circulo inteiro, nao conta caixas (ADR 0022)',
 }
 
 TYPES = {'str': str, 'int': int, 'float': float, 'bool': bool}

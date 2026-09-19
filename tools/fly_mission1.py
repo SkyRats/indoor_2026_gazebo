@@ -30,6 +30,7 @@ import rclpy
 import yaml
 from ardupilot_msgs.srv import ArmMotors, ModeSwitch, Takeoff
 from gazebo_msgs.msg import LinkStates
+from imav_sim.thermal_scene import load_hotboxes
 from std_msgs.msg import String
 from std_srvs.srv import SetBool
 
@@ -37,21 +38,29 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fly_bar import BAR, clearance_profile, crossing  # noqa: E402
 from fly_window import GUIDED, LAND, Flight, hover_passes, plain  # noqa: E402
 
-#: Barras azuis: cilindros r=0.025 em x=5.35 e 5.65, z=0.80 -> fundo em 0.775.
-BLUE = {'x_first': 5.35, 'x_last': 5.65, 'bottom_z': 0.775}
-#: Quadro de tubos (Fig. 13b do V4): tubos r=0.05; postes frontais em x=7.0,
-#: y=+-0.5; travessa em z=0.461; diagonal do poste direito (y=-0.5, z=0.922)
-#: ao alto do esquerdo (y=+0.5, z=1.922); poste de tras em x=8.0, y=0.
-TUBES = {'front_x': 7.0, 'back_x': 8.0, 'half_width': 0.5, 'radius': 0.05,
-         'bar_z': 0.461, 'diag': ((-0.5, 0.922), (0.5, 1.922))}
-#: Segunda janela: copia do painel de x=2.5 em x=10.0; molduras em 9.98. A
+#: Barras azuis: cilindros r=0.025 em x=3.5 e 4.5 (1 m entre elas, quadros
+#: proprios), z=0.80 -> fundo em 0.775.
+BLUE = {'x_first': 3.5, 'x_last': 4.5, 'bottom_z': 0.775}
+#: Quadro de tubos (Fig. 13b do V4, postes a 0.75 m pelo desenho da arena de
+#: 14/set/2026): tubos r=0.05; postes frontais em x=6.2, y=+-0.375; travessa em
+#: z=0.461; diagonal a 45 graus do poste direito (y=-0.375, z=0.922) ao esquerdo
+#: (y=+0.375, z=1.672); poste de tras em x=7.2, y=0.
+TUBES = {'front_x': 6.2, 'back_x': 7.2, 'half_width': 0.375, 'radius': 0.05,
+         'bar_z': 0.461, 'diag': ((-0.375, 0.922), (0.375, 1.672))}
+#: Segunda janela: copia do painel de x=1.5 em x=8.2; molduras em 8.18. A
 #: abertura medida e a da cor que o perfil manda procurar depois dos tubos.
-WINDOW2_BY_COLOUR = {'blue': {'plane_x': 9.98, 'y': -0.35, 'z': 1.60},
-                     'red': {'plane_x': 9.98, 'y': 0.35, 'z': 1.60}}
-#: Caixa quente (Missao 3, ADR 0021): x=11.2, y=0, 0.396x0.278x0.132, topo em
-#: 0.132. Tolerancia de PASS = meio-lado da caixa (0.198, 0.139); teto de
-#: 0.30 m separa "o cone caiu perto da caixa" de "ainda preso ou no ar".
-HOTBOX = {'x': 11.2, 'y': 0.0, 'half_width': 0.198, 'half_depth': 0.139, 'ceiling_z': 0.30}
+WINDOW2_BY_COLOUR = {'blue': {'plane_x': 8.18, 'y': -0.35, 'z': 1.60},
+                     'red': {'plane_x': 8.18, 'y': 0.35, 'z': 1.60}}
+#: Caixa quente (Missao 3, ADR 0021/0022): a posicao vem do proprio SDF da
+#: arena (a caixa marcada `_hot`), porque as tres ficam espalhadas num circulo
+#: e mudar o SDF nao pode deixar a verdade do teste mentindo. 0.396x0.278x0.132,
+#: topo em 0.132. Tolerancia de PASS = meio-lado da caixa (0.198, 0.139); teto
+#: de 0.30 m separa "o cone caiu perto da caixa" de "ainda preso ou no ar".
+ARENA_SDF = (Path(__file__).resolve().parent.parent / 'src' / 'imav_sim'
+             / 'models' / 'imav2026_arena' / 'model.sdf')
+_HOT = next(box for box in load_hotboxes(ARENA_SDF) if box.hot)
+HOTBOX = {'x': float(_HOT.centre[0]), 'y': float(_HOT.centre[1]),
+          'half_width': 0.198, 'half_depth': 0.139, 'ceiling_z': 0.30}
 #: O cone e um link direto do modelo iris_imav (nao aninhado sob o submodelo
 #: iris, ao contrario do base_link) — ver payload_cone_link no
 #: iris_imav.sdf.in e o plugin PayloadReleasePlugin.

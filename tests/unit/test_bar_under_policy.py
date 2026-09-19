@@ -60,6 +60,61 @@ def feed(p, bars, stamp=None):
                                   'bars': bars, 'tracking_state': 'TRACKED'})))
 
 
+def test_a_nearer_blue_bar_that_insists_replaces_the_remembered_farther_one():
+    """Arena cotada (ADR 0022): duas azuis a 1,0 m; a camera adquire a de
+    tras durante a descida da vermelha e a memoria prendia a manobra a ela
+    enquanto visivel — o veiculo foi direto contra a primeira (runs
+    20260914T221823 e 223303). A da frente, plausivel e insistente, ganha."""
+    from imav_autonomy.precision.bar_under_policy import NEARER_FRAMES
+    p = policy()
+    p.odom = odom_at(1.0, x=2.9)
+    p.height = 1.0                                    # chao em odom z=0
+    far = dict(bar(distance=1.6, centre_z=.8), centre_point_geom=[4.5, 0., .8])
+    near = dict(bar(distance=.6, centre_z=.8), centre_point_geom=[3.5, 0., .8])
+    feed(p, [far])                                    # so a de tras: vira memoria
+    assert p.bar['range_geom_m'] == 1.6
+    for i in range(NEARER_FRAMES):
+        feed(p, [far, near], stamp=p.now()+.001*(i+1))   # dentro da janela de +0.05 s
+    assert p.bar['range_geom_m'] == .6, 'a mais proxima, insistente, substitui'
+    assert p.bar_centre[0] == pytest.approx(3.5)
+    # E fica nela: a de tras, agora longe da memoria, nao volta num quadro so.
+    feed(p, [far, near], stamp=p.now()+.04)
+    assert p.bar['range_geom_m'] == .6
+
+
+def test_a_single_nearer_frame_does_not_steal_the_manoeuvre():
+    p = policy()
+    p.odom = odom_at(1.0, x=2.9)
+    p.height = 1.0                                    # chao em odom z=0
+    far = dict(bar(distance=1.6, centre_z=.8), centre_point_geom=[4.5, 0., .8])
+    near = dict(bar(distance=.6, centre_z=.8), centre_point_geom=[3.5, 0., .8])
+    feed(p, [far])
+    feed(p, [far, near], stamp=p.now()+.01)
+    assert p.bar['range_geom_m'] == 1.6
+
+
+def two_bars_seen(p):
+    """Duas azuis distintas em odom, dentro da janela: libera o avanco."""
+    p.note_spots([dict(bar(distance=.6, centre_z=.4), centre_point_geom=[3.5, 0., .4]),
+                  dict(bar(distance=1.6, centre_z=.4), centre_point_geom=[4.5, 0., .4])])
+    return p
+
+
+def test_it_only_advances_after_seeing_the_required_number_of_blue_bars():
+    """Operador, 14/set (ADR 0022): "so ir pra frente quando enxergar as duas
+    barras azuis". Com uma so vista: desce e centra parado, nao avanca."""
+    from imav_autonomy.precision.bar_under_policy import OBSERVE_HOLD_S
+    p = policy()
+    p.entered = time.monotonic()-OBSERVE_HOLD_S-.1
+    see(p, distance=1.5, elevation=-.3)
+    p.note_spots([p.bar])
+    velocity, note = p.approach(math.inf)
+    assert note == 'AGUARDANDO_BARRAS' and velocity[0] == 0 and velocity[2] < 0
+    two_bars_seen(p)
+    velocity, note = p.approach(math.inf)
+    assert note == 'APROXIMANDO' and velocity[0] > 0
+
+
 def test_the_baton_is_the_red_bar_finishing_without_abort():
     p = policy('waiting')
     p.on_bar_cross(NS(data=json.dumps({'stage': 'done', 'abort': None,
@@ -78,19 +133,35 @@ def test_the_bottom_is_the_geometric_centre_minus_half_the_diameter_blue_only():
     assert p.bar['class'] == 'blue' and p.bar_bottom_z == pytest.approx(.775)
 
 
-def test_approach_descends_while_advancing_to_keep_the_bar_in_the_frame():
+def test_approach_first_observes_still_then_descends_while_advancing():
     """Run 20260913T052923: a 1.5 m de altura a barra saiu do quadro e o
-    alcance congelou; o veiculo passou POR CIMA das azuis."""
+    alcance congelou; o veiculo passou POR CIMA das azuis — por isso desce
+    enquanto avanca. Arena cotada (ADR 0022, runs 20260914T221823..225226): a
+    entrega chega com o tracker na azul de TRAS; o estagio comeca parado por
+    OBSERVE_HOLD_S para `choose` trocar para a da frente antes de se mexer."""
+    from imav_autonomy.precision.bar_under_policy import OBSERVE_HOLD_S
     p = policy()
     see(p, distance=1.5, elevation=-.4, bearing=.05)      # barra abaixo e a esquerda
+    velocity, note = p.approach(math.inf)
+    assert note == 'OBSERVANDO' and velocity == (0., 0., 0., 0.)
+    p.entered = time.monotonic()-OBSERVE_HOLD_S-.1
+    two_bars_seen(p)
     velocity, note = p.approach(math.inf)
     assert note == 'APROXIMANDO'
     assert velocity[0] > 0 and velocity[1] > 0 and velocity[2] < 0
     assert -velocity[2] <= PROFILE['descend_speed']
 
 
+def test_approach_backs_away_even_while_observing_when_too_close():
+    p = policy()
+    see(p, distance=PROFILE['standoff']-.25, elevation=-.4)
+    velocity, note = p.approach(math.inf)
+    assert note == 'OBSERVANDO' and velocity[0] < 0
+
+
 def test_approach_ends_at_standoff_only_with_the_bar_centred_and_level():
     p = policy()
+    two_bars_seen(p)
     see(p, distance=PROFILE['standoff'], elevation=-.3)
     settled(p)
     velocity, note = p.approach(math.inf)
@@ -111,6 +182,8 @@ def test_the_approach_servo_never_pushes_below_the_manoeuvre_floor():
 
 def test_a_red_bar_at_manoeuvre_range_is_refused_but_a_far_red_thing_is_not():
     p = policy()
+    p.entered = time.monotonic()-5.                  # observacao inicial ja passou
+    two_bars_seen(p)
     see(p, distance=2.6, cls='red', centre_z=1.6, diameter=.06)
     velocity, note = p.approach(math.inf)
     assert p.abort is None and note == 'APROXIMANDO'
@@ -121,13 +194,43 @@ def test_a_red_bar_at_manoeuvre_range_is_refused_but_a_far_red_thing_is_not():
 
 
 def test_something_closer_than_the_bar_in_the_lidar_corridor_stops_the_vehicle():
+    """Sem fundo medido, um eco bem mais perto que a barra da camera e um
+    obstaculo: para, e aborta se insistir."""
     p = policy('approach')
     see(p, distance=1.5)
+    p.bar_bottom_z = None
     velocity, note = p.approach(PROFILE['standoff']-.3)
     assert note == 'CORREDOR_FECHADO' and velocity == (0., 0., 0., 0.)
     p.blocked_since = time.monotonic()-PROFILE['clear_dwell']-.1
     p.approach(PROFILE['standoff']-.3)
     assert p.abort == 'OBSTACULO_INESPERADO'
+
+
+def test_with_the_bottom_measured_a_much_nearer_echo_is_the_front_bar_and_leads_the_approach():
+    """Arena cotada (ADR 0022): duas azuis a 1,0 m, tracker unico na de tras.
+    A varredura, a altura da barra, ve a da frente bem mais perto do que a
+    camera diz: a distancia passa a ser a do eco. Longe do standoff avanca;
+    perto demais recua; no standoff fecha o estagio e `under` conta dali."""
+    from imav_autonomy.precision.bar_under_policy import OBSERVE_HOLD_S
+    p = policy('approach')
+    p.entered = time.monotonic()-OBSERVE_HOLD_S-.1
+    two_bars_seen(p)
+    see(p, distance=2.3, elevation=0.)                    # camera: a de tras
+    velocity, note = p.approach(1.2)                       # varredura: a da frente
+    assert note == 'APROXIMANDO' and velocity[0] > 0 and p.scan_led
+    velocity, note = p.approach(PROFILE['standoff']-.3)
+    assert note == 'APROXIMANDO' and velocity[0] < 0, 'perto demais do eco: recua'
+    velocity, note = p.approach(PROFILE['standoff'])
+    assert note == 'DESCER_DAQUI' and p.stage == 'descend'
+    assert p.standoff_distance == pytest.approx(PROFILE['standoff'])
+    # A descida fecha por odom contra o fundo medido; `under_end` nao pode
+    # usar o horizontal da camera (2.3 m, a de tras).
+    p.odom = odom_at(p.bar_bottom_z-PROFILE['vertical_clearance']-.01)
+    settled(p)
+    velocity, note = p.descend(math.inf)
+    assert note == 'LIBERADO_POR_BAIXO' and p.stage == 'under'
+    assert p.under_end == pytest.approx(min(PROFILE['standoff']+PROFILE['under_clearance'],
+                                            PROFILE['under_distance']))
 
 
 def test_an_echo_near_standoff_without_a_camera_measurement_is_not_an_obstacle():
@@ -221,9 +324,10 @@ def test_under_end_is_relative_to_the_bar_not_the_origin():
     barra em vez do standoff 0.80, e under_distance contado dali passava
     rente demais a barra seguinte). Agora, ao entrar em `under`, guarda-se
     `under_end` = horizontal ate a barra (a ultima estimativa, aqui 0.50 m com
-    elevacao 0) + `under_clearance` (0.90, revisao 14/set com o viés da
-    câmera perto medido no run 20260914T041759) = 1.40 m — nao 1.0 m, e nao os
-    1.50 m de `under_distance`."""
+    elevacao 0) + `under_clearance` (1.60 desde a arena cotada, ADR 0022: a
+    segunda azul esta 1.0 m atras da primeira; era 0.90 com as barras a 0.30)
+    = 2.10 m — nao 1.0 m, e nao os 2.20 m de `under_distance` contados da
+    origem."""
     p = policy('descend')
     see(p, distance=.5, elevation=0., centre_z=.8)         # fundo 0.775; horizontal 0.5 m ate a barra
     p.odom = odom_at(p.bar_bottom_z-PROFILE['vertical_clearance']-.01)
@@ -232,10 +336,11 @@ def test_under_end_is_relative_to_the_bar_not_the_origin():
     assert note == 'LIBERADO_POR_BAIXO' and p.stage == 'under'
     assert p.under_end == pytest.approx(.5+PROFILE['under_clearance'])
     z = p.odom.pose.pose.position.z
-    p.odom = odom_at(z, x=1.0)
+    under_end = .5+PROFILE['under_clearance']
+    p.odom = odom_at(z, x=under_end-.4)
     velocity, note = p.under(math.inf)
-    assert note == 'PASSANDO_POR_BAIXO' and p.stage == 'under', 'a 1.0 m ainda nao chegou aos 1.40 m'
-    p.odom = odom_at(z, x=1.40+.01)
+    assert note == 'PASSANDO_POR_BAIXO' and p.stage == 'under', 'antes de under_end nao passou'
+    p.odom = odom_at(z, x=under_end+.01)
     velocity, note = p.under(math.inf)
     assert note == 'PASSOU' and p.stage == 'climb'
 
@@ -278,14 +383,18 @@ def test_a_stale_camera_steers_by_the_remembered_centre_but_cannot_close_the_sta
     p = policy()
     see(p, distance=1.5, centre_z=.8)                 # centro lembrado em (5.35, 0, 0.8)
     p.bar_at = -math.inf                              # camera velha
-    p.odom = odom_at(1.6, x=4.4)
+    p.odom = odom_at(1.6, x=3.4)                     # 1.95 m do centro lembrado
+    p.entered = time.monotonic()-5.                  # observacao inicial ja passou
+    two_bars_seen(p)
     velocity, note = p.approach(math.inf)
     assert note == 'APROXIMANDO_ODOM'
     assert velocity[0] > 0 and velocity[2] < 0, 'vai ate o centro lembrado, descendo'
+    # Arena cotada (ADR 0022): dentro de standoff+slow_distance, com o fundo
+    # medido, desce daqui mesmo sem a camera confirmar (DESCER_DAQUI).
     p.odom = odom_at(.8, x=5.35-PROFILE['standoff'])
-    settled(p)
     velocity, note = p.approach(math.inf)
-    assert p.stage == 'approach', 'so a camera fecha o estagio'
+    assert note == 'DESCER_DAQUI' and p.stage == 'descend'
+    assert p.standoff_distance == pytest.approx(PROFILE['standoff'], abs=.05)
 
 
 def test_the_blue_target_is_at_a_rulebook_height_above_the_floor_and_the_closest():
@@ -338,15 +447,18 @@ def test_a_lidar_closure_with_a_measured_bottom_means_the_bar_is_here_not_an_obs
     """Run 20260913T194517: camera 0.90 m, LiDAR 0.55 m, verdade 0.59 m — a
     barra entrou no plano da varredura durante a descida e a aproximacao
     abortou em OBSTACULO_INESPERADO contra a propria barra."""
+    # Numeros relativos ao standoff (0.60 desde a arena cotada, ADR 0022; o
+    # run citado tinha 0.80): eco 0.15 m dentro do standoff, camera 0.35 alem.
+    echo = PROFILE['standoff']-PROFILE['distance_tolerance']-.05
     p = policy('approach')
-    see(p, distance=.9, elevation=-.2, centre_z=.8)
-    velocity, note = p.approach(.55)
+    see(p, distance=echo+.35, elevation=-.2, centre_z=.8)
+    velocity, note = p.approach(echo)
     assert note == 'BARRA_NO_LIDAR' and p.stage == 'descend' and p.abort is None
     q = policy('approach')                     # sem fundo medido, continua sendo obstaculo
     q.bar_at = time.monotonic()
-    q.bar = bar(distance=.9); q.bars_seen = [q.bar]
+    q.bar = bar(distance=echo+.35); q.bars_seen = [q.bar]
     q.bar_bottom_z = None
-    velocity, note = q.approach(.55)
+    velocity, note = q.approach(echo)
     assert note == 'CORREDOR_FECHADO' and q.stage == 'approach'
 
 

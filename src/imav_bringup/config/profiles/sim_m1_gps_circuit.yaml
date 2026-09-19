@@ -26,6 +26,8 @@ tube_pass:
   stop_stage: done
   handover: true
   corridor_radius: 0.17
+  # Janela 2 vermelha: vao em y=+0.35 do mundo, 0.35 a esquerda do eixo do quadro.
+  recentre_offset: 0.35
 # Corredor do escudo a 0.17 m = meio envelope (0.167). Com 0.23 a fita azul da
 # borda do vao da janela entrava no corredor com 5.5 cm de erro lateral (run
 # 20260913T052339, 80 s parado alternando ATRAVESSANDO/RECENTRANDO); 0.20

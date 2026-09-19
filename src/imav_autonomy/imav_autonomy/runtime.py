@@ -124,7 +124,10 @@ class Base(Node):
         for key in parameters:
             self.declare_parameter(key, rclpy.Parameter.Type.DOUBLE,
                 ParameterDescriptor(read_only=True, description='Versioned profile; see docs/configuration.md',
-                    floating_point_range=[FloatingPointRange(from_value=0.0,to_value=100000.0,step=0.0)]))
+                    # Faixa generica: a faixa real de cada parametro e a do
+                    # config/schema.yaml, validada ao resolver o perfil. Negativos
+                    # existem (tube_pass.recentre_offset, hotbox_seek.circle_lateral_m).
+                    floating_point_range=[FloatingPointRange(from_value=-100000.0,to_value=100000.0,step=0.0)]))
             self.settings[key] = self.get_parameter(key).value
             if not math.isfinite(self.settings[key]):
                 raise ValueError('non-finite parameter: '+key)

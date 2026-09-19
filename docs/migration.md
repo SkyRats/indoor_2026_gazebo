@@ -96,6 +96,18 @@ Mudanças de valor que **não** são renomeação:
 | norma mínima do quaternion | `0.9` fixo no código | `external_nav_bridge.min_quaternion_norm` | é um limiar de rejeição, deve ser visível |
 | covariância de perda | `9999.0` fixo no código | `external_nav_bridge.max_covariance` | idem |
 
+## Parâmetros renomeados ou removidos (ADR 0022)
+
+O validador de perfis reconhece o nome antigo só para apontar o novo
+(`profiles.RENAMED` / `profiles.REMOVED`).
+
+| antes | agora | porquê |
+|---|---|---|
+| `hotbox_seek.box_ahead_m` | `hotbox_seek.circle_ahead_m` | as caixas ficam ao acaso num círculo de 3 m; a busca varre o círculo |
+| `hotbox_seek.row_lateral_m` | `hotbox_seek.circle_lateral_m` | idem |
+| `hotbox_seek.box_spacing_m` | removido; `hotbox_seek.sweep_spacing_m` é o passo da varredura | não há fileira |
+| `hotbox_seek.boxes` | removido | a varredura cobre o círculo inteiro, não conta caixas |
+
 ## O que ainda não migrou
 
 - **Hardware VIO não foi executado nesta máquina.** `hardware.launch.py` e os

@@ -12,6 +12,6 @@ launch:
   tube_pass: false
 hotbox_seek:
   require_baton: false
-  # Spawn em x=10,4; fileira em x=11,2 -> 0,8 m a frente (no circuito o
-  # bastao chega em x~10,7 -> 0,5).
-  box_ahead_m: 0.8
+  # Spawn em x=8,62; centro do circulo das caixas em x=9,7 -> 1,08 m a
+  # frente (no circuito o bastao chega em x~8,9 -> 0,8).
+  circle_ahead_m: 1.1

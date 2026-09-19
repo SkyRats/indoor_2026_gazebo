@@ -71,26 +71,26 @@ BASE_LINK_Z = .09138
 #: (src/imav_sim/models/imav2026_arena/model.sdf), nao por tentativa. Cada
 #: uma comenta de onde vem o alvo e a distancia.
 DEFAULT_POSES = [
-    # Janela azul: frame_blue_* centram o vao em x=2.48 y=-0.35 z=1.60.
+    # Janela azul: frame_blue_* centram o vao em x=1.48 y=-0.35 z=1.60.
     # 2.4 m e a distancia de aproximacao da missao; 1.2 m e quase no vao,
     # onde window_traverse decide o commit.
-    (2.48-2.4, -0.35, 1.60, 0.0),
-    (2.48-1.2, -0.35, 1.60, 0.0),
-    # Barra vermelha: redbar em x=4.0 y=0 z=1.6 (cilindro deitado ao longo
+    (1.48-2.4, -0.35, 1.60, 0.0),
+    (1.48-1.2, -0.35, 1.60, 0.0),
+    # Barra vermelha: redbar em x=2.5 y=0 z=1.6 (cilindro deitado ao longo
     # de Y, raio 0.03). 1.3 m e a aproximacao; 0.8 m e perto, onde bar_cross
     # decide subir.
-    (4.0-1.3, 0.0, 1.6, 0.0),
-    (4.0-0.8, 0.0, 1.6, 0.0),
-    # Barras azuis: bluebar_1/2 em x=5.35/5.65 y=0 z=0.80 -> centro x=5.50.
+    (2.5-1.3, 0.0, 1.6, 0.0),
+    (2.5-0.8, 0.0, 1.6, 0.0),
+    # Barras azuis: bluebar_1/2 em x=3.5/4.5 y=0 z=0.80 -> primeira em x=3.5.
     # z=0.55 e a altura de aproximacao do bar_under, abaixo das barras
     # (0.80), antes de descer para passar por baixo. Distancia 1.0 m.
-    (5.50-1.0, 0.0, 0.55, 0.0),
-    # Corredor de tubos: tube_front_l/r em x=7.0, tube_back em x=8.0 ->
-    # meio do corredor e x=7.5. Altura 1.5 m: acima do tubo horizontal
+    (3.5-1.0, 0.0, 0.55, 0.0),
+    # Corredor de tubos: tube_front_l/r em x=6.2, tube_back em x=7.2 ->
+    # meio do corredor e x=6.7. Altura 1.5 m: acima do tubo horizontal
     # baixo (tube_h_low, z=0.461) e da travessa diagonal (tube_diag, pico
     # perto de z=1.42), abaixo do topo do quadro (2.0) — testa o scan
     # contra o poste de tras (tube_back) e a parte alta da diagonal.
-    (7.5, 0.0, 1.5, 0.0),
+    (6.7, 0.0, 1.5, 0.0),
 ]
 
 #: Limiares de classificacao por raio (metros). 0.10 m de erro casado e

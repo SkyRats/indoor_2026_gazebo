@@ -654,6 +654,8 @@ class WindowRGBDNode(Node):
                 cv2.line(bgr, tuple(p0), tuple(p1), (0, 255, 255), 1)
                 label = ('BAR_VISUAL_ONLY' if bar['range_m'] is None
                          else f"BAR_DEPTH_MEASURED {bar['range_m']:.2f}m")
+                if range_geom is not None:
+                    label += f' geom={range_geom:.2f}m'
                 cv2.putText(bgr, label, (int(x0), max(12, int(top)-4)),
                             cv2.FONT_HERSHEY_SIMPLEX, .42, colour, 1)
         return published

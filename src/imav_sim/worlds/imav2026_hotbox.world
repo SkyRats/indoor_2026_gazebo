@@ -72,7 +72,7 @@
 
     <light name="hall_lamp_rear" type="point">
       <cast_shadows>false</cast_shadows>
-      <pose>10.5 0 3.6 0 0 0</pose>
+      <pose>12.0 0 3.6 0 0 0</pose>
       <diffuse>0.12 0.12 0.13 1</diffuse>
       <specular>0.02 0.02 0.02 1</specular>
       <attenuation>
@@ -129,11 +129,11 @@
          por imav_sim.model_builder a partir do perfil do run e entra na frente
          do GAZEBO_MODEL_PATH; a geometria vem de models/imav_iris_small, que e
          o Iris escalado por 0.4688 com massa e propulsao intactas. -->
-    <!-- Unica diferenca deste mundo para imav2026_indoor.world: nasce 0.42 m depois do plano da janela 2 (x=9.98), na linha de saida dela (y=-0.35), olhando +X — ensaio isolado da Missao 3 (perfil sim_m3_seek). -->
+    <!-- Unica diferenca deste mundo para imav2026_indoor.world: nasce 0.42 m depois do plano da janela 2 (x=8.18), na linha de saida dela (y=-0.35), olhando +X — ensaio isolado da Missao 3 (perfil sim_m3_seek). -->
     <include>
       <uri>model://iris_imav</uri>
       <name>iris_imav</name>
-      <pose>10.4 -0.35 0 0 0 0</pose>
+      <pose>8.62 -0.35 0 0 0 0</pose>
     </include>
 
   </world>

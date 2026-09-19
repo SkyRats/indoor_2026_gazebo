@@ -50,14 +50,14 @@ def test_waiting_only_leaves_on_the_second_window_crossing():
     assert p.behave() == (None, 'AGUARDANDO_JANELA_2')
     p.on_window(NS(data=json.dumps({'stage': 'done', 'abort': None, 'crossings': 2})))
     _, note = p.behave()
-    assert p.stage == 'search' and note == 'INDO_PARA_CAIXA'
+    assert p.stage == 'search' and note == 'VARRENDO'
 
 
 def test_require_baton_false_skips_the_window_handover():
     """Ensaio isolado da Missao 3 (sim_m3_seek): sem bastao, busca comeca."""
     p = policy('waiting', require_baton=False)
     _, note = p.behave()
-    assert p.stage == 'search' and note == 'INDO_PARA_CAIXA'
+    assert p.stage == 'search' and note == 'VARRENDO'
 
 
 def test_require_baton_true_keeps_waiting_without_the_baton():
@@ -66,26 +66,68 @@ def test_require_baton_true_keeps_waiting_without_the_baton():
     assert p.behave() == (None, 'AGUARDANDO_JANELA_2')
 
 
-def test_visits_are_ordered_by_distance_and_cover_every_box():
+def lane_segments(p):
+    """Pares de pontas consecutivas da mesma faixa (mesmo `ahead`)."""
+    return [(p.targets[i], p.targets[i+1]) for i in range(0, len(p.targets), 2)]
+
+
+def distance_to_segment(point, a, b):
+    ax, ay = a
+    bx, by = b
+    px, py = point
+    dx, dy = bx-ax, by-ay
+    t = 0. if dx == dy == 0 else max(0., min(1., ((px-ax)*dx+(py-ay)*dy)/(dx*dx+dy*dy)))
+    return math.hypot(px-(ax+t*dx), py-(ay+t*dy))
+
+
+def test_sweep_covers_the_whole_circle_with_the_thermal_footprint():
+    """Qualquer centro de caixa dentro do circulo passa a menos de meio
+    quadro termico de alguma faixa — a cobertura e da geometria, nao da sorte."""
     p = policy()
     p.plan_visits()
-    assert len(p.targets) == SETTINGS['boxes']
-    distances = [math.hypot(*t) for t in p.targets]
-    assert distances == sorted(distances)
-    lefts = sorted(t[1] for t in p.targets)
-    assert lefts == pytest.approx([SETTINGS['row_lateral_m']+(i-1)*SETTINGS['box_spacing_m']
-                                   for i in range(3)])
+    footprint = 2*SETTINGS['search_height']*math.tan(FOV/2)
+    cx, cy, r = SETTINGS['circle_ahead_m'], SETTINGS['circle_lateral_m'], SETTINGS['circle_radius_m']
+    segments = lane_segments(p)
+    worst = 0.
+    for gx in np.arange(-r, r+1e-9, .05):
+        for gy in np.arange(-r, r+1e-9, .05):
+            if math.hypot(gx, gy) > r-.14:      # caixa inteira dentro do circulo
+                continue
+            worst = max(worst, min(distance_to_segment((cx+gx, cy+gy), a, b) for a, b in segments))
+    assert worst <= footprint/2, f'buraco de {worst:.2f} m na varredura'
+    assert SETTINGS['sweep_spacing_m'] < footprint
 
 
-def test_a_cold_box_is_left_after_the_dwell_and_the_last_one_gives_up():
+def test_sweep_starts_at_the_nearest_lane_and_leaves_the_rear_for_last():
+    """O bastao chega ja dentro do circulo: as faixas de tras ficam por
+    ultimo (da mais proxima a mais distante), e a serpentina alterna o lado."""
+    p = policy()
+    p.plan_visits()
+    lanes = [a[0] for a, _ in lane_segments(p)]
+    spacing = SETTINGS['sweep_spacing_m']
+    forward = [x for x in lanes if x >= -spacing/2]
+    rear = [x for x in lanes if x < -spacing/2]
+    assert lanes == forward+rear
+    assert forward == sorted(forward) and rear == sorted(rear, reverse=True)
+    assert rear, 'com o centro 0.8 m a frente e raio 1.5 ha faixas atras do bastao'
+    sides = [math.copysign(1, a[1]-SETTINGS['circle_lateral_m']) for a, _ in lane_segments(p)]
+    assert all(sides[i] != sides[i+1] for i in range(len(sides)-1))
+    # cada faixa e uma corda esticada em meio espacamento, dentro do circulo
+    r = SETTINGS['circle_radius_m']
+    for a, b in lane_segments(p):
+        assert a[0] == b[0]
+        half = abs(a[1]-SETTINGS['circle_lateral_m'])
+        assert half == pytest.approx(math.sqrt(r*r-(a[0]-SETTINGS['circle_ahead_m'])**2)+spacing/2)
+
+
+def test_a_cold_lane_end_is_left_after_the_dwell_and_the_last_one_gives_up():
     p = policy(dwell_s=0.)
     p.plan_visits()
-    for i in range(3):
-        ahead, left = p.targets[i]
-        assert p.behave()[1] == 'INDO_PARA_CAIXA'
+    for i, (ahead, left) in enumerate(p.targets):
+        assert p.behave()[1] == 'VARRENDO'
         p.odom = odom_at(ahead, left)
-        # dwell_s=0: o primeiro tick sobre a posicao ja fecha a leitura.
-        assert p.behave()[1] == 'CAIXA_FRIA'
+        # dwell_s=0: o primeiro tick sobre a ponta ja fecha a leitura.
+        assert p.behave()[1] == 'PONTA_FRIA'
         assert p.visited == list(range(i+1))
     assert p.behave()[1] == 'CAIXA_QUENTE_NAO_ENCONTRADA' and p.abort
 
@@ -114,7 +156,7 @@ def synthetic(dx, dy):
     vehicle = ((box.centre[0]-dx, box.centre[1]-dy, .6), (0., 0., 0., 1.))
     image, visible = render(boxes, vehicle, identity, *SIZE, FOV, np.random.default_rng(1))
     regions, _, _ = detect_hot_regions(image, 50., 15., PROFILE['thermal_detection']['min_area_px'])
-    assert visible >= 1 and len(regions) == 1, 'a 0.6 m so a caixa visitada cabe no quadro'
+    assert visible >= 1 and len(regions) == 1, 'a 0.6 m so a caixa quente cabe no quadro'
     return regions[0].centre_px
 
 
@@ -166,8 +208,6 @@ def test_release_finishes_and_done_keeps_proposing_zero():
 def test_search_height_stays_inside_the_release_envelope():
     guard = PROFILE['hotbox_release']
     assert guard['min_release_height'] <= SETTINGS['search_height'] <= guard['max_release_height']
-    footprint = 2*SETTINGS['search_height']*math.tan(FOV/2)
-    assert footprint < SETTINGS['box_spacing_m']+.28, 'quadro nao pode pegar a caixa vizinha'
 
 
 def test_stages_and_profile_wiring():

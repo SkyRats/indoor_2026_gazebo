@@ -36,7 +36,7 @@ GUIDED, LAND = 4, 9             # COPTER_MODE_GUIDED / COPTER_MODE_LAND
 #: Floats do Python, e nao np.array: comparar com np.float64 devolve
 #: np.bool_, que o json recusa. Uma travessia completa foi perdida assim —
 #: o voo funcionou e o relatorio morreu ao ser escrito.
-WINDOW = (2.48, -0.35, 1.60)
+WINDOW = (1.48, -0.35, 1.60)
 #: A camera fica a frente do base_link; a distancia medida pela percepcao e
 #: dela, e a verdade da simulacao e do corpo.
 CAMERA_FORWARD = .0703
