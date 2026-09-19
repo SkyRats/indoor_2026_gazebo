@@ -38,9 +38,11 @@ class HotboxSeek(Base, HotboxSeekPolicy):
             'baton_timeout', 'stage_timeout', 'proposal_ttl'])
         self.declare_parameter('stop_stage', rclpy.Parameter.Type.STRING)
         self.declare_parameter('require_baton', rclpy.Parameter.Type.BOOL)
+        self.declare_parameter('handover', rclpy.Parameter.Type.BOOL)
         HotboxSeekPolicy.__init__(self, self.settings,
                                   self.get_parameter('stop_stage').value,
-                                  self.get_parameter('require_baton').value)
+                                  self.get_parameter('require_baton').value,
+                                  self.get_parameter('handover').value)
         self.pub = self.create_publisher(String, '/autonomy/proposals/precision', 10)
         self.status = self.create_publisher(String, '/autonomy/hotbox_seek/status', 10)
         self.create_subscription(String, '/autonomy/precision/status', self.on_window, 10)

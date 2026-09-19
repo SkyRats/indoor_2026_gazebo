@@ -44,6 +44,8 @@ setup(
         'hotbox_release = imav_autonomy.mission.hotbox_release:main',
         'hotbox_seek = imav_autonomy.mission.hotbox_seek:main',
         'course_entry = imav_autonomy.mission.course_entry:main',
+        'precision_land = imav_autonomy.mission.precision_land:main',
+        'aruco_detector = imav_autonomy.perception.aruco_detector:main',
         'command_arbiter = imav_autonomy.command_arbiter:main',
         'safety_shield = imav_autonomy.safety_shield:main',
         'vehicle_command_bridge = imav_autonomy.vehicle_command_bridge:main',

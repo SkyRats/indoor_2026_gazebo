@@ -1,0 +1,10 @@
+# Circuito completo (Missao 1 + Missao 3) terminando em pouso de precisao
+# sobre um dos dois ArUcos do fim das passagens laterais (ADR 0024). Estende o
+# sim_m3_circuit validado em 19/set/2026 sem alterar nada nele: so liga o
+# detector de ArUco e o precision_land, e faz o hotbox_seek calar ao terminar
+# para o sucessor assumir na mesma fonte.
+extends: sim_m3_circuit
+launch:
+  precision_land: true
+hotbox_seek:
+  handover: true

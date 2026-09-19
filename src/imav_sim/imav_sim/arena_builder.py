@@ -153,6 +153,13 @@ def ground_truth(cfg, boxes=None):
                   'diag': [[-half, 2 * low], [half, 2 * low + 2 * half]]},
         'hotspot': {'x': p['hotspot_x'], 'y': y0, 'radius': hotspot['diameter_mm'] / 2000.0},
     }
+    markers = cfg['side_markers']
+    marker_x = (world_x(cfg['floor']['strip_length_yf_range_mm'][1], cfg)
+                + markers['marker_size_mm'] / 2000.0)
+    truth['side_markers'] = {
+        int(markers['left_id']): {'x': marker_x, 'y': p['takeoff_y']},
+        int(markers['right_id']): {'x': marker_x, 'y': p['landing_y']},
+        'size_m': markers['marker_size_mm'] / 1000.0}
     if boxes is not None:
         hot = next(box for box in boxes if box['hot'])
         truth['hotbox'] = {'x': hot['x'], 'y': hot['y'],

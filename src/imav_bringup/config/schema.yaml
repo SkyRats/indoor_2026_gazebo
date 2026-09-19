@@ -42,6 +42,12 @@ launch:
     meaning: sobe o comportamento que leva o drone da plataforma de decolagem ate diante da janela 1, por odometria
     safety: propoe movimento lateral logo apos a decolagem; so em perfil de circuito, e quem voa precisa habilita-lo antes do window_traverse
     evidence: ADR 0022; Rulebook V5 Fig. 7 (decolagem na passagem lateral)
+  precision_land:
+    type: bool
+    unit: '-'
+    meaning: sobe o detector de ArUco da camera inferior e o comportamento que pousa sobre um dos marcadores do fim das passagens laterais depois de o cone ser solto
+    safety: propoe movimento e descida ate land_height; exige course_entry (pose de decolagem) e hotbox_seek com handover no mesmo perfil; o LAND final e de quem voa
+    evidence: ADR 0024
   hotbox_release:
     type: bool
     unit: '-'
@@ -735,6 +741,170 @@ course_entry:
     evidence: '0.3 s, igual aos demais comportamentos'
 
 
+precision_land:
+  _owner: imav_autonomy/mission/precision_land.py
+  _kind: ros
+  markers_ahead_m:
+    type: float
+    unit: m
+    meaning: 'distancia a frente da pose de decolagem (no rumo dela) ate a linha dos dois ArUcos do fim das passagens'
+    min: 0.0
+    max: 20.0
+    safety: 'errado leva o veiculo a procurar o marcador no lugar errado; a sala escura comeca 1.4 m depois'
+    evidence: 'arena gerada do Rulebook V5: marcadores em x=9.10 com a decolagem na origem (arena_builder, side_markers)'
+  left_marker_left_m:
+    type: float
+    unit: m
+    meaning: 'deslocamento a esquerda da pose de decolagem do ArUco do fim da passagem esquerda'
+    min: -10.0
+    max: 10.0
+    safety: 'idem'
+    evidence: '0.0: a passagem esquerda e a da decolagem (Xf=1200 nos dois)'
+  right_marker_right_m:
+    type: float
+    unit: m
+    meaning: 'deslocamento a DIREITA da pose de decolagem do ArUco do fim da passagem direita'
+    min: -10.0
+    max: 10.0
+    safety: 'idem'
+    evidence: '4.5: passagem direita em Xf=5700, decolagem em Xf=1200'
+  left_marker_id:
+    type: float
+    unit: '-'
+    meaning: 'id 5x5 do marcador da passagem esquerda (float porque runtime.Base declara tudo como DOUBLE)'
+    min: 0
+    max: 249
+    safety: 'id errado nunca e adquirido e o estagio estoura'
+    evidence: 'imav2026_arena.yaml side_markers.left_id = 2'
+  right_marker_id:
+    type: float
+    unit: '-'
+    meaning: 'id 5x5 do marcador da passagem direita'
+    min: 0
+    max: 249
+    safety: 'idem'
+    evidence: 'imav2026_arena.yaml side_markers.right_id = 3'
+  transit_height:
+    type: float
+    unit: m
+    meaning: 'altura pelo rangefinder no deslocamento ate o marcador e na aquisicao'
+    min: 0.5
+    max: 3.0
+    safety: 'baixo demais o marcador de 0.80 m nao cabe no quadro de 90 graus; alto demais perde resolucao e aproxima do teto de 2.5 m'
+    evidence: '1.50 m: o quadro cobre 3.0 x 2.25 m de chao e o marcador vira ~170 px'
+  transit_speed:
+    type: float
+    unit: m/s
+    meaning: 'teto do P de posicao ate o marcador'
+    min: 0.05
+    max: 1.5
+    safety: 'rapido demais chega oscilando e atrasa a aquisicao'
+    evidence: '0.40 m/s, a ordem das velocidades de cruzeiro do circuito'
+  arrive_tolerance:
+    type: float
+    unit: m
+    meaning: 'raio em odom em que o ponto esperado conta como alcancado'
+    min: 0.02
+    max: 1.0
+    safety: 'a camera cobre 3 m de chao: folgado nao custa a aquisicao'
+    evidence: '0.15 m'
+  centre_gain:
+    type: float
+    unit: 1/s
+    meaning: 'ganho do P do erro no chao ate o centro do marcador'
+    min: 0.1
+    max: 3.0
+    safety: 'alto oscila sobre o marcador; baixo demora e estoura o estagio'
+    evidence: '0.8, o mesmo do hotbox_seek'
+  max_centre_speed:
+    type: float
+    unit: m/s
+    meaning: 'teto da correcao horizontal na centralizacao e na descida travada'
+    min: 0.05
+    max: 1.0
+    safety: 'alto demais ultrapassa o alvo entre dois quadros a 15 Hz'
+    evidence: '0.25 m/s'
+  tolerance:
+    type: float
+    unit: m
+    meaning: 'erro horizontal aceito para travar a posicao e, no minimo, para descer'
+    min: 0.02
+    max: 0.5
+    safety: 'e o erro de pouso que se aceita; o marcador tem 0.80 m'
+    evidence: '0.06 m'
+  cone:
+    type: float
+    unit: '-'
+    meaning: 'abertura do cone de descida: desce enquanto o erro for menor que cone x altura (ou tolerance, o maior)'
+    min: 0.0
+    max: 1.0
+    safety: 'largo demais desce descentrado; estreito demais nunca desce'
+    evidence: '0.10, o de outdoor_2026/shared/navigation/precision_landing.py'
+  descent_speed:
+    type: float
+    unit: m/s
+    meaning: 'velocidade de descida na centralizacao e na descida travada'
+    min: 0.05
+    max: 1.0
+    safety: 'rapido demais chega em land_height sem corrigir'
+    evidence: '0.20 m/s'
+  commit_height:
+    type: float
+    unit: m
+    meaning: 'altura em que a posicao do marcador e travada em odom e a camera deixa de ser exigida'
+    min: 0.3
+    max: 3.0
+    safety: 'abaixo de ~0.8 m o marcador de 0.80 m nao cabe no quadro de 90 graus e a deteccao some'
+    evidence: '0.90 m (iris_imav.sdf.in: camera de 90 graus)'
+  land_height:
+    type: float
+    unit: m
+    meaning: 'altura pelo rangefinder em que o comportamento para e espera o LAND de quem voa'
+    min: 0.15
+    max: 1.5
+    safety: 'alto demais deixa o LAND derivar; baixo demais encosta no chao ainda comandando'
+    evidence: '0.35 m'
+  max_age:
+    type: float
+    unit: s
+    meaning: 'idade maxima de uma deteccao do marcador aceita'
+    min: 0.05
+    max: 2.0
+    safety: 'dado velho centraliza onde o marcador estava'
+    evidence: '0.30 s: quatro quadros da camera inferior a 15 Hz'
+  lost_timeout:
+    type: float
+    unit: s
+    meaning: 'tempo sem ver o marcador antes de voltar a procura-lo'
+    min: 0.2
+    max: 10.0
+    safety: 'curto demais abandona a centralizacao por uma piscada'
+    evidence: '2.0 s'
+  baton_timeout:
+    type: float
+    unit: s
+    meaning: 'validade do bastao do hotbox_seek'
+    min: 0.5
+    max: 10.0
+    safety: 'como nos demais comportamentos'
+    evidence: '2.0 s'
+  stage_timeout:
+    type: float
+    unit: s
+    meaning: 'tempo maximo de cada estagio antes de abortar'
+    min: 5.0
+    max: 300.0
+    safety: 'aborto para o veiculo propondo zero; quem voa pousa no lugar'
+    evidence: '90 s'
+  proposal_ttl:
+    type: float
+    unit: s
+    meaning: 'validade de cada proposta publicada'
+    min: 0.05
+    max: 1.0
+    safety: 'comando vencido nao continua valendo (invariante 2)'
+    evidence: '0.3 s'
+
 hotbox_seek:
   _owner: imav_autonomy/mission/hotbox_seek.py
   _kind: ros
@@ -754,6 +924,12 @@ hotbox_seek:
     max: 0.5
     safety: errado desloca a queda pelo mesmo tanto; com 0 o cone caiu 14 cm ao lado da caixa (run 20260914T163949)
     evidence: 'iris_imav.sdf.in: cone em y=-0.075 e camera em y=+0.055 -> 0.130 m a direita; run 20260914T163949 mediu cone em y=-0.14 com o corpo em +0.03'
+  handover:
+    type: bool
+    unit: '-'
+    meaning: depois de `done`, cala em vez de propor zero, para o precision_land assumir na mesma fonte
+    safety: true sem sucessor deixa o veiculo sem proposta depois do cone; so com launch.precision_land
+    evidence: ADR 0024
   stop_stage:
     type: str
     unit: '-'

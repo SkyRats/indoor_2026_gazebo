@@ -223,6 +223,13 @@ def validate(profile, schema):
             errors.append('launch.tube_pass exige launch.bar_under com bar_under.handover: true')
         if launch['hotbox_release'] and not launch['thermal_detection']:
             errors.append('launch.hotbox_release exige launch.thermal_detection')
+        if launch['precision_land'] and not (launch['course_entry'] and launch['hotbox_seek']
+                                             and profile['hotbox_seek']['handover']):
+            errors.append('launch.precision_land exige launch.course_entry, launch.hotbox_seek '
+                          'e hotbox_seek.handover: true')
+        if profile['hotbox_seek']['handover'] and not launch['precision_land']:
+            errors.append('hotbox_seek.handover: true exige launch.precision_land: '
+                          'sem sucessor o veiculo fica sem proposta depois do cone')
         if launch['hotbox_seek'] and not (launch['window_traverse']
                                           and launch['thermal_detection']
                                           and launch['hotbox_release']):

@@ -65,6 +65,10 @@ HOTBOX = {'x': float(_HOT.centre[0]), 'y': float(_HOT.centre[1]),
 #: iris, ao contrario do base_link) — ver payload_cone_link no
 #: iris_imav.sdf.in e o plugin PayloadReleasePlugin.
 CONE_LINK = 'iris_imav::payload_cone_link'
+#: ArUcos do fim das passagens (pouso de precisao, ADR 0024): preenchido por
+#: `load_truth`. PASS = centro do veiculo a no maximo isto do centro do marcador.
+SIDE_MARKERS = {}
+PRECISION_LAND_TOLERANCE_M = 0.20
 
 CHAIN = (('bar', 'bar_cross', '/autonomy/bar/status', '/autonomy/bar/enable', 'descend'),
          ('under', 'bar_under', '/autonomy/under/status', '/autonomy/under/enable', 'climb'),
@@ -96,6 +100,7 @@ def load_truth(run_dir):
                   seed=record['seed'])
     fly_window.WINDOW = (truth['window_1']['plane_x'], truth['window_1']['blue']['y'],
                          truth['window_1']['blue']['z'])
+    SIDE_MARKERS.update(truth['side_markers'])
     return truth
 
 
@@ -188,6 +193,15 @@ def main():
         node.create_subscription(String, '/autonomy/entry/status',
                                  lambda m: node.chain['entry'].append(json.loads(m.data)), 10)
         node.endpoints['entry_enable'] = node.create_client(SetBool, '/autonomy/entry/enable')
+    precision = bool(launch.get('precision_land'))
+    if precision:
+        if not args.hotbox:
+            parser.error('perfil com precision_land exige --hotbox: o bastao dele e o cone solto')
+        node.chain['precision_land'] = []
+        node.create_subscription(String, '/autonomy/precision_land/status',
+                                 lambda m: node.chain['precision_land'].append(json.loads(m.data)), 10)
+        node.endpoints['precision_land_enable'] = node.create_client(
+            SetBool, '/autonomy/precision_land/enable')
     if args.hotbox:
         node.chain['hotbox_seek'] = []
         node.chain['hotbox_release'] = []
@@ -285,6 +299,10 @@ def main():
             node.wait_for(lambda: last('hotbox_seek').get('flight_ready', False),
                           30., 'hotbox_seek pronto em voo')
             enable('hotbox_seek', 'hotbox_seek_enable')
+        if precision:
+            node.wait_for(lambda: last('precision_land').get('flight_ready', False),
+                          30., 'precision_land pronto em voo')
+            enable('precision_land', 'precision_land_enable')
 
         # --- janela 1 -------------------------------------------------------
         node.wait_for(lambda: node.status and node.status[-1].get('crossings', 0) >= 1,
@@ -321,6 +339,15 @@ def main():
             # A queda e fisica, nao instantanea: espera o cone assentar antes
             # de ler onde ele parou.
             node.spin(args.cone_settle)
+
+        # --- pouso de precisao sobre um ArUco (ADR 0024) --------------------------
+        if precision:
+            node.wait_for(lambda: (last('precision_land').get('stage') == 'done'
+                                   or last('precision_land').get('abort')),
+                          args.stage_timeout+60., 'precision_land chegar sobre o marcador ou abortar')
+            marks['precision_land'] = time.monotonic()
+            if last('precision_land').get('abort'):
+                raise RuntimeError(f"precision_land abortou: {last('precision_land')['abort']}")
 
         # --- medidas na verdade do Gazebo ----------------------------------------
         truth = node.truth
@@ -412,11 +439,14 @@ def main():
         if args.hotbox:
             report['last_hotbox_seek_status'] = last('hotbox_seek') or None
             report['last_hotbox_release_status'] = last('hotbox_release') or None
+        if precision:
+            report['last_precision_land_status'] = last('precision_land') or None
         if entry:
             report['last_entry_status'] = last('entry') or None
         for name in (['enable']+[key+'_enable' for key, *_ in CHAIN]
                      +(['entry_enable'] if entry else [])
-                     +(['hotbox_seek_enable'] if args.hotbox else [])):
+                     +(['hotbox_seek_enable'] if args.hotbox else [])
+                     +(['precision_land_enable'] if precision else [])):
             if node.armed_at is not None:
                 try:
                     node.call(name, SetBool.Request(data=False), timeout=5.)
@@ -431,6 +461,26 @@ def main():
                               and not node.ap_status.armed,
                               args.land, 'pouso e desarme confirmados pelo AP')
                 report['landing_confirmed'] = True
+                if precision:
+                    # Verdade do Gazebo, depois do toque: onde o veiculo parou
+                    # contra o centro do marcador escolhido.
+                    target = last('precision_land').get('target') or [None, None, None]
+                    marker = SIDE_MARKERS.get(int(target[2])) if target[2] is not None else None
+                    touch = node.truth[-1]
+                    error = (None if marker is None else
+                             [touch[1]-marker['x'], touch[2]-marker['y']])
+                    landed = (error is not None
+                              and math.hypot(*error) <= PRECISION_LAND_TOLERANCE_M)
+                    report['precision_land'] = {
+                        'marker_id': target[2], 'marker_xy': None if marker is None else [marker['x'], marker['y']],
+                        'touchdown_xy': [touch[1], touch[2]], 'error_m': error,
+                        'error_norm_m': None if error is None else math.hypot(*error),
+                        'tolerance_m': PRECISION_LAND_TOLERANCE_M, 'pass': landed,
+                        'status': {k: last('precision_land').get(k) for k in
+                                   ('completed_stages', 'abort', 'error_m', 'locked')}}
+                    if not landed:
+                        report['verdict'] = 'FAIL'
+                        report.setdefault('error', 'pouso fora da tolerancia do marcador')
             except RuntimeError as error:
                 report['landing_error'] = str(error)
                 report['verdict'] = 'FAIL'

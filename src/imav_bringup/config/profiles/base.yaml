@@ -13,6 +13,7 @@ launch:
   bar_under: false
   tube_pass: false
   course_entry: false
+  precision_land: false
   hotbox_release: false
   hotbox_seek: false
   world: precision.world
@@ -302,8 +303,36 @@ course_entry:
   stage_timeout: 45.0
   proposal_ttl: 0.3
 
+precision_land:
+  # Arena gerada do Rulebook V5: os dois ArUcos do fim das passagens ficam
+  # 9.10 m a frente da decolagem; o esquerdo (id 2) na linha dela, o direito
+  # (id 3) 4.5 m a direita. Vai ao mais proximo de onde o cone foi solto.
+  markers_ahead_m: 9.10
+  left_marker_left_m: 0.0
+  right_marker_right_m: 4.5
+  left_marker_id: 2.0
+  right_marker_id: 3.0
+  transit_height: 1.50
+  transit_speed: 0.40
+  arrive_tolerance: 0.15
+  centre_gain: 0.8
+  max_centre_speed: 0.25
+  tolerance: 0.06
+  cone: 0.10
+  descent_speed: 0.20
+  # Abaixo de ~0.8 m o marcador de 0.80 m nao cabe no quadro de 90 graus da
+  # camera inferior: a posicao e travada em odom a 0.90 m.
+  commit_height: 0.90
+  land_height: 0.35
+  max_age: 0.30
+  lost_timeout: 2.0
+  baton_timeout: 2.0
+  stage_timeout: 90.0
+  proposal_ttl: 0.3
+
 hotbox_seek:
   stop_stage: done
+  handover: false
   # Bastao da janela 2 exigido antes de buscar (padrao). False so no ensaio
   # isolado da Missao 3 (sim_m3_seek): sem a Missao 1 ter fechado o circuito.
   require_baton: true

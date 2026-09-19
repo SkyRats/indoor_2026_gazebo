@@ -68,6 +68,9 @@ class CourseEntry(Base, CourseEntryPolicy):
             'completed_stages': list(self.completed), 'abort': self.abort,
             'flight_ready': self.flight_ready(), 'health': self.state,
             'error_m': None if self.error_m is None else list(self.error_m),
+            # Pose de decolagem em odom: quem vem depois (precision_land)
+            # conhece a arena em relacao a ela.
+            'origin': None if self.origin is None else list(self.origin),
             'velocity': None if velocity is None else list(velocity)})))
 
 

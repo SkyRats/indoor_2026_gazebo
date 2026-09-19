@@ -1,0 +1,92 @@
+"""Pouso de precisao sobre um ArUco do fim das passagens. Propoe, nunca
+comanda, e nunca troca o modo de voo.
+
+Entradas: `/perception/aruco`, `/autonomy/hotbox_seek/status` (bastao),
+`/autonomy/entry/status` (pose de decolagem), `/range/down`,
+`/localization/odom`, `/ap/status`, `/autonomy/state`.
+Saidas: `/autonomy/proposals/precision` e `/autonomy/precision_land/status`.
+Servico: `/autonomy/precision_land/enable`.
+Saude: `flight_ready` no status; sem isso fica em `HOLD` e nao propoe.
+
+A maquina de estados vive em `precision_land_policy.PrecisionLandPolicy`.
+"""
+import json
+import math
+import time
+
+from ardupilot_msgs.msg import Status
+from nav_msgs.msg import Odometry
+from rclpy.qos import qos_profile_sensor_data
+from rclpy.serialization import deserialize_message
+from sensor_msgs.msg import Range
+from std_msgs.msg import String
+from std_srvs.srv import SetBool
+
+from .precision_land_policy import PrecisionLandPolicy, STAGES
+from ..runtime import Base, finite_odom, stamp_seconds
+
+__all__ = ['PrecisionLand', 'STAGES', 'main']
+
+
+class PrecisionLand(Base, PrecisionLandPolicy):
+    def __init__(self):
+        super().__init__('precision_land', [
+            'markers_ahead_m', 'left_marker_left_m', 'right_marker_right_m',
+            'left_marker_id', 'right_marker_id', 'transit_height', 'transit_speed',
+            'arrive_tolerance', 'centre_gain', 'max_centre_speed', 'tolerance', 'cone',
+            'descent_speed', 'commit_height', 'land_height', 'max_age', 'lost_timeout',
+            'baton_timeout', 'stage_timeout', 'proposal_ttl'])
+        PrecisionLandPolicy.__init__(self, self.settings)
+        self.pub = self.create_publisher(String, '/autonomy/proposals/precision', 10)
+        self.status = self.create_publisher(String, '/autonomy/precision_land/status', 10)
+        self.create_subscription(String, '/autonomy/hotbox_seek/status', self.on_hotbox_seek, 10)
+        self.create_subscription(String, '/autonomy/entry/status', self.on_entry, 10)
+        self.create_subscription(String, '/perception/aruco', self.on_aruco, 10)
+        self.create_subscription(Range, '/range/down', self.on_range, qos_profile_sensor_data)
+        self.create_subscription(Status, '/ap/status', self.on_ap,
+                                 qos_profile_sensor_data, raw=True)
+        self.create_subscription(Odometry, '/localization/odom', self.on_odom,
+                                 qos_profile_sensor_data)
+        self.create_service(SetBool, '/autonomy/precision_land/enable', self.enable)
+        self.tick(self.update)
+
+    def on_ap(self, raw):
+        try:
+            self.ap = deserialize_message(raw, Status)
+            self.ap_at = time.monotonic()
+        except Exception:
+            return
+
+    def on_odom(self, msg):
+        if (msg.header.frame_id == 'odom' and msg.child_frame_id == 'base_link'
+                and finite_odom(msg, 1.0)
+                and 0 <= self.now()-stamp_seconds(msg.header.stamp) < .5):
+            self.odom, self.odom_at = msg, time.monotonic()
+
+    def on_range(self, msg):
+        if math.isfinite(msg.range) and msg.min_range <= msg.range <= msg.max_range:
+            self.height, self.height_at = float(msg.range), time.monotonic()
+
+    def update(self):
+        velocity, note = self.step()
+        if velocity is not None:
+            self.pub.publish(String(data=json.dumps({
+                'source': 'precision', 'stamp': self.now(),
+                'ttl': self.settings['proposal_ttl'], 'priority': 60,
+                'frame': 'base_link', 'mode': 'velocity', 'velocity': list(velocity)})))
+        self.status.publish(String(data=json.dumps({
+            'stage': self.stage, 'note': note, 'enabled': self.enabled,
+            'completed_stages': list(self.completed), 'abort': self.abort,
+            'baton': self.baton(), 'flight_ready': self.flight_ready(), 'health': self.state,
+            'target': None if self.target is None else list(self.target),
+            'marker_seen': self.fresh_marker(),
+            'marker_id': None if self.marker is None else self.marker.get('id'),
+            'error_m': None if self.error_m is None else list(self.error_m),
+            'locked': None if self.locked is None else list(self.locked),
+            'height_m': self.height if self.height_fresh() else None,
+            'velocity': None if velocity is None else list(velocity)})))
+
+
+def main():
+    from ..perception.rgbd_nodes import run
+    run(PrecisionLand)

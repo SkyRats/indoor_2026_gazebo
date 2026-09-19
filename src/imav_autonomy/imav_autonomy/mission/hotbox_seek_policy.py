@@ -103,7 +103,7 @@ def ground_offset(centre_px, width, height_px, focal_px, height_m):
 class HotboxSeekPolicy:
     """Everything about *when to do what*; nothing about how it gets there."""
 
-    def __init__(self, settings, stop_stage, require_baton=True):
+    def __init__(self, settings, stop_stage, require_baton=True, handover=False):
         if stop_stage not in STAGES:
             raise ValueError('stop_stage desconhecido: '+str(stop_stage))
         self.settings = settings
@@ -113,6 +113,9 @@ class HotboxSeekPolicy:
         #: veiculo nasce depois da janela e `search` comeca assim que
         #: habilitado, sem a Missao 1 ter fechado o circuito.
         self.require_baton = require_baton
+        #: Com sucessor (`precision_land`), `done` cala em vez de propor zero:
+        #: os dois publicam na mesma fonte e zeros daqui segurariam o veiculo.
+        self.handover = handover
         self.stage = 'waiting'
         self.entered = time.monotonic()
         self.enabled = False
@@ -264,6 +267,8 @@ class HotboxSeekPolicy:
         if self.abort is not None:
             return (0.0, 0.0, 0.0, 0.0), self.abort
         stop = STAGES.index(self.stop_stage)
+        if self.stage == 'done' and self.handover:
+            return None, 'ENTREGUE'
         if self.stage == 'done' or STAGES.index(self.stage) > stop:
             # Sem sucessor: `done` propoe zero, nunca cala. Nao ha proximo
             # comportamento de movimento nesta cadeia para assumir o silencio.

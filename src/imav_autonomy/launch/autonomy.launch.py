@@ -67,6 +67,14 @@ def _setup(context, *args, **kwargs):
                           name='hotbox_seek', output='screen',
                           parameters=[{'use_sim_time': use_sim_time},
                                       profile['hotbox_seek']]))
+    if profile['launch']['precision_land']:
+        nodes.append(Node(package='imav_autonomy', executable='aruco_detector',
+                          name='aruco_detector', output='screen',
+                          parameters=[{'use_sim_time': use_sim_time}]))
+        nodes.append(Node(package='imav_autonomy', executable='precision_land',
+                          name='precision_land', output='screen',
+                          parameters=[{'use_sim_time': use_sim_time},
+                                      profile['precision_land']]))
     # Sempre: a profundidade e o /scan derivado dela (ADR 0020) sao entrada
     # do supervisor e do escudo. O detector dentro dele obedece a launch.perception.
     nodes.append(IncludeLaunchDescription(PythonLaunchDescriptionSource(str(

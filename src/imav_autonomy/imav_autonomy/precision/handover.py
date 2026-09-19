@@ -52,6 +52,17 @@ def window2_handover_complete(status):
             and status.get('crossings', 0) >= 2)
 
 
+def hotbox_handover_complete(status):
+    """`hotbox_seek` entregou: centralizou e a guarda soltou o cone.
+
+    Bastao do `precision_land` (pouso de precisao). Exige `RELEASED`: terminar
+    sem soltar nao e motivo para sair de cima da caixa.
+    """
+    return (status.get('stage') == 'done'
+            and status.get('abort') is None
+            and status.get('release_state') == 'RELEASED')
+
+
 #: Nome antigo, do desvio lateral que o rulebook V4 nao permite (o quadro se
 #: atravessa, Fig. 13b). Mantido so para quem ainda o importa.
 dodge_handover_complete = tubes_handover_complete

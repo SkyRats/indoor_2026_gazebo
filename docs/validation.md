@@ -124,6 +124,14 @@ plataforma móvel não faz parte deste circuito.**
 Vale para Gazebo/SITL com localização `sitl_gps`. A menor margem do circuito é
 o poste de trás do quadro de tubos (0,035–0,08 m).
 
+## Pouso de precisão no fim do circuito (19/set/2026)
+
+Perfil `sim_m3_circuit_land` ([ADR 0024](adr/0024-pouso-de-precisao-sobre-aruco-lateral.md)),
+run `20260919T210059`: circuito completo `PASS` e, depois do cone, pouso sobre
+o ArUco id 2 (fim da passagem esquerda) a **0,089 m** do centro do marcador de
+0,80 m (tolerância do avaliador: 0,20 m). Um voo; o marcador id 3 e a
+repetibilidade não foram medidos. A plataforma móvel (id 1) segue fora.
+
 ## Limites desta evidência
 
 - cuVSLAM não foi validado na Jetson Orin Nano 8 GB;
