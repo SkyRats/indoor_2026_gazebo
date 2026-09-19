@@ -51,3 +51,51 @@ ros2 service call /payload/release std_srvs/srv/Trigger '{}'
 ```
 
 Esse último comando não deve ser usado como lógica da missão.
+
+## Circuito completo (Missão 1 + Missão 3)
+
+Quem leva o drone da janela 2 até a caixa quente é o comportamento
+`hotbox_seek` ([ADR 0021](adr/0021-caixa-quente-por-visita-e-servo-visual-inferior.md)):
+recebe o bastão da segunda travessia, visita as três posições esperadas das
+caixas a 0,60 m de altura (a câmera real tem 32 × 32 px: a essa altura o
+quadro cobre uma caixa só), para 1 s sobre cada uma lendo o detector e
+centraliza por servo visual a que acender. A guarda continua sendo quem
+solta.
+
+```bash
+export DISPLAY=:0 XAUTHORITY=/run/user/1000/gdm/Xauthority
+rtk ./tools/imav sim --profile sim_m3_circuit --gui true
+# noutro terminal, com o mesmo ambiente (source <(./tools/imav env)):
+rtk python3 tools/fly_mission1.py --run-dir <run> --altitude 1.37 --hotbox
+# opcional, para acompanhar: ZED com as inferências de janela e barra,
+# profundidade da percepção e as duas câmeras inferiores (RGB e térmica)
+rtk rviz2 -d src/imav_autonomy/rviz/circuit.rviz --ros-args -p use_sim_time:=true
+```
+
+Validação de 14/set (HEAD 4f00891, três runs seguidos com rviz aberto):
+20260914T210015, 20260914T210353 e 20260914T210706, todos PASS com cone a
+no máximo 1,5 cm do centro da caixa 2 (offsets (0,015, −0,003),
+(−0,005, 0,013) e (0,003, −0,001) m) e pouso confirmado.
+
+O relatório ganha a seção `hotbox`: onde o cone parou pela verdade do
+Gazebo e se caiu dentro do topo da caixa 2 (|x − 11,2| ≤ 0,198 m,
+|y| ≤ 0,139 m).
+
+## Missão 3 isolada
+
+Para ensaiar só a Missão 3, sem voar a Missão 1 antes: o perfil
+`sim_m3_seek` sobe o mundo `imav2026_hotbox.world` (o veículo nasce 0,42 m
+depois do plano da janela 2, olhando +X) e liga
+`hotbox_seek.require_baton: false`, que dispensa o bastão da segunda
+travessia e deixa `search` começar assim que o comportamento é habilitado.
+
+```bash
+export DISPLAY=:0 XAUTHORITY=/run/user/1000/gdm/Xauthority
+rtk ./tools/imav sim --profile sim_m3_seek --gui true
+# noutro terminal, source <(./tools/imav env):
+rtk python3 tools/fly_hotbox.py --run-dir <run> --altitude 0.8
+```
+
+Ressalva: nos runs do circuito (20260914T170511, 20260914T182005) a térmica
+já via a caixa a 1,5 m ao sair da janela 2 e `search` foi pulado — este
+ensaio existe para exercer a visita por odom, a 0,60 m.

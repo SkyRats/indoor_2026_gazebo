@@ -76,3 +76,22 @@ def test_release_guard_does_not_publish_or_propose_vehicle_motion():
     for forbidden in ('/ap/cmd_vel', '/autonomy/cmd_selected',
                       '/autonomy/cmd_safe', '/autonomy/proposals/'):
         assert forbidden not in text
+
+
+def test_release_aims_where_the_cone_falls_not_the_frame_centre():
+    """Run 20260914T163949: camera centralizada sobre a caixa, cone 14 cm ao
+    lado (1.6 mm fora do topo). O alvo e o pixel do ponto de queda."""
+    from imav_autonomy.mission.hotbox_release import drop_target_px
+    width, height, focal, h = 32, 32, 30.0, 0.6
+    tu, tv = drop_target_px(width, height, focal, h, 0.0094, 0.130)
+    assert tu == pytest.approx(15.5+0.130*focal/h) and tv == pytest.approx(15.5+0.0094*focal/h)
+    assert drop_target_px(width, height, None, h, 0.0094, 0.130) == (15.5, 15.5)
+    cfg = {'centre_tolerance_ratio': .08, 'detection_timeout': .3,
+           'min_release_height': .5, 'max_release_height': 1.5,
+           'drop_back_m': 0.0094, 'drop_right_m': 0.130}
+    on_target = [{'centre_px': (tu, tv)}]
+    assert release_blocker('NOMINAL', 0., 0., on_target, (width, height), h, 0.,
+                           'ARMED', cfg, focal_px=focal) is None
+    centred = [{'centre_px': (15.5, 15.5)}]
+    assert release_blocker('NOMINAL', 0., 0., centred, (width, height), h, 0.,
+                           'ARMED', cfg, focal_px=focal) == 'alinhar'

@@ -68,6 +68,11 @@ Contexto de cada decisão: [docs/adr/](docs/adr/).
     esperam tópico, sessão DDS, TF ou estado do supervisor.
 20. **Processo crítico que morre derruba a pilha.** Meia pilha de pé é pior que
     nada de pé, porque parece saudável.
+21. **Todo comando de shell passa por `rtk`.** `rtk <comando>` condensa a
+    saída e poupa contexto; vale para a sessão principal e para todo
+    subagente. Se a saída condensada vier inutilizável (vazia quando havia
+    saída, contradizendo o código de saída, truncada sem caminho de
+    recuperação), repetir uma vez com `rtk proxy <comando>`.
 
 ## Evidência
 

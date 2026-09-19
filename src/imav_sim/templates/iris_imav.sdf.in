@@ -195,8 +195,16 @@
       </inertial>
       <collision name="payload_cone_collision">
         <!-- O SDF 1.6/Gazebo 11 nao aceita cone nativo. O cilindro inscrito
-             e uma colisao conservadora; a aparencia abaixo usa mesh real. -->
-        <geometry><cylinder><radius>0.035</radius><length>0.10</length></cylinder></geometry>
+             e uma colisao conservadora; a aparencia abaixo usa mesh real.
+             A colisao fica INTEIRA acima do fundo da caixa de colisao do
+             corpo (z=-0.055 do base_link): com o cilindro de 0.10 centrado
+             em -0.015 o cone era o ponto mais baixo do modelo, o veiculo
+             pousava sobre ele, tombava e deslizava a 0.15 m/s ate a parede
+             (run 20260914T161315: spawn em (0,0), 'Not Armable' a 9 m dali).
+             Links do mesmo modelo nao colidem entre si, entao apos a
+             soltura o cone cai livre e so encosta no que esta embaixo. -->
+        <pose>0 0 0.03 0 0 0</pose>
+        <geometry><cylinder><radius>0.035</radius><length>0.06</length></cylinder></geometry>
       </collision>
       <visual name="payload_cone_visual">
         <geometry><mesh><uri>model://payload_cone/meshes/cone.dae</uri></mesh></geometry>

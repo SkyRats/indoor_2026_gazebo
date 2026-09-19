@@ -29,6 +29,15 @@ fi
 : "${ROS_DOMAIN_ID:=42}"
 export ROS_DISTRO ROS_DOMAIN_ID
 
+# numpy/OpenBLAS com 16 threads fica em spin-wait depois de cada operacao
+# pequena: depth_scan a 418% de CPU para 6 ms de trabalho (medido em
+# 14/set/2026; bench 900% -> 38% de CPU, mesmo tempo de parede). Nenhum no
+# tem matriz grande o bastante para BLAS paralelo compensar.
+: "${OPENBLAS_NUM_THREADS:=1}"
+: "${OMP_NUM_THREADS:=1}"
+: "${MKL_NUM_THREADS:=1}"
+export OPENBLAS_NUM_THREADS OMP_NUM_THREADS MKL_NUM_THREADS
+
 # 1b. pymavlink vive dentro do proprio ArduPilot, como submodulo, e nao ha
 #     pacote instalado nesta maquina. Sem isto o `set_ekf_origin` do runbook
 #     morre com ModuleNotFoundError — e ele e o passo que permite armar sem

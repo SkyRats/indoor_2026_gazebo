@@ -59,8 +59,8 @@ class StereoDepthNode(Node):
     def __init__(self):
         super().__init__('stereo_depth')
         self.cfg = settings(self, ('max_rate', 'min_depth', 'max_depth', 'max_age'),
-                            ('disparities', 'block_size'))
-        cv2.setNumThreads(1)
+                            ('disparities', 'block_size', 'threads'))
+        cv2.setNumThreads(int(self.cfg['threads']))
         self.engine = StereoDepth(self.cfg['disparities'], self.cfg['block_size'])
         self.bridge = CvBridge()
         self.info = {}

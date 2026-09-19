@@ -23,16 +23,36 @@ from std_msgs.msg import String
 from std_srvs.srv import Trigger
 
 
-def centre_error(candidate, width, height):
-    """Maior erro normalizado; 1.0 corresponde a meio quadro."""
+def drop_target_px(width, height, focal_px, height_m, back_m, right_m):
+    """Pixel onde o cone cai, nao o centro do quadro.
+
+    A camera termica e o cone nao estao no mesmo lugar do corpo: o cone fica
+    `back_m` atras e `right_m` a direita da camera (no iris, 0.0094 e
+    0.130 m; positivos porque `runtime.Base` so declara parametros >= 0). Centralizar a caixa no pixel central centraliza a
+    CAMERA sobre ela e o cone cai 13 cm ao lado — medido no run
+    20260914T163949: soltura com o corpo em y=+0.03 sobre a caixa, cone em
+    y=-0.14, 1.6 mm fora do topo. Convencao pixel -> corpo de
+    `hotbox_seek_policy.ground_offset`: x_corpo = -(v-cy)*h/f,
+    y_corpo = -(u-cx)*h/f; invertida aqui.
+    """
+    cx, cy = (width-1)/2.0, (height-1)/2.0
+    if not focal_px or not height_m:
+        return cx, cy
+    return cx+right_m*focal_px/height_m, cy+back_m*focal_px/height_m
+
+
+def centre_error(candidate, width, height, target_px=None):
+    """Maior erro normalizado ao alvo (padrao: centro); 1.0 e meio quadro."""
     u, v = candidate['centre_px']
-    ex = abs(float(u)-(width-1)/2)/(width/2)
-    ey = abs(float(v)-(height-1)/2)/(height/2)
+    tu, tv = target_px if target_px is not None else ((width-1)/2, (height-1)/2)
+    ex = abs(float(u)-tu)/(width/2)
+    ey = abs(float(v)-tv)/(height/2)
     return max(ex, ey)
 
 
 def release_blocker(health, health_age, detection_age, candidates,
-                    image_size, height_m, height_age, payload_state, cfg):
+                    image_size, height_m, height_age, payload_state, cfg,
+                    focal_px=None):
     """Primeira condicao que impede a acao; ``None`` significa elegivel."""
     if health != 'NOMINAL' or health_age >= 0.5:
         return 'saude'
@@ -46,7 +66,9 @@ def release_blocker(health, health_age, detection_age, candidates,
         return 'altura_ausente'
     if not cfg['min_release_height'] <= height_m <= cfg['max_release_height']:
         return 'altura_fora_do_envelope'
-    error = centre_error(candidates[0], *image_size)
+    target = drop_target_px(*image_size, focal_px, height_m,
+                            cfg.get('drop_back_m', 0.0), cfg.get('drop_right_m', 0.0))
+    error = centre_error(candidates[0], *image_size, target_px=target)
     if error > cfg['centre_tolerance_ratio']:
         return 'alinhar'
     if payload_state != 'ARMED':
@@ -60,7 +82,7 @@ class HotboxReleaseNode(Node):
         self.cfg = {}
         for name in ('centre_tolerance_ratio', 'confirmation_time',
                      'detection_timeout', 'min_release_height',
-                     'max_release_height'):
+                     'max_release_height', 'drop_back_m', 'drop_right_m'):
             self.declare_parameter(
                 name, rclpy.Parameter.Type.DOUBLE,
                 ParameterDescriptor(read_only=True))
@@ -143,7 +165,8 @@ class HotboxReleaseNode(Node):
         reason = release_blocker(
             self.health, now-self.health_at, ros_age, candidates,
             image_size, self.range, now-self.range_at,
-            self.payload_state, self.cfg)
+            self.payload_state, self.cfg,
+            focal_px=(float(self.info.k[0]) if self.info is not None else None))
         if reason:
             self.eligible_since = None
             self.publish_status(reason.upper(), reason=reason)

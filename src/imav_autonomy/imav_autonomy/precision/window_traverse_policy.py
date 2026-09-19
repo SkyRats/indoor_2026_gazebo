@@ -206,6 +206,13 @@ class WindowTraversePolicy:
             self.rejected['malformada'] += 1
             return
         self.target_id = int(target_id) if self.target_id is None else self.target_id
+        # A mesma correcao lateral da camera (`lateral_bias_m`, ver `offset`)
+        # vale para o centro em odom: sem ela o alvo em odom ficava 7 cm a
+        # direita do alvo da camera, e a linha do trecho cego (do ponto de
+        # commit, ja corrigido, ao centro em odom, nao corrigido) saia em
+        # diagonal — no run 20260914T165649 o veiculo cruzou o plano da
+        # janela 1 a y=-0.65 com vy saturado para a direita.
+        center = self.biased(center)
         if self.target is None:
             self.target = list(center)
             self.plane_center = list(center)
@@ -239,6 +246,16 @@ class WindowTraversePolicy:
                 and -.05 <= self.now()-self.measurement_stamp
                 < self.settings['detection_timeout'])
 
+    def biased(self, center):
+        """Centro em odom deslocado `lateral_bias_m` para a esquerda do corpo."""
+        bias = self.settings['lateral_bias_m']
+        if not bias or self.odom is None:
+            return [float(c) for c in center]
+        q = self.odom.pose.pose.orientation
+        yaw = math.atan2(2*(q.w*q.z+q.x*q.y), 1-2*(q.y*q.y+q.z*q.z))
+        cx, cy, cz = (float(c) for c in center)
+        return [cx-bias*math.sin(yaw), cy+bias*math.cos(yaw), cz]
+
     def offset(self):
         """Alvo em metros no corpo: (lateral, vertical, frente) e a origem.
 
@@ -262,7 +279,19 @@ class WindowTraversePolicy:
             # a posicao em odom, que nao muda com o que entra no quadro.
             near_plane = self.committed and z <= self.settings['standoff']
             if z > 0.05 and not near_plane:
-                return -x, -y, z, self.measurement_source
+                # `center_camera` e no frame optico da camera, nao do corpo,
+                # e o comportamento centraliza a CAMERA no vao. A camera esta
+                # 0.032 m a esquerda do base_link (TF) e a medida ainda traz
+                # um residuo: com o detector dizendo "centrado" (|lat| < 1 cm)
+                # a verdade do Gazebo deu o corpo 6-9 cm a direita do centro
+                # do vao no fim de cada aproximacao (runs 20260914T035040,
+                # 161805 e 164726, nas duas janelas). No run 164726 esses 9 cm
+                # mais a deriva cega fecharam o corredor no plano da janela 2
+                # e o veiculo bateu na moldura. `lateral_bias_m` e a correcao
+                # medida, a esquerda; a parte alem dos 0.032 da TF nao tem
+                # causa provada (hipotese: borda direita do vao engordada pelo
+                # SGBM), e a fonte disso segue em aberto.
+                return -x+self.settings['lateral_bias_m'], -y, z, self.measurement_source
         if (self.target is None or self.odom is None
                 or time.monotonic()-self.odom_at > .5):
             return None

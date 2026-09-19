@@ -150,8 +150,7 @@ def test_pass_drifts_from_the_entry_to_the_exit_offset_around_the_front_plane_an
     assert abs(velocity[1]) < 1e-6, 'na lateral de saida a deriva para'
     p.odom = odom_at(5.5+PROFILE['pass_distance']+.01, y=.28)
     velocity, note = p.pass_(3.0)
-    assert note == 'ATRAVESSOU' and p.stage == 'done'
-    assert p.behave() == (None, 'ENTREGUE')
+    assert note == 'ATRAVESSOU' and p.stage == 'recentre' and 'pass' in p.completed
 
 
 def test_pass_stops_for_something_in_the_path_and_gives_up_after_the_dwell():
@@ -169,7 +168,50 @@ def test_the_baton_is_the_blue_bars_finishing_without_abort():
     p.on_bar_under(NS(data=json.dumps({'stage': 'done', 'abort': None,
                                        'completed_stages': ['approach', 'descend', 'under', 'climb']})))
     assert p.baton()
-    assert STAGES == ('waiting', 'approach', 'pass', 'done')
+    # `recentre`, entre `pass` e `done`: a volta a linha central do quadro
+    # antes de entregar (ADR 0019, paragrafo "Recentro apos os tubos").
+    assert STAGES == ('waiting', 'approach', 'pass', 'recentre', 'done')
+
+
+def test_recentre_corrects_only_laterally_towards_the_remembered_centre_line():
+    """Depois de `ATRAVESSOU` o veiculo esta a `exit_offset` a esquerda do eixo
+    do quadro (gravado por `mark_centre_line` ao entrar em `pass`); `recentre`
+    so mexe a lateral (`vx=0`) ate voltar a ele. A esquerda da linha central
+    (erro positivo), a correcao vai para a direita: `vy` negativo."""
+    p = policy('recentre')
+    p.completed = ['approach', 'pass']
+    p.centre_line = ((5.5, 0.), (1., 0.))          # linha central: eixo x, y=0
+    p.odom = odom_at(6.0, y=.3)                    # 0.3 m a esquerda dela
+    velocity, note = p.recentre(math.inf)
+    assert note == 'RECENTRANDO'
+    assert velocity[0] == 0.0, 'so lateral: o avanco ja terminou em pass_distance'
+    assert velocity[1] < 0.0, 'a esquerda da linha: corrige para a direita'
+
+
+def test_recentre_completes_once_within_tolerance_and_stopped():
+    """So fecha com o desvio dentro de `recentre_tolerance` **e** a velocidade
+    lateral medida (odom) abaixo de 0.05 m/s parado o tempo do `clear_dwell`;
+    so entao `advance('done')`, com `pass` e `recentre` ja em `completed_stages`."""
+    p = policy('recentre')
+    p.completed = ['approach', 'pass']
+    p.centre_line = ((5.5, 0.), (1., 0.))
+    p.odom = odom_at(6.0, y=.02)                   # dentro dos 0.05 m de tolerancia
+    settled(p)
+    velocity, note = p.recentre(math.inf)
+    assert note == 'RECENTRADO' and p.stage == 'done'
+    assert 'pass' in p.completed and 'recentre' in p.completed
+    assert p.behave() == (None, 'ENTREGUE')
+
+
+def test_tubes_handover_complete_is_true_only_after_done():
+    """`recentre` preserva `pass` em `completed_stages`, mas o bastao so vale
+    com `stage == 'done'` — no meio do recentro o proximo comportamento nao
+    pode assumir."""
+    from imav_autonomy.precision.handover import tubes_handover_complete
+    recentring = {'stage': 'recentre', 'abort': None, 'completed_stages': ['approach', 'pass']}
+    assert not tubes_handover_complete(recentring)
+    done = {'stage': 'done', 'abort': None, 'completed_stages': ['approach', 'pass', 'recentre']}
+    assert tubes_handover_complete(done)
 
 
 def test_the_rangefinder_reading_the_crossbar_under_the_nose_freezes_the_altitude():
