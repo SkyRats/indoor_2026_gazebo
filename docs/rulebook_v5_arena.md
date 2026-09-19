@@ -67,18 +67,15 @@ tubos → painel 2, zona livre depois do painel 2, posição e id dos dois ArUco
 do fim das passagens laterais (ids 2 e 3, fixos no chão por enquanto) e a
 colocação dos objetos da Missão 4.
 
-## Pendências no voo
+## Estado do voo
 
-A arena mudou antes dos comportamentos. Ficam marcados como `xfail` estrito,
-com o motivo, até a etapa de voo resolver:
+O circuito completo (Missão 1 + Missão 3, sem pouso de precisão) passa nesta
+arena: cinco execuções seguidas em 19/set/2026, em
+[validation.md](validation.md). A lógica de voo é a do
+[ADR 0022](adr/0022-arena-cotada-e-varredura-do-circulo-das-caixas.md); o que
+esta arena acrescentou está no
+[ADR 0023](adr/0023-arena-gerada-do-rulebook-v5-e-entrada-lateral.md).
 
-- `test_arena_mission1.py`: o painel 2 está a ~1,0 m dos tubos e a escada de
-  alinhamento da janela usa 1,5 m;
-- `test_hotbox_seek_policy.py`: a 0,60 m a caixa do V5 enche o quadro 32 × 32
-  da térmica e o detector não encontra região; `hotbox_seek.search_height`
-  precisa subir.
-
-Além disso, nada do circuito foi voado nesta arena: falta o trecho da
-decolagem até o início do percurso, o reajuste dos comportamentos para
-módulos a 1 m, a busca da caixa quente em área e a verdade do avaliador
-(`tools/fly_mission1.py` ainda tem as posições antigas).
+Continua marcado `xfail` estrito em `test_arena_mission1.py` o teste da escada
+de 1,5 m da janela 2: o painel 2 fica a ~1,0 m dos tubos, e a solução adotada
+foi alinhar a 1,0 m e recuar para ver (`search_retreat_m`), não mover o painel.

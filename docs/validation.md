@@ -99,6 +99,31 @@ Esta evidência vale para Gazebo/SITL com localização `sitl_gps`. Ela comprova
 o circuito simulado nessa execução; não valida iluminação real, ZED física ou
 voo na Jetson.
 
+## Missão 1 + Missão 3 na arena do Rulebook V5 (19/set/2026)
+
+Perfil `sim_m3_circuit`, `tools/fly_mission1.py --altitude 1.37 --hotbox`,
+arena gerada ([rulebook_v5_arena.md](rulebook_v5_arena.md)) com as três caixas
+sorteadas a cada execução, decolagem na passagem lateral (`course_entry`).
+Commit `a85a894`, **cinco execuções completas seguidas, todas `PASS`**, as três
+últimas sem nenhuma alteração entre elas:
+
+| run | vermelha (por cima) | azuis (por baixo) | tubos: postes frontais / de trás | janela 2: lateral / vertical | cone ao centro da caixa quente |
+|---|---|---|---|---|---|
+| `20260919T203133` | — | — | 0,27 / 0,29 / 0,035 m | 0,12 / 0,10 m | 0,5 cm |
+| `20260919T204259` | — | — | 0,27 / 0,29 / 0,07 m | 0,12 / 0,10 m | 2,6 cm |
+| `20260919T202507` | 0,37 m | 0,15 m | 0,27 / 0,29 / 0,08 m | 0,13 / 0,11 m | 0,9 cm |
+| `20260919T202920` | 0,38 m | 0,15 m | 0,27 / 0,29 / 0,08 m | 0,11 / 0,11 m | 1,0 cm |
+| `20260919T203333` | 0,36 m | 0,18 m | 0,27 / 0,28 / 0,08 m | 0,12 / 0,11 m | 0,3 cm |
+
+Em todas: entrada lateral, duas janelas, barra vermelha, duas barras azuis,
+quadro de tubos, varredura só para a frente (nunca a menos de 0,30 m do painel
+da janela 2 depois de atravessá-la), cone solto sobre a caixa quente e pouso
+confirmado pelo autopiloto. O pouso é no lugar: **o pouso de precisão na
+plataforma móvel não faz parte deste circuito.**
+
+Vale para Gazebo/SITL com localização `sitl_gps`. A menor margem do circuito é
+o poste de trás do quadro de tubos (0,035–0,08 m).
+
 ## Limites desta evidência
 
 - cuVSLAM não foi validado na Jetson Orin Nano 8 GB;
