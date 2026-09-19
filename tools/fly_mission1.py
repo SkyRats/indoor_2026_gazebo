@@ -37,21 +37,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fly_bar import BAR, clearance_profile, crossing  # noqa: E402
 from fly_window import GUIDED, LAND, Flight, hover_passes, plain  # noqa: E402
 
-#: Barras azuis: cilindros r=0.025 em x=5.35 e 5.65, z=0.80 -> fundo em 0.775.
-BLUE = {'x_first': 5.35, 'x_last': 5.65, 'bottom_z': 0.775}
-#: Quadro de tubos (Fig. 13b do V4): tubos r=0.05; postes frontais em x=7.0,
-#: y=+-0.5; travessa em z=0.461; diagonal do poste direito (y=-0.5, z=0.922)
-#: ao alto do esquerdo (y=+0.5, z=1.922); poste de tras em x=8.0, y=0.
-TUBES = {'front_x': 7.0, 'back_x': 8.0, 'half_width': 0.5, 'radius': 0.05,
-         'bar_z': 0.461, 'diag': ((-0.5, 0.922), (0.5, 1.922))}
-#: Segunda janela: copia do painel de x=2.5 em x=10.0; molduras em 9.98. A
-#: abertura medida e a da cor que o perfil manda procurar depois dos tubos.
-WINDOW2_BY_COLOUR = {'blue': {'plane_x': 9.98, 'y': -0.35, 'z': 1.60},
-                     'red': {'plane_x': 9.98, 'y': 0.35, 'z': 1.60}}
-#: Caixa quente (Missao 3, ADR 0021): x=11.2, y=0, 0.396x0.278x0.132, topo em
-#: 0.132. Tolerancia de PASS = meio-lado da caixa (0.198, 0.139); teto de
-#: 0.30 m separa "o cone caiu perto da caixa" de "ainda preso ou no ar".
-HOTBOX = {'x': 11.2, 'y': 0.0, 'half_width': 0.198, 'half_depth': 0.139, 'ceiling_z': 0.30}
+#: Verdade da arena: preenchida em `load_truth` a partir da arena GERADA para
+#: este run (`<run_dir>/models/imav2026_arena/hotboxes.json` + config do
+#: imav_sim), nunca de numeros copiados aqui — no Rulebook V5 as caixas sao
+#: sorteadas por execucao e o percurso e parametrico.
+BLUE, TUBES, WINDOW2_BY_COLOUR, HOTBOX = {}, {}, {}, {}
+#: Teto de 0.30 m separa "o cone caiu na caixa" de "ainda preso ou no ar".
+CONE_CEILING_Z = 0.30
 #: O cone e um link direto do modelo iris_imav (nao aninhado sob o submodelo
 #: iris, ao contrario do base_link) — ver payload_cone_link no
 #: iris_imav.sdf.in e o plugin PayloadReleasePlugin.
@@ -60,6 +52,27 @@ CONE_LINK = 'iris_imav::payload_cone_link'
 CHAIN = (('bar', 'bar_cross', '/autonomy/bar/status', '/autonomy/bar/enable', 'descend'),
          ('under', 'bar_under', '/autonomy/under/status', '/autonomy/under/enable', 'climb'),
          ('tubes', 'tube_pass', '/autonomy/tubes/status', '/autonomy/tubes/enable', 'pass'))
+
+
+def load_truth(run_dir):
+    """Le a verdade da arena deste run e preenche as tabelas do avaliador."""
+    import fly_window
+    from ament_index_python.packages import get_package_share_directory
+    from imav_sim import arena_builder
+    config = arena_builder.load_config(
+        Path(get_package_share_directory('imav_sim'))/'config'/'imav2026_arena.yaml')
+    record = json.loads((run_dir/'models'/'imav2026_arena'/'hotboxes.json').read_text())
+    truth = arena_builder.ground_truth(config, record['boxes'])
+    BAR.update({k: truth['red_bar'][k] for k in ('plane_x', 'top_z', 'post_y', 'post_r')})
+    BLUE.update(truth['blue_bars'])
+    TUBES.update(truth['tubes'])
+    for colour in ('blue', 'red'):
+        WINDOW2_BY_COLOUR[colour] = dict(truth['window_2'][colour],
+                                         plane_x=truth['window_2']['plane_x'])
+    HOTBOX.update(truth['hotbox'], ceiling_z=CONE_CEILING_Z, seed=record['seed'])
+    fly_window.WINDOW = (truth['window_1']['plane_x'], truth['window_1']['blue']['y'],
+                         truth['window_1']['blue']['z'])
+    return truth
 
 
 def tube_margins(samples, half_width, half_height):
@@ -71,13 +84,14 @@ def tube_margins(samples, half_width, half_height):
     menos o meio-diagonal do envelope (conservador). Sem amostra, None.
     """
     r = TUBES['radius']
+    y0 = TUBES['y']
     out = {}
     for name, x_plane, y_post in (('front_left', TUBES['front_x'], TUBES['half_width']),
                                   ('front_right', TUBES['front_x'], -TUBES['half_width']),
                                   ('back', TUBES['back_x'], 0.0)):
         rows = [s for s in samples if abs(s[1]-x_plane) <= .2]
-        out[name] = None if not rows else min(abs(s[2]-y_post) for s in rows)-r-half_width
-    rows = [s for s in samples if abs(s[1]-TUBES['front_x']) <= .2 and abs(s[2]) <= TUBES['half_width']]
+        out[name] = None if not rows else min(abs(s[2]-y0-y_post) for s in rows)-r-half_width
+    rows = [s for s in samples if abs(s[1]-TUBES['front_x']) <= .2 and abs(s[2]-y0) <= TUBES['half_width']]
     out['horizontal'] = None if not rows else min(abs(s[3]-TUBES['bar_z']) for s in rows)-r-half_height
     (y0, z0), (y1, z1) = TUBES['diag']
     length = math.hypot(y1-y0, z1-z0)
@@ -86,7 +100,7 @@ def tube_margins(samples, half_width, half_height):
     def to_diag(y, z):
         t = max(0.0, min(1.0, ((y-y0)*(y1-y0)+(z-z0)*(z1-z0))/length**2))
         return math.hypot(y-(y0+t*(y1-y0)), z-(z0+t*(z1-z0)))
-    out['diagonal'] = None if not rows else min(to_diag(s[2], s[3]) for s in rows)-r-body
+    out['diagonal'] = None if not rows else min(to_diag(s[2]-y0, s[3]) for s in rows)-r-body
     return out
 
 
@@ -131,6 +145,7 @@ def main():
         for flag in ('thermal_detection', 'hotbox_release', 'hotbox_seek'):
             if not launch.get(flag):
                 parser.error(f'--hotbox exige {flag}: use sim_m3_circuit')
+    load_truth(args.run_dir)
     output = args.run_dir/'flight'
     if (output/'report.json').exists():
         parser.error('ensaio ja registrado; use uma nova execucao para preservar a evidencia')
@@ -143,6 +158,12 @@ def main():
         node.create_subscription(String, topic,
                                  lambda m, k=key: node.chain[k].append(json.loads(m.data)), 10)
         node.endpoints[key+'_enable'] = node.create_client(SetBool, service)
+    entry = bool(launch.get('course_entry'))
+    if entry:
+        node.chain['entry'] = []
+        node.create_subscription(String, '/autonomy/entry/status',
+                                 lambda m: node.chain['entry'].append(json.loads(m.data)), 10)
+        node.endpoints['entry_enable'] = node.create_client(SetBool, '/autonomy/entry/enable')
     if args.hotbox:
         node.chain['hotbox_seek'] = []
         node.chain['hotbox_release'] = []
@@ -176,7 +197,8 @@ def main():
               'localization_provider': launch['localization_provider'],
               'ros_domain_id': metadata['ros_domain_id'],
               'truth': {'red_bar': dict(BAR), 'blue_bars': dict(BLUE),
-                        'tubes': dict(TUBES), 'window_2': dict(WINDOW2)}}
+                        'tubes': dict(TUBES), 'window_2': dict(WINDOW2),
+                        'hotbox': dict(HOTBOX)}}
     marks = {}
 
     def last(key):
@@ -210,6 +232,22 @@ def main():
         recent = [s[3] for s in node.truth if s[0] >= time.monotonic()-1.0]
         if not hover_passes(recent, ground_height, args.altitude):
             raise RuntimeError('altura de decolagem nao confirmada')
+
+        # --- entrada no percurso (Rulebook V5) ----------------------------------
+        # A decolagem fica na passagem lateral: course_entry leva o veiculo ate
+        # diante da janela 1. So ele e habilitado antes; o window_traverse
+        # publica na mesma fonte e comeca a agir assim que habilitado.
+        if entry:
+            node.wait_for(lambda: last('entry').get('flight_ready', False),
+                          30., 'course_entry pronto em voo')
+            enable('course_entry', 'entry_enable')
+            node.wait_for(lambda: last('entry').get('stage') == 'done' or last('entry').get('abort'),
+                          args.stage_timeout, 'course_entry chegar diante da janela 1')
+            marks['entry'] = time.monotonic()
+            if last('entry').get('abort'):
+                raise RuntimeError(f"course_entry abortou: {last('entry')['abort']}")
+            report['entry'] = {'truth_xy': list(node.truth[-1][1:3]),
+                               'status': {k: last('entry').get(k) for k in ('completed_stages', 'error_m')}}
 
         # Habilitar todos cedo nao inicia nada: cada um espera o seu bastao.
         node.wait_for(lambda: node.status and node.status[-1].get('flight_ready', False),
@@ -351,7 +389,10 @@ def main():
         if args.hotbox:
             report['last_hotbox_seek_status'] = last('hotbox_seek') or None
             report['last_hotbox_release_status'] = last('hotbox_release') or None
+        if entry:
+            report['last_entry_status'] = last('entry') or None
         for name in (['enable']+[key+'_enable' for key, *_ in CHAIN]
+                     +(['entry_enable'] if entry else [])
                      +(['hotbox_seek_enable'] if args.hotbox else [])):
             if node.armed_at is not None:
                 try:

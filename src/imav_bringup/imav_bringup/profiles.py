@@ -43,6 +43,13 @@ REMOVED = {
     'stereo_odometry.frame_id': 'backend deve produzir odom -> base_link',
     'rtabmap.frame_id': 'RTAB-Map global consome o contrato canonico',
     'rtabmap.subscribe_stereo': 'virou rtabmap_mapping opcional',
+    # ADR 0022: as caixas do V5 saem sorteadas num circulo; a visita a uma
+    # fileira fixa deu lugar a varredura em zigue-zague.
+    'hotbox_seek.box_ahead_m': 'virou hotbox_seek.circle_ahead_m: nao ha mais fileira, ha um circulo (ADR 0022)',
+    'hotbox_seek.row_lateral_m': 'virou hotbox_seek.circle_left_m (ADR 0022)',
+    'hotbox_seek.box_spacing_m': 'as caixas sao sorteadas; a varredura usa hotbox_seek.lane_spacing_m (ADR 0022)',
+    'hotbox_seek.boxes': 'a varredura nao conta caixas (ADR 0022)',
+    'hotbox_seek.dwell_s': 'a varredura le o detector em movimento, sem parar sobre posicoes (ADR 0022)',
 }
 
 TYPES = {'str': str, 'int': int, 'float': float, 'bool': bool}

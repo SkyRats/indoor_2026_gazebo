@@ -36,6 +36,12 @@ launch:
     meaning: sobe o comportamento que atravessa o quadro de tubos por dentro, pelo vao que cabe o envelope
     safety: 33 mm de folga lateral por lado; so em perfil de experimento e so com bar_under entregando
     evidence: ADR 0019 rev. 4; Fig. 13b do rulebook V4
+  course_entry:
+    type: bool
+    unit: '-'
+    meaning: sobe o comportamento que leva o drone da plataforma de decolagem ate diante da janela 1, por odometria
+    safety: propoe movimento lateral logo apos a decolagem; so em perfil de circuito, e quem voa precisa habilita-lo antes do window_traverse
+    evidence: ADR 0022; Rulebook V5 Fig. 7 (decolagem na passagem lateral)
   hotbox_release:
     type: bool
     unit: '-'
@@ -674,6 +680,66 @@ hotbox_release:
     safety: alto demais aumenta deriva e energia do impacto
     evidence: envelope inicial de simulacao; requer ensaio do servo e cone reais
 
+course_entry:
+  _owner: imav_autonomy/mission/course_entry.py
+  _kind: ros
+  right_m:
+    type: float
+    unit: m
+    meaning: deslocamento a DIREITA (corpo) da pose de decolagem ate a linha da janela a atravessar; positivo porque runtime.Base so declara >= 0
+    min: 0.0
+    max: 6.0
+    safety: errado deixa o veiculo fora do eixo e a janela 1 fora do quadro; a gaiola fica 4.6 m a direita da decolagem
+    evidence: 'Rulebook V5 Fig. 7: decolagem em Xf=1200, eixo do percurso em Xf=3500 -> 2.30 m, mais 0.35 m ate o vao azul -> 2.65 m; no eixo (2.30) o vao ficou na borda do quadro e a percepcao nao adquiriu (run 20260919T182344)'
+  back_m:
+    type: float
+    unit: m
+    meaning: recuo (corpo) em relacao a pose de decolagem, para o painel da janela 1 caber no quadro da camera frontal
+    min: 0.0
+    max: 0.8
+    safety: a rede da gaiola fica 1.0 m atras da decolagem; 0.8 e o teto
+    evidence: '0.50 m: o painel 1 fica so 0.50 m a frente da decolagem (Rulebook V5); a 0.80 m o painel enche o quadro de 90 graus (run 20260919T182344); com 0.50 de recuo sao 1.00 m, e sobram ~0.33 m entre o corpo e a rede'
+  speed:
+    type: float
+    unit: m/s
+    meaning: teto do P de posicao no deslocamento ate o percurso
+    min: 0.05
+    max: 1.0
+    safety: rapido demais ultrapassa o ponto e oscila diante do painel, a 0.8 m dele
+    evidence: '0.30 m/s, a mesma ordem das velocidades de aproximacao dos outros comportamentos do circuito'
+  arrive_tolerance:
+    type: float
+    unit: m
+    meaning: raio em odom dentro do qual o ponto diante da janela conta como alcancado
+    min: 0.02
+    max: 0.5
+    safety: larga demais entrega o veiculo desalinhado ao window_traverse; estreita demais nunca chega por ruido de odom
+    evidence: '0.08 m, o mesmo usado nas posicoes por odom do hotbox_seek (ADR 0021)'
+  settle_s:
+    type: float
+    unit: s
+    meaning: tempo seguido dentro da tolerancia antes de entregar
+    min: 0.0
+    max: 10.0
+    safety: curto demais entrega o veiculo ainda em movimento lateral
+    evidence: '1.0 s; sem medida de voo ainda'
+  stage_timeout:
+    type: float
+    unit: s
+    meaning: tempo maximo do deslocamento antes de abortar
+    min: 5.0
+    max: 300.0
+    safety: aborto para o veiculo propondo zero; o circuito nao comeca
+    evidence: '2.3 m a 0.30 m/s sao ~10 s; 45 s cobre o escudo segurando o movimento'
+  proposal_ttl:
+    type: float
+    unit: s
+    meaning: validade de cada proposta publicada
+    min: 0.05
+    max: 1.0
+    safety: comando vencido nao continua valendo (invariante 2)
+    evidence: '0.3 s, igual aos demais comportamentos'
+
 hotbox_seek:
   _owner: imav_autonomy/mission/hotbox_seek.py
   _kind: ros
@@ -708,67 +774,67 @@ hotbox_seek:
   search_height:
     type: float
     unit: m
-    meaning: altura pelo rangefinder mantida na visita as caixas e na centralizacao
+    meaning: altura pelo rangefinder mantida na varredura e na centralizacao
     min: 0.10
     max: 3.0
-    safety: fora do envelope de soltura (hotbox_release.min/max_release_height) a guarda nunca libera, por mais centralizado que esteja; acima de ~0.7 m o quadro de 32x32 px passa a ver mais de uma caixa
-    evidence: '0.60 m: camera termica real de 32x32 px (14/set/2026); com FOV 0.977 rad o quadro cobre 0.64 m no chao, uma caixa inteira (0.40x0.28, ~20x14 px) e nada da vizinha (0.45 entre centros); dentro do envelope 0.50-1.50 (ADR 0021). Sem medida de voo ainda'
-  box_ahead_m:
+    safety: fora do envelope de soltura (hotbox_release.min/max_release_height) a guarda nunca libera, por mais centralizado que esteja; baixo demais a caixa enche o quadro de 32x32 px e o detector perde o fundo
+    evidence: '1.20 m: caixa do V5 (0.36x0.55x0.15) a 0.60 m enche o quadro, o fundo vira quente e detect_hot_regions nao acha regiao (test_hotbox_seek_policy.py); a 1.20 m o quadro cobre ~1.07 m no topo da caixa e ela vira ~11x16 px; sobre a caixa o rangefinder le ~1.05 m, dentro do envelope 0.50-1.50 (ADR 0022). Sem medida de voo ainda'
+  circle_ahead_m:
     type: float
     unit: m
-    meaning: distancia a frente, a partir da pose do bastao da janela 2, da fileira de caixas
+    meaning: distancia a frente, a partir da pose do bastao da janela 2, do centro do circulo do hot spot
     min: 0.0
     max: 5.0
-    safety: errado em mais de ~0.3 m a caixa fica fora do quadro de 0.64 m e a busca desiste sem calor
-    evidence: 'fileira em x=11.2; bastao chegou com o veiculo em x=10.56 (ATRAVESSOU_ODOM) e 10.79 parado no run 20260914T161805 -> 0.5 m'
-  row_lateral_m:
+    safety: errado desloca a varredura inteira; o quadro de ~1 m e a margem das faixas toleram ~0.3 m
+    evidence: 'centro do circulo 1.5 m depois do plano do painel 2 (Rulebook V5 Fig. 7); o bastao chega com o veiculo 0.6-0.8 m depois do plano (run 20260914T161805) -> 0.8 m'
+  circle_left_m:
     type: float
     unit: m
-    meaning: deslocamento a esquerda (corpo) do centro da fileira em relacao a linha de cruzamento da janela 2
-    min: -2.0
+    meaning: deslocamento a ESQUERDA (corpo) do centro do circulo em relacao a linha de cruzamento da janela 2; positivo porque runtime.Base so declara >= 0
+    min: 0.0
     max: 2.0
-    safety: sinal trocado leva a busca para o lado errado e as tres visitas caem fora das caixas
-    evidence: 'janela 2 azul em y=-0.35, fileira centrada em y=0 do mundo -> +0.35 (esquerda); o veiculo cruzou a y=-0.44 no run 20260914T161805'
-  box_spacing_m:
+    safety: so vale para a travessia pela janela azul (0.35 m a direita do eixo); pela vermelha o circulo fica a direita e este parametro nao serve
+    evidence: 'janela azul 0.35 m a direita do eixo do percurso, circulo centrado no eixo (docs/rulebook_v5_arena.md) -> 0.35'
+  circle_radius_m:
     type: float
     unit: m
-    meaning: distancia entre centros de caixas vizinhas na fileira
-    min: 0.1
-    max: 2.0
-    safety: espacamento errado visita o vao entre caixas
-    evidence: '0.45 m: caixas em y=-0.45, 0, +0.45 (imav2026_arena/model.sdf)'
-  boxes:
+    meaning: raio do circulo varrido em busca da caixa quente
+    min: 0.2
+    max: 5.0
+    safety: menor que o real deixa caixa fora da varredura; maior gasta tempo de missao e aproxima o veiculo do painel 2 e da sala escura
+    evidence: 'circulo virtual de diametro 3000 mm (Rulebook V5 Fig. 7 p.14)'
+  lane_spacing_m:
     type: float
-    unit: '-'
-    meaning: numero de caixas na fileira a visitar (float porque runtime.Base declara toda configuracao como DOUBLE; a politica arredonda)
-    min: 1
-    max: 10
-    safety: menos que o real deixa caixa sem visita; mais visita o vazio
-    evidence: '3 caixas (rulebook Missao 3; imav2026_arena/model.sdf)'
+    unit: m
+    meaning: distancia maxima entre faixas vizinhas da varredura em zigue-zague
+    min: 0.2
+    max: 3.0
+    safety: maior que o quadro da termica na altura de busca deixa uma tira sem ver; o numero de faixas e ceil(2*raio/este valor)
+    evidence: '0.80 m contra ~1.07 m de quadro a 1.20 m: o centro de qualquer caixa fica a <= 0.40 m de uma faixa, dentro do meio quadro (ADR 0022)'
+  edge_margin_m:
+    type: float
+    unit: m
+    meaning: quanto cada faixa termina antes da borda do circulo
+    min: 0.0
+    max: 1.5
+    safety: grande demais deixa de ver caixa encostada na borda; zero leva o veiculo ate a borda sem necessidade
+    evidence: '0.30 m: meio quadro (~0.53 m) menos meia caixa atravessada (0.275 m) cobre uma caixa encostada na borda com folga'
   visit_speed:
     type: float
     unit: m/s
-    meaning: teto do P de posicao entre posicoes de caixa
+    meaning: teto do P de posicao ao longo da varredura
     min: 0.05
     max: 1.0
-    safety: rapido demais passa da posicao antes do detector confirmar 3 amostras seguidas
-    evidence: '0.20 m/s, a mesma ordem de approach_speed dos outros comportamentos do circuito'
+    safety: rapido demais passa pela caixa antes do detector confirmar 3 amostras seguidas
+    evidence: '0.25 m/s: 3 quadros a 20 Hz sao 0.15 s, ~4 cm de voo contra um quadro de ~1 m; ~15 m de varredura em cerca de 1 min'
   arrive_tolerance:
     type: float
     unit: m
-    meaning: raio em odom dentro do qual a posicao de caixa conta como alcancada e o dwell comeca
+    meaning: raio em odom dentro do qual a ponta de uma faixa conta como alcancada
     min: 0.02
     max: 0.5
-    safety: larga demais le a caixa com metade dela fora do quadro; estreita demais nunca chega por ruido de odom
-    evidence: '0.08 m: quadro de 0.64 m contra caixa de 0.28 m de largura deixa 0.18 m por lado; a odometria do circuito deriva 10-20 cm ao longo do run (ADR 0019)'
-  dwell_s:
-    type: float
-    unit: s
-    meaning: tempo parado sobre cada posicao de caixa lendo o detector antes de dar a caixa por fria
-    min: 0.2
-    max: 10.0
-    safety: curto demais nao da tempo de 3 amostras a 20 Hz depois de parar; longo demais gasta tempo de missao
-    evidence: '1.0 s: vinte quadros da camera termica a 20 Hz contra os 3 exigidos'
+    safety: larga demais encurta as faixas; estreita demais nunca chega por ruido de odom
+    evidence: '0.10 m: a odometria do circuito deriva 10-20 cm ao longo do run (ADR 0019) e a margem das faixas ja cobre isso'
   max_age:
     type: float
     unit: s
@@ -2323,6 +2389,14 @@ bar_under:
     evidence: '1.50 m: valor que fechava o estagio a partir da origem antiga
       (posicao onde `approach`/`descend` parou, nao a barra); mantido so como
       fallback desde a revisao 14/set (ADR 0019)'
+  required_bars:
+    type: float
+    unit: '-'
+    meaning: quantas barras azuis a frente precisam ser vistas juntas antes de o veiculo se mexer (float porque runtime.Base declara tudo como DOUBLE); com 2, a passagem por baixo termina under_clearance depois da SEGUNDA
+    min: 1
+    max: 2
+    safety: com 1 numa arena de dois modulos a 1 m a passagem termina antes da segunda barra e a subida acontece embaixo dela; com 2 numa arena de uma barra so o comportamento espera ate estourar o estagio
+    evidence: 'Rulebook V5 Fig. 7: dois modulos azuis a 1000 mm; run 20260919T184553 bateu na primeira azul perseguindo a segunda. Sem medida de voo ainda'
   under_clearance:
     type: float
     unit: m

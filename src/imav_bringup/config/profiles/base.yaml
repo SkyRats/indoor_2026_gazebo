@@ -12,6 +12,7 @@ launch:
   bar_cross: false
   bar_under: false
   tube_pass: false
+  course_entry: false
   hotbox_release: false
   hotbox_seek: false
   world: precision.world
@@ -240,27 +241,41 @@ hotbox_release:
   drop_back_m: 0.0094
   drop_right_m: 0.130
 
+course_entry:
+  # Rulebook V5: decolagem 2.30 m a esquerda do eixo do percurso e so 0.50 m
+  # antes do painel 1. O alvo e a linha da janela AZUL (0.35 m a direita do
+  # eixo), 1.0 m antes do painel: no eixo e a 0.80 m (run 20260919T182344) a
+  # janela ficava colada na borda direita do quadro, sem painel visivel a
+  # direita dela, e a percepcao rejeitava tudo (window_side_support).
+  right_m: 2.65
+  back_m: 0.50
+  speed: 0.30
+  arrive_tolerance: 0.08
+  settle_s: 1.0
+  stage_timeout: 45.0
+  proposal_ttl: 0.3
+
 hotbox_seek:
   stop_stage: done
   # Bastao da janela 2 exigido antes de buscar (padrao). False so no ensaio
   # isolado da Missao 3 (sim_m3_seek): sem a Missao 1 ter fechado o circuito.
   require_baton: true
-  # 0.60 m: a camera termica real tem 32x32 pixels (informado em 14/set/2026);
-  # com FOV 0.977 rad o quadro cobre 0.64 m no chao — uma caixa inteira
-  # (0.40 x 0.28) e nada da vizinha (0.45 entre centros) — e a caixa vira
-  # ~20x14 px. Dentro do envelope de soltura (0.50-1.50). Ver ADR 0021.
-  search_height: 0.60
-  # Fileira de caixas: x=11.2 no mundo; o bastao da janela 2 chega com o
-  # veiculo em x~10.6-10.8 (run 20260914T161805: 10.56 em ATRAVESSOU_ODOM,
-  # 10.79 parado) -> ~0.5 m a frente. Janela 2 em y=-0.35, caixas
-  # centradas em y=0 -> fileira 0.35 a esquerda; 0.45 entre caixas.
-  box_ahead_m: 0.50
-  row_lateral_m: 0.35
-  box_spacing_m: 0.45
-  boxes: 3.0
-  visit_speed: 0.20
-  arrive_tolerance: 0.08
-  dwell_s: 1.0
+  # 1.20 m: a caixa do V5 (0.36 x 0.55 x 0.15) a 0.60 m enche o quadro de
+  # 32x32 px da termica e o detector perde o fundo; a 1.20 m o quadro cobre
+  # ~1.07 m no topo da caixa e ela vira ~11x16 px. Sobre a caixa o
+  # rangefinder le ~1.05 m, dentro do envelope de soltura. Ver ADR 0022.
+  search_height: 1.20
+  # Circulo do hot spot (Rulebook V5): centro 1.5 m depois do plano do painel
+  # 2, no eixo do percurso. O bastao chega 0.6-0.8 m depois do plano, pela
+  # janela azul, que fica 0.35 m a direita do eixo; com
+  # window_traverse.blind_distance 0.25 chega ~0.4 m depois do plano -> 1.1.
+  circle_ahead_m: 1.10
+  circle_left_m: 0.35
+  circle_radius_m: 1.50
+  lane_spacing_m: 0.80
+  edge_margin_m: 0.30
+  visit_speed: 0.25
+  arrive_tolerance: 0.10
   max_age: 0.30
   lost_timeout: 2.00
   centre_gain: 0.8
@@ -268,7 +283,7 @@ hotbox_seek:
   drop_back_m: 0.0094
   drop_right_m: 0.130
   baton_timeout: 2.0
-  stage_timeout: 60.0
+  stage_timeout: 120.0
   proposal_ttl: 0.3
 
 fault_injection:
@@ -375,6 +390,7 @@ bar_under:
   # (x=5.65), corpo ainda embaixo dela; no run 20260914T025237 (sem esse
   # vies) a subida comecou 0.82 m alem e saiu limpa. `under_end` = horizontal
   # ate a barra (medido ao entrar em `under`) + under_clearance.
+  required_bars: 1.0
   under_clearance: 0.90
   search_distance: 2.00
   clear_dwell: 0.5

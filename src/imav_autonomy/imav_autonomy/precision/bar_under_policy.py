@@ -36,6 +36,15 @@ REPLACE_FRAMES = 10
 #: a mesma barra: medido 0.90 contra 0.59 (run 20260913T194517) e 0.38 contra
 #: 0.60 (075635). Mais que isso e outra coisa no caminho.
 LIDAR_BAR_SLACK = 0.4
+
+#: Par de barras azuis (Rulebook V5: dois modulos a 1.0 m): mesma altura
+#: dentro de PAIR_LEVEL_M e afastadas entre PAIR_GAP_MIN_M e PAIR_GAP_MAX_M,
+#: por PAIR_HITS mensagens seguidas. Constantes internas: descrevem o que
+#: conta como "as duas barras", nao algo que varie por cenario.
+PAIR_LEVEL_M = 0.25
+PAIR_GAP_MIN_M = 0.5
+PAIR_GAP_MAX_M = 1.6
+PAIR_HITS = 3
 #: Quanto tempo o rangefinder precisa ler abaixo de `min_height` para ser piso.
 FLOOR_DWELL_S = 0.25
 
@@ -88,6 +97,11 @@ class BarUnderPolicy:
         self.entry_altitude = None
         self.stage_origin = None
         self.under_end = None
+        #: Distancia entre a primeira e a ultima azul vistas juntas (V5).
+        self.bar_gap = None
+        #: Horizontal ate a PRIMEIRA azul, medido junto com `bar_gap`.
+        self.pair_near = None
+        self.pair_hits = 0
 
     # ---- defaults for standalone (non-ROS) use ---------------------------
 
@@ -135,6 +149,13 @@ class BarUnderPolicy:
                 return
             self.bars_seen = list(data['bars'])
             found = [bar for bar in self.bars_seen if bar.get('class') == self.COLOUR]
+            raw = [bar for bar in data.get('raw_bars', []) if bar.get('class') == self.COLOUR]
+            # `bars` traz uma barra por cor, e nao necessariamente a mais
+            # proxima: no run 20260919T184553 era a SEGUNDA azul, e o veiculo
+            # voou contra a primeira. Com o rastreador confirmando, a escolha
+            # (mais proxima, com memoria) e feita sobre todas as vistas.
+            if found and raw:
+                found = raw
             tracking = data.get('trackers', {}).get(self.COLOUR, data.get('tracker', {}))
             tracking_state = tracking.get('tracking_state', data.get('tracking_state', 'UNSEEN'))
         except (ValueError, KeyError, TypeError):
@@ -147,6 +168,7 @@ class BarUnderPolicy:
         # da janela 2, a 5 m: o comportamento "passou por baixo" de uma barra
         # a 1.63 m em odom e sobrevoou as azuis de verdade.
         plausible = [bar for bar in found if self.plausible(bar)]
+        self.note_pair(plausible)
         if not plausible:
             return
         chosen = self.choose(plausible)
@@ -185,6 +207,33 @@ class BarUnderPolicy:
         self.far_frames = 0
         return min(plausible, key=lambda bar: float(bar['range_geom_m']))
 
+
+    def note_pair(self, plausible):
+        """Distancia horizontal entre a primeira e a ultima barra azul a frente.
+
+        Rulebook V5: as azuis sao dois modulos a 1 m um do outro. So se mede
+        antes da manobra vertical (`waiting`/`approach`), com as duas no
+        quadro e a mesma altura, por `PAIR_HITS` mensagens seguidas.
+        """
+        if self.stage not in ('waiting', 'approach'):
+            return
+        def horizontal(bar):
+            return float(bar['range_geom_m'])*math.cos(float(bar.get('elevation_rad') or 0.0))
+        bars = sorted(plausible, key=horizontal)
+        gap = None
+        if len(bars) >= 2:
+            near, far = bars[0], bars[-1]
+            level = abs(float(near['centre_point_geom'][2])-float(far['centre_point_geom'][2]))
+            span = horizontal(far)-horizontal(near)
+            if level <= PAIR_LEVEL_M and PAIR_GAP_MIN_M <= span <= PAIR_GAP_MAX_M:
+                gap = span
+        if gap is None:
+            self.pair_hits = 0
+            return
+        self.pair_hits += 1
+        if self.pair_hits >= PAIR_HITS:
+            self.bar_gap = gap
+            self.pair_near = horizontal(bars[0])
 
     def remember_edge(self, bar):
         """Fundo em odom: centro geometrico - diametro/2, filtrado quadro a quadro."""
@@ -408,6 +457,23 @@ class BarUnderPolicy:
 
     def approach(self, ahead):
         """Aproxima descendo, com a barra servada para o centro do quadro."""
+        if self.settings['required_bars'] >= 2 and self.bar_gap is None:
+            # So se mexe depois de ver as duas azuis juntas: sem saber onde
+            # esta a segunda, a passagem por baixo nao tem onde terminar
+            # (pedido do dono do projeto, 19/set/2026). Parado; se nunca as
+            # vir, o estouro do estagio aborta.
+            return (0.0, 0.0, 0.0, 0.0), 'AGUARDANDO_DUAS_BARRAS'
+        if self.settings['required_bars'] >= 2:
+            # Com as duas vistas NAO se avanca: a primeira azul esta a ~0.6 m
+            # e na altura do veiculo — no run 20260919T192005 a aproximacao
+            # andou 0.6 m em 2.8 s e bateu nela antes de descer. Aqui o
+            # veiculo fica onde esta e so desce (`descend`); o avanco so
+            # existe em `under`, ja abaixo do fundo (pedido do dono do
+            # projeto, 19/set/2026).
+            if self.bar_bottom_z is None:
+                return (0.0, 0.0, 0.0, 0.0), 'MEDINDO_FUNDO'
+            self.advance('descend')
+            return (0.0, 0.0, 0.0, 0.0), 'DUAS_BARRAS_VISTAS'
         seen = self.estimate()
         # O LiDAR so veta com referencia: algo claramente mais perto do que a
         # barra que a camera mede. Sem medida da camera, um eco a ~standoff e
@@ -493,8 +559,16 @@ class BarUnderPolicy:
                 # metodo, no mesmo instante em que a origem do estagio `under`
                 # sera marcada por `advance` — por isso o horizontal aqui e o
                 # horizontal que falta percorrer a partir dessa origem.
-                self.under_end = (seen[0]*math.cos(seen[2])+self.settings['under_clearance']
-                                  if seen is not None else None)
+                if self.pair_near is not None:
+                    # V5: a descida foi vertical, entao o horizontal ate a
+                    # primeira azul e o medido junto com o par, pela camera —
+                    # nao a memoria em odom, que no run 20260919T192005
+                    # superestimou 0.47 m e terminou a 0.3 m dos tubos.
+                    self.under_end = (self.pair_near+self.bar_gap
+                                      + self.settings['under_clearance'])
+                else:
+                    self.under_end = (seen[0]*math.cos(seen[2])+self.settings['under_clearance']
+                                      if seen is not None else None)
                 self.advance('under')
                 return (0.0, 0.0, 0.0, 0.0), 'LIBERADO_POR_BAIXO'
             return (0.0, vy, 0.0, 0.0), 'SEGURANDO_CONSENSO'

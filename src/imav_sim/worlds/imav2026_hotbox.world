@@ -91,6 +91,25 @@
       </attenuation>
     </light>
 
+    <!-- Luminaria da entrada do percurso (Rulebook V5). O painel de janelas 1
+         fica a 0.5 m da decolagem, de costas para a hall_lamp: a face que o
+         veiculo ve so recebia luz ambiente e a moldura azul saia com V ~ 61
+         contra o minimo de 40 do detector — a aquisicao dependia de ruido
+         (run 20260919T185636 pairou 150 s sem adquirir). Esta fica atras do
+         veiculo, sobre a borda da arena, iluminando a face da frente. -->
+    <light name="hall_lamp_entry" type="point">
+      <cast_shadows>false</cast_shadows>
+      <pose>-0.9 -2.3 3.2 0 0 0</pose>
+      <diffuse>0.40 0.40 0.42 1</diffuse>
+      <specular>0.02 0.02 0.02 1</specular>
+      <attenuation>
+        <range>10</range>
+        <constant>0.6</constant>
+        <linear>0.08</linear>
+        <quadratic>0.02</quadratic>
+      </attenuation>
+    </light>
+
     <!-- colisao do chao (o visual e do indoor_hall, o tapete fica por cima) -->
     <model name="hall_floor">
       <static>true</static>

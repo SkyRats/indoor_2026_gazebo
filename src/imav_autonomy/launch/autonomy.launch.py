@@ -32,6 +32,11 @@ def _setup(context, *args, **kwargs):
                  parameters=[{'use_sim_time': use_sim_time}, profile[name],
                              {'localization_provider': profile['launch']['localization_provider']}])
             for name in NODES]
+    if profile['launch']['course_entry']:
+        nodes.append(Node(package='imav_autonomy', executable='course_entry',
+                          name='course_entry', output='screen',
+                          parameters=[{'use_sim_time': use_sim_time},
+                                      profile['course_entry']]))
     if profile['launch']['window_traverse']:
         nodes.append(Node(package='imav_autonomy', executable='window_traverse',
                           name='window_traverse', output='screen',

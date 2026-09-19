@@ -23,7 +23,7 @@ def test_generated_model_is_valid_xml_and_named_iris_imav(tmp_path):
     assert root.find('model').get('name') == 'iris_imav'
 
 
-def test_indoor_world_has_two_balanced_ceiling_lights():
+def test_indoor_world_has_balanced_ceiling_lights_and_one_over_the_course_entry():
     """Rulebook V5: o centro da arena foi de (5.5, 0) para (6.0, -2.3); as
     luzes se deslocam pelo mesmo offset (+0.5, -2.3) para continuarem sobre
     o percurso -- ver o comentario no topo do .world."""
@@ -32,9 +32,13 @@ def test_indoor_world_has_two_balanced_ceiling_lights():
     assert [(light.get('name'), light.get('type')) for light in lights] == [
         ('hall_lamp', 'point'),
         ('hall_lamp_rear', 'point'),
+        ('hall_lamp_entry', 'point'),
     ]
-    assert [float(light.findtext('pose').split()[0]) for light in lights] == [6.0, 11.0]
-    front, rear = lights
+    assert [float(light.findtext('pose').split()[0]) for light in lights] == [6.0, 11.0, -0.9]
+    front, rear, entry = lights
+    # A da entrada fica ATRAS do painel 1 visto do percurso (x < 0.5): e a
+    # face que o veiculo ve ao alinhar a janela 1.
+    assert float(entry.findtext('pose').split()[0]) < 0.5
     assert front.findtext('diffuse') == '0.45 0.45 0.48 1'
     assert rear.findtext('diffuse') == '0.12 0.12 0.13 1'
     assert float(rear.findtext('attenuation/constant')) == 1.0

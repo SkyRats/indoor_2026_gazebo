@@ -96,6 +96,15 @@ Mudanças de valor que **não** são renomeação:
 | norma mínima do quaternion | `0.9` fixo no código | `external_nav_bridge.min_quaternion_norm` | é um limiar de rejeição, deve ser visível |
 | covariância de perda | `9999.0` fixo no código | `external_nav_bridge.max_covariance` | idem |
 
+## Rulebook V5 (ADR 0022)
+
+| removido | substituto |
+|---|---|
+| `hotbox_seek.box_ahead_m` | `hotbox_seek.circle_ahead_m` |
+| `hotbox_seek.row_lateral_m` | `hotbox_seek.circle_left_m` |
+| `hotbox_seek.box_spacing_m` | `hotbox_seek.lane_spacing_m` (as caixas são sorteadas) |
+| `hotbox_seek.boxes`, `hotbox_seek.dwell_s` | sem substituto: a varredura lê o detector em movimento |
+
 ## O que ainda não migrou
 
 - **Hardware VIO não foi executado nesta máquina.** `hardware.launch.py` e os

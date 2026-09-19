@@ -118,6 +118,50 @@ def module_world_positions(cfg):
     return positions
 
 
+def ground_truth(cfg, boxes=None):
+    """Verdade da arena em coordenadas de mundo, para os AVALIADORES de voo.
+
+    E entrada exclusiva de quem mede (tools/fly_*.py), nunca do controle: a
+    autonomia nao importa este modulo (invariante 9). Os deslocamentos das
+    janelas e os raios vem da mesma construcao que ``render_sdf`` desenha.
+    ``boxes`` e a lista de ``sample_hotboxes`` ou a de ``hotboxes.json``.
+    """
+    p = module_world_positions(cfg)
+    y0 = p['course_y']
+    hotspot = cfg['hotspot']
+    tube = cfg['tube']
+    half = tube['width_mm'] / 2000.0
+    low = tube['crossbar_height_mm'] / 1000.0
+
+    def window(x):
+        # molduras 0.02 m antes do painel; vao azul 0.35 m a direita do eixo e
+        # vermelho 0.35 m a esquerda, ambos centrados em z = 1.60
+        return {'plane_x': x - 0.02,
+                'blue': {'y': y0 - 0.35, 'z': 1.60}, 'red': {'y': y0 + 0.35, 'z': 1.60}}
+
+    truth = {
+        'course_y': y0,
+        'window_1': window(p['window1_x']),
+        'window_2': window(p['window2_x']),
+        'red_bar': {'plane_x': p['redbar_x'], 'y': y0,
+                    'top_z': cfg['red_bar']['height_mm'] / 1000.0 + RED_BAR_RADIUS_M,
+                    'post_y': cfg['red_bar']['width_mm'] / 2000.0, 'post_r': POST_RADIUS_M},
+        'blue_bars': {'x_first': p['bluebar1_x'], 'x_last': p['bluebar2_x'],
+                      'bottom_z': cfg['blue_bars']['height_mm'] / 1000.0 - BLUE_BAR_RADIUS_M},
+        'tubes': {'front_x': p['tube_front_x'], 'back_x': p['tube_back_x'], 'y': y0,
+                  'half_width': half, 'radius': tube['diameter_mm'] / 2000.0, 'bar_z': low,
+                  'diag': [[-half, 2 * low], [half, 2 * low + 2 * half]]},
+        'hotspot': {'x': p['hotspot_x'], 'y': y0, 'radius': hotspot['diameter_mm'] / 2000.0},
+    }
+    if boxes is not None:
+        hot = next(box for box in boxes if box['hot'])
+        truth['hotbox'] = {'x': hot['x'], 'y': hot['y'],
+                           'half_width': hotspot['box_top_mm'][0] / 2000.0,
+                           'half_depth': hotspot['box_top_mm'][1] / 2000.0,
+                           'top_z': hotspot['box_height_mm'] / 1000.0}
+    return truth
+
+
 # ---------------------------------------------------------------------
 # amostragem das hotboxes
 # ---------------------------------------------------------------------

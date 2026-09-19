@@ -30,7 +30,7 @@ class BarUnder(Base, BarUnderPolicy):
         super().__init__('bar_under', [
             'standoff', 'distance_tolerance', 'lateral_tolerance', 'approach_speed',
             'cruise_speed', 'slow_distance', 'descend_speed', 'climb_speed',
-            'crossing_speed', 'under_distance', 'under_clearance', 'search_distance', 'clear_dwell',
+            'crossing_speed', 'under_distance', 'under_clearance', 'required_bars', 'search_distance', 'clear_dwell',
             'vertical_clearance', 'elevation_margin', 'lateral_gain', 'max_lateral_speed',
             'view_gain', 'corridor_radius', 'altitude_tolerance', 'min_height',
             'scan_max_age', 'detection_timeout', 'proposal_ttl',
@@ -109,7 +109,7 @@ class BarUnder(Base, BarUnderPolicy):
             'odom_cleared': self.last_clearance_evidence.get('odom_cleared'),
             'clearance_reason': self.last_clearance_reason,
             'travelled_m': self.travelled() if self.odom is not None else None,
-            'under_end_m': self.under_end,
+            'under_end_m': self.under_end, 'bar_gap_m': self.bar_gap,
             'velocity': None if velocity is None else list(velocity)})))
 
 

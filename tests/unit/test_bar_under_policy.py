@@ -361,3 +361,61 @@ def test_one_spurious_low_rangefinder_reading_is_not_the_floor():
     p.height = .6
     p.descend(math.inf)
     assert p.floor_since is None, 'a leitura boa zera a contagem'
+
+
+# --- Rulebook V5: dois modulos azuis a 1 m ---------------------------------
+
+def feed_pair(p, near=0.6, far=1.6, stamp=None):
+    """Um quadro com as duas azuis: `bars` traz uma por cor, `raw_bars` todas."""
+    first, second = bar(distance=near), bar(distance=far)
+    p.on_bars(NS(data=json.dumps({'schema_version': 1, 'frame_id': 'odom',
+                                  'stamp': stamp if stamp is not None else p.now(),
+                                  'bars': [second], 'raw_bars': [second, first],
+                                  'tracking_state': 'TRACKED'})))
+
+
+def test_with_two_bars_required_it_does_not_move_until_both_are_seen_together():
+    p = policy(odom=odom_at(1.0), height=1.0)
+    p.settings['required_bars'] = 2.0
+    see(p, distance=0.6)
+    assert p.behave() == ((0., 0., 0., 0.), 'AGUARDANDO_DUAS_BARRAS')
+    for i in range(3):
+        feed_pair(p, stamp=p.now()+.001*i)
+    assert p.bar_gap == pytest.approx(1.0) and p.pair_near == pytest.approx(0.6)
+    assert p.bar['range_geom_m'] == pytest.approx(0.6), 'a escolhida e a mais proxima, nao a de `bars`'
+
+
+def test_seeing_both_bars_descends_in_place_and_never_advances_at_bar_height():
+    """Run 20260919T192005: reconheceu e avancou 0.6 m em 2.8 s na altura da
+    primeira azul. Com o par visto, a aproximacao nao anda: desce parado."""
+    p = policy(odom=odom_at(1.0), height=1.0)
+    p.settings['required_bars'] = 2.0
+    for i in range(3):
+        feed_pair(p, stamp=p.now()+.001*i)
+    velocity, note = p.behave()
+    assert note == 'DUAS_BARRAS_VISTAS' and p.stage == 'descend'
+    assert velocity == (0., 0., 0., 0.)
+    velocity, note = p.behave()
+    assert note.startswith('DESCENDO') and velocity[0] == 0. and velocity[2] < 0.
+
+
+def test_the_pass_ends_past_the_second_bar_measured_with_the_pair():
+    p = policy(odom=odom_at(1.0), height=1.0)
+    p.settings['required_bars'] = 2.0
+    for i in range(3):
+        feed_pair(p, near=0.55, far=1.6, stamp=p.now()+.001*i)
+    p.behave()
+    p.odom = odom_at(p.bar_bottom_z-p.settings['vertical_clearance']-.05)
+    p.height, p.height_at = .45, time.monotonic()
+    settled(p)
+    _, note = p.behave()
+    assert note == 'LIBERADO_POR_BAIXO' and p.stage == 'under'
+    assert p.under_end == pytest.approx(0.55+1.05+p.settings['under_clearance'])
+
+
+def test_two_blue_things_too_close_or_at_different_heights_are_not_the_pair():
+    p = policy(odom=odom_at(1.0), height=1.0)
+    p.settings['required_bars'] = 2.0
+    for i in range(5):
+        feed_pair(p, near=0.6, far=0.8, stamp=p.now()+.001*i)
+    assert p.bar_gap is None

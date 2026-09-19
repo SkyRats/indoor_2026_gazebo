@@ -12,6 +12,6 @@ launch:
   tube_pass: false
 hotbox_seek:
   require_baton: false
-  # Spawn em x=10,4; fileira em x=11,2 -> 0,8 m a frente (no circuito o
-  # bastao chega em x~10,7 -> 0,5).
-  box_ahead_m: 0.8
+  # O veiculo nasce 0,42 m depois do plano do painel 2 (no circuito o bastao
+  # chega 0,6-0,8 m depois): o centro do circulo fica 1,5-0,42 a frente.
+  circle_ahead_m: 1.08

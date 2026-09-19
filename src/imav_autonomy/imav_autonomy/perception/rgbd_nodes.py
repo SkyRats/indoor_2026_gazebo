@@ -456,7 +456,12 @@ class WindowRGBDNode(Node):
         bar_track = tracks[self.bar_tracker_class]
         self.bars.publish(String(data=json.dumps(
             {'schema_version': 1, 'frame_id': 'odom', 'stamp': stamp,
-             'bars': confirmed_bar, 'tracking_state': bar_track['tracking_state'],
+             'bars': confirmed_bar,
+             # Todas as barras vistas neste quadro, confirmadas ou nao. `bars`
+             # traz uma por cor; quem precisa saber que ha DUAS azuis a frente
+             # (Rulebook V5: dois modulos a 1 m) le daqui.
+             'raw_bars': raw_obstacles,
+             'tracking_state': bar_track['tracking_state'],
              'visual_cleared': bar_track['visual_cleared'],
              'tracker': bar_track, 'trackers': tracks}, allow_nan=False)))
         serial = [{k: v.tolist() if isinstance(v, np.ndarray) else v for k, v in o.items()}

@@ -79,7 +79,7 @@ CHAIN = {'command_arbiter', 'safety_shield', 'vehicle_command_bridge', 'health_s
 #: Comportamentos: propoem em /autonomy/proposals/*, nunca comandam. Entrar
 #: nesta lista e ato deliberado, para que um no de cadeia novo nao se esconda
 #: como comportamento e escape das checagens acima.
-BEHAVIOURS = {'window_traverse', 'hotbox_seek', 'bar_cross', 'bar_under', 'tube_pass'}
+BEHAVIOURS = {'window_traverse', 'hotbox_seek', 'course_entry', 'bar_cross', 'bar_under', 'tube_pass'}
 # Atuador de missao: nao publica velocidade nem proposta; apenas guarda a
 # chamada unica ao backend do servo/cone.
 AUXILIARY = {'hotbox_release'}

@@ -33,31 +33,13 @@ from std_msgs.msg import String
 from std_srvs.srv import SetBool
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from fly_mission1 import CONE_LINK, HOTBOX  # noqa: E402
+from fly_mission1 import CONE_LINK, HOTBOX, load_truth  # noqa: E402
 from fly_window import GUIDED, LAND, Flight, hover_passes, plain  # noqa: E402
-
-#: y esperado da caixa quente por indice de fileira (rulebook Missao 3;
-#: imav2026_arena/model.sdf: hotbox_1 em y=-0.45, hotbox_2_hot em y=0,
-#: hotbox_3 em y=+0.45). Hoje so a caixa 2 e marcada `_hot` no SDF; a
-#: validacao contra a arena real acontece em `main`.
-HOTBOX_Y_BY_INDEX = {1: -0.45, 2: 0.0, 3: 0.45}
 
 #: Notas de `hotbox_seek_policy.search` que so aparecem se a busca por odom
 #: foi de fato exercida (e nao pulada por a termica ja ver a caixa ao sair da
 #: janela, como nos runs do circuito citados em docs/mission3_hotbox.md).
-SEARCH_NOTES = ('INDO_PARA_CAIXA', 'LENDO_CAIXA', 'CAIXA_FRIA')
-
-
-def actual_hot_index(arena_sdf):
-    """Indice (1-3) da caixa marcada `_hot` na arena, pela mesma leitura do
-    simulador (`imav_sim.thermal_scene.load_hotboxes`) — nao um numero fixo
-    aqui, para nao divergir da arena se ela mudar."""
-    from imav_sim.thermal_scene import load_hotboxes
-    boxes = load_hotboxes(arena_sdf)
-    hot = [box for box in boxes if box.hot]
-    if len(hot) != 1:
-        raise RuntimeError('arena sem exatamente uma hotbox marcada _hot')
-    return int(hot[0].name.rsplit('_', 1)[-1])
+SEARCH_NOTES = ('VARRENDO', 'FAIXA_VARRIDA')
 
 
 def seek_timeline(chain):
@@ -88,9 +70,6 @@ def main():
     parser.add_argument('--cone-settle', type=float, default=5.0,
                         help='tempo parado apos a soltura antes de medir onde o cone parou')
     parser.add_argument('--land', type=float, default=45.0)
-    parser.add_argument('--hot-box', type=int, choices=(1, 2, 3), default=2,
-                        help='indice da fileira esperado como quente; so muda o y '
-                             'esperado (-0.45/0/+0.45) — a marca _hot no SDF tem de bater')
     args = parser.parse_args()
     if not (args.run_dir/'profile_resolved.yaml').is_file():
         parser.error('run-dir precisa conter o perfil registrado')
@@ -104,12 +83,9 @@ def main():
             parser.error(f'perfil sem {flag}: use sim_m3_seek')
     if profile['hotbox_seek'].get('require_baton', True):
         parser.error('hotbox_seek.require_baton precisa ser false: use sim_m3_seek')
-    arena_sdf = (Path(__file__).resolve().parent.parent / 'src' / 'imav_sim'
-                 / 'models' / 'imav2026_arena' / 'model.sdf')
-    hot_index = actual_hot_index(arena_sdf)
-    if hot_index != args.hot_box:
-        parser.error(f'--hot-box {args.hot_box} nao bate com a marca _hot da arena '
-                     f'(caixa {hot_index}); a simulacao so aquece a caixa {hot_index}')
+    # Arena V5: a caixa quente e sorteada por execucao; a verdade vem do
+    # hotboxes.json gerado para este run, nao de um indice de fileira.
+    load_truth(args.run_dir)
     output = args.run_dir/'flight'
     if (output/'report.json').exists():
         parser.error('ensaio ja registrado; use uma nova execucao para preservar a evidencia')
@@ -133,12 +109,12 @@ def main():
         node.cone_truth.append((time.monotonic(), pose.x, pose.y, pose.z))
     node.create_subscription(LinkStates, '/link_states', on_cone_links, 10)
 
-    hotbox_y = HOTBOX_Y_BY_INDEX[args.hot_box]
+    hotbox_y = HOTBOX['y']
     report = {'verdict': 'FAIL', 'scope': 'mission3_seek',
               'takeoff_requested_m': args.altitude,
               'localization_provider': launch['localization_provider'],
               'ros_domain_id': metadata['ros_domain_id'],
-              'hot_box': {'index': args.hot_box, 'expected_y_m': hotbox_y},
+              'hot_box': {'seed': HOTBOX['seed'], 'expected_xy_m': [HOTBOX['x'], hotbox_y]},
               'truth': {'hotbox': dict(HOTBOX, y=hotbox_y)}}
     marks = {}
 

@@ -218,3 +218,31 @@ def test_regenerating_in_place_keeps_the_source_materials(tmp_path, cfg):
     arena_builder.build(cfg, share / 'models', seed=1, share=share)
     after = sorted(p.name for p in (share / 'models').rglob('*') if p.is_file())
     assert set(before) <= set(after)
+
+
+def test_ground_truth_matches_what_the_model_draws(cfg):
+    """A verdade dos avaliadores de voo tem de ser a do SDF, nao uma copia."""
+    visuals = {v.get('name'): v for v in ET.parse(COMMITTED).getroot().iter('visual')}
+
+    def pose(name):
+        return [float(value) for value in visuals[name].findtext('pose').split()]
+
+    boxes = arena_builder.sample_hotboxes(
+        (0.0, 0.0), 1.5, (0.36, 0.55), 0.1, 3, seed=5)
+    truth = arena_builder.ground_truth(cfg, boxes)
+    assert truth['window_1']['plane_x'] == pytest.approx(pose('frame_blue_b')[0])
+    assert truth['window_2']['plane_x'] == pytest.approx(pose('frame2_blue_b')[0])
+    assert truth['window_2']['blue']['y'] == pytest.approx(pose('frame2_blue_b')[1])
+    assert truth['window_2']['red']['y'] == pytest.approx(pose('frame2_red_b')[1])
+    assert truth['red_bar']['plane_x'] == pytest.approx(pose('redbar')[0])
+    assert truth['red_bar']['top_z'] == pytest.approx(pose('redbar')[2] + 0.03)
+    assert truth['blue_bars']['x_first'] == pytest.approx(pose('bluebar1')[0])
+    assert truth['blue_bars']['x_last'] == pytest.approx(pose('bluebar2')[0])
+    assert truth['blue_bars']['bottom_z'] == pytest.approx(pose('bluebar1')[2] - 0.025)
+    assert truth['tubes']['front_x'] == pytest.approx(pose('tube_front_l')[0])
+    assert truth['tubes']['back_x'] == pytest.approx(pose('tube_back')[0])
+    assert truth['tubes']['y'] + truth['tubes']['half_width'] == pytest.approx(pose('tube_front_l')[1])
+    assert truth['tubes']['bar_z'] == pytest.approx(pose('tube_h_low')[2])
+    hot = next(box for box in boxes if box['hot'])
+    assert (truth['hotbox']['x'], truth['hotbox']['y']) == (hot['x'], hot['y'])
+    assert (truth['hotbox']['half_width'], truth['hotbox']['half_depth']) == (0.18, 0.275)
