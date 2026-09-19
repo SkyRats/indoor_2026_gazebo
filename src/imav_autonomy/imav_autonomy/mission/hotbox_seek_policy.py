@@ -288,12 +288,16 @@ class HotboxSeekPolicy:
         colocadas ao acaso dentro dele no dia, entao nao ha posicao esperada:
         as faixas transversais distam `sweep_spacing_m` (menor que a largura
         do quadro termico no chao a `search_height`) e cada corda e esticada
-        em meio espacamento para cobrir a borda. Comeca pela faixa mais
-        proxima do veiculo e avanca; as faixas que ficaram para tras (o
-        bastao chega ja dentro do circulo) sao varridas por ultimo, da mais
-        proxima para a mais distante. As pontas alternam de lado
-        (serpentina) e o streak em transito vale, entao a caixa e adquirida
-        no caminho, nao nas pontas.
+        em meio espacamento para cobrir a borda. Comeca pela primeira faixa
+        A FRENTE do veiculo e so avanca: **nenhuma faixa atras da pose do
+        bastao e planejada**. O circulo encosta no plano da janela 2 e o
+        bastao chega ~0,4 m depois dele; a faixa "de tras" ficava a
+        0,05-0,15 m do painel e o veiculo bateu na janela que acabara de
+        atravessar (run 20260919T203133, x = 7,24-7,33 com o plano em 7,20;
+        pedido do dono do projeto, 19/set/2026). O quadro termico na altura de
+        busca ja cobre meio quadro para tras da primeira faixa. As pontas
+        alternam de lado (serpentina) e o streak em transito vale, entao a
+        caixa e adquirida no caminho, nao nas pontas.
         """
         ahead = self.settings['circle_ahead_m']
         left = self.settings['circle_lateral_m']
@@ -307,11 +311,16 @@ class HotboxSeekPolicy:
             half = math.sqrt(max(radius*radius-offset*offset, 0.0))+spacing/2.0
             lanes.append((ahead+offset, half))
         here = self.local_position()
-        forward = [lane for lane in lanes if lane[0] >= here[0]-spacing/2.0]
-        behind = [lane for lane in lanes if lane[0] < here[0]-spacing/2.0]
+        forward = [lane for lane in lanes if lane[0] >= here[0]]
+        # A primeira faixa e onde o veiculo esta: sem recuar, e o mais para
+        # tras que o quadro termico alcanca (meio quadro atras dela).
+        if not forward or forward[0][0]-here[0] > spacing/2.0:
+            offset = here[0]-ahead
+            half = math.sqrt(max(radius*radius-offset*offset, 0.0))+spacing/2.0
+            forward.insert(0, (here[0], half))
         side = 1.0 if here[1] >= left else -1.0
         targets = []
-        for x, half in forward+behind[::-1]:
+        for x, half in forward:
             targets.append((x, left+side*half))
             targets.append((x, left-side*half))
             side = -side

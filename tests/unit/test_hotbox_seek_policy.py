@@ -81,8 +81,11 @@ def distance_to_segment(point, a, b):
 
 
 def test_sweep_covers_the_whole_circle_with_the_thermal_footprint():
-    """Qualquer centro de caixa dentro do circulo passa a menos de meio
-    quadro termico de alguma faixa — a cobertura e da geometria, nao da sorte."""
+    """Qualquer centro de caixa dentro do circulo, do alcance do quadro para
+    tras da pose do bastao em diante, passa a menos de meio quadro termico de
+    alguma faixa — a cobertura e da geometria, nao da sorte. O que fica mais
+    atras que isso e a faixa colada no painel da janela 2, que a varredura nao
+    visita de proposito (so para a frente, run 20260919T203133)."""
     p = policy()
     p.plan_visits()
     footprint = 2*SETTINGS['search_height']*math.tan(FOV/2)
@@ -93,26 +96,25 @@ def test_sweep_covers_the_whole_circle_with_the_thermal_footprint():
         for gy in np.arange(-r, r+1e-9, .05):
             if math.hypot(gx, gy) > r-.14:      # caixa inteira dentro do circulo
                 continue
+            if cx+gx < -footprint/2:            # atras do alcance sem recuar
+                continue
             worst = max(worst, min(distance_to_segment((cx+gx, cy+gy), a, b) for a, b in segments))
     assert worst <= footprint/2, f'buraco de {worst:.2f} m na varredura'
     assert SETTINGS['sweep_spacing_m'] < footprint
 
 
-def test_sweep_starts_at_the_nearest_lane_and_leaves_the_rear_for_last():
-    """O bastao chega ja dentro do circulo: as faixas de tras ficam por
-    ultimo (da mais proxima a mais distante), e a serpentina alterna o lado."""
-    # Com as caixas do Rulebook V5 o perfil usa faixas a 0.80 m (busca a
-    # 1.20 m, ADR 0023) e nenhuma cai atras do bastao; a ordem das de tras e
-    # exercida aqui com o espacamento de 0.50 m do ADR 0022.
-    spacing = 0.5
-    p = policy(sweep_spacing_m=spacing)
+def test_the_sweep_never_plans_a_lane_behind_the_baton_pose():
+    """Run 20260919T203133: a faixa de tras ficava colada no painel da janela 2
+    e o veiculo bateu na janela que acabara de atravessar. So para a frente."""
+    for spacing in (0.5, SETTINGS['sweep_spacing_m']):
+        p = policy(sweep_spacing_m=spacing)
+        p.plan_visits()
+        lanes = [a[0] for a, _ in lane_segments(p)]
+        assert lanes and lanes == sorted(lanes)
+        assert min(lanes) >= 0.0, 'nenhuma faixa atras da pose do bastao'
+        assert all(target[0] >= 0.0 for target in p.targets)
+    p = policy()
     p.plan_visits()
-    lanes = [a[0] for a, _ in lane_segments(p)]
-    forward = [x for x in lanes if x >= -spacing/2]
-    rear = [x for x in lanes if x < -spacing/2]
-    assert lanes == forward+rear
-    assert forward == sorted(forward) and rear == sorted(rear, reverse=True)
-    assert rear, 'com o centro 0.8 m a frente e raio 1.5 ha faixas atras do bastao'
     sides = [math.copysign(1, a[1]-SETTINGS['circle_lateral_m']) for a, _ in lane_segments(p)]
     assert all(sides[i] != sides[i+1] for i in range(len(sides)-1))
     # cada faixa e uma corda esticada em meio espacamento, dentro do circulo
