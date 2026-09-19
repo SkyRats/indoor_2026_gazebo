@@ -33,7 +33,7 @@ tube_pass:
   frame_width: 1.0
   # Com postes a 1.0 m, a 0.80 m do plano eles ficam a +-31 graus, na borda
   # dos ~70 graus do /scan da estereo, e o quadro se perde (run
-  # 20260919T195521: QUADRO_NAO_ENCONTRADO). A 1.20 m ficam a +-23 graus. A
+  # 20260919T193945: QUADRO_NAO_ENCONTRADO). A 1.20 m ficam a +-23 graus. A
   # travessia cresce os mesmos 0.40 m.
   standoff: 1.2
   pass_distance: 2.5

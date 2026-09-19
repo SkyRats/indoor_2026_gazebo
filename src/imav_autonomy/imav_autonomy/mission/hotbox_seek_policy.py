@@ -293,7 +293,7 @@ class HotboxSeekPolicy:
         bastao e planejada**. O circulo encosta no plano da janela 2 e o
         bastao chega ~0,4 m depois dele; a faixa "de tras" ficava a
         0,05-0,15 m do painel e o veiculo bateu na janela que acabara de
-        atravessar (run 20260919T203133, x = 7,24-7,33 com o plano em 7,20;
+        atravessar (run 20260919T201405, x = 7,24-7,33 com o plano em 7,20;
         pedido do dono do projeto, 19/set/2026). O quadro termico na altura de
         busca ja cobre meio quadro para tras da primeira faixa. As pontas
         alternam de lado (serpentina) e o streak em transito vale, entao a

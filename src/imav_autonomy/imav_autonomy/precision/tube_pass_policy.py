@@ -105,7 +105,7 @@ def post_ends(points, width):
 
     A diagonal do quadro nasce NUM dos postes frontais e sobe para o outro:
     na faixa de altura da varredura, poste e comeco da diagonal viram um eco
-    so, de 0.27-0.32 m (medido no run 20260919T201836, a 1.07 m do plano),
+    so, de 0.27-0.32 m (medido no run 20260919T200216, a 1.07 m do plano),
     que `clusters` descarta por passar de CLUSTER_MAX_M — e sem os dois
     postes frontais `find_frame` casava pares falsos (poste de tras + poste
     da janela 2) e o veiculo contornou o quadro por fora. O poste e a ponta

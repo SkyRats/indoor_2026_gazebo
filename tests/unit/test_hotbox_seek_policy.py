@@ -85,7 +85,7 @@ def test_sweep_covers_the_whole_circle_with_the_thermal_footprint():
     tras da pose do bastao em diante, passa a menos de meio quadro termico de
     alguma faixa — a cobertura e da geometria, nao da sorte. O que fica mais
     atras que isso e a faixa colada no painel da janela 2, que a varredura nao
-    visita de proposito (so para a frente, run 20260919T203133)."""
+    visita de proposito (so para a frente, run 20260919T201405)."""
     p = policy()
     p.plan_visits()
     footprint = 2*SETTINGS['search_height']*math.tan(FOV/2)
@@ -104,7 +104,7 @@ def test_sweep_covers_the_whole_circle_with_the_thermal_footprint():
 
 
 def test_the_sweep_never_plans_a_lane_behind_the_baton_pose():
-    """Run 20260919T203133: a faixa de tras ficava colada no painel da janela 2
+    """Run 20260919T201405: a faixa de tras ficava colada no painel da janela 2
     e o veiculo bateu na janela que acabara de atravessar. So para a frente."""
     for spacing in (0.5, SETTINGS['sweep_spacing_m']):
         p = policy(sweep_spacing_m=spacing)

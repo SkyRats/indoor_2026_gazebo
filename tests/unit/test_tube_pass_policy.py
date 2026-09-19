@@ -451,7 +451,7 @@ def test_before_the_pass_the_latest_sighting_replaces_a_false_first_pair():
     assert p.memory[0] == pytest.approx(7.0, abs=.02) and abs(p.memory[1]) < .02
 
 
-# --- a diagonal nasce num poste frontal (run 20260919T201836) ---------------
+# --- a diagonal nasce num poste frontal (run 20260919T200216) ---------------
 
 def _arc(x, y_from, y_to, step=0.006):
     n = int(round(abs(y_to-y_from)/step))
