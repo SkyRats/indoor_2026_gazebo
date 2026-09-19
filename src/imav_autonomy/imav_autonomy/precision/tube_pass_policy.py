@@ -54,6 +54,8 @@ NEAR_M, FAR_M = 0.30, 3.5
 CLUSTER_GAP_M = 0.12
 #: Um poste nao mede mais que isto no plano.
 CLUSTER_MAX_M = 0.25
+#: Raio do tubo de PVC (Rulebook: diametro 100 mm).
+POST_RADIUS_M = 0.05
 #: Rangefinder mais que isto abaixo da altura de passagem: e a travessa sob o nariz.
 OVER_TUBE_M = 0.25
 #: A deriva lateral vai de `entry_offset` a `exit_offset` entre DRIFT_START_M e
@@ -74,8 +76,8 @@ def clamp(value, limit):
     return max(-limit, min(limit, value))
 
 
-def clusters(points):
-    """Ecos vizinhos agrupados em (x, y) medios, na ordem da varredura."""
+def groups(points):
+    """Ecos vizinhos agrupados, na ordem da varredura."""
     found, current = [], []
     for point in points:
         if current and math.dist(point, current[-1]) > CLUSTER_GAP_M:
@@ -84,13 +86,44 @@ def clusters(points):
         current.append(point)
     if current:
         found.append(current)
+    return found
+
+
+def clusters(points):
+    """Ecos vizinhos agrupados em (x, y) medios, na ordem da varredura."""
     result = []
-    for group in found:
+    for group in groups(points):
         xs = [p[0] for p in group]
         ys = [p[1] for p in group]
         if max(xs)-min(xs) <= CLUSTER_MAX_M and max(ys)-min(ys) <= CLUSTER_MAX_M:
             result.append((sum(xs)/len(xs), sum(ys)/len(ys)))
     return result
+
+
+def post_ends(points, width):
+    """Pontas de grupos largos demais para um poste e estreitos para parede.
+
+    A diagonal do quadro nasce NUM dos postes frontais e sobe para o outro:
+    na faixa de altura da varredura, poste e comeco da diagonal viram um eco
+    so, de 0.27-0.32 m (medido no run 20260919T201836, a 1.07 m do plano),
+    que `clusters` descarta por passar de CLUSTER_MAX_M — e sem os dois
+    postes frontais `find_frame` casava pares falsos (poste de tras + poste
+    da janela 2) e o veiculo contornou o quadro por fora. O poste e a ponta
+    do grupo; qual das duas, quem decide e o par em `find_frame`.
+    """
+    ends = []
+    for group in groups(points):
+        xs = [p[0] for p in group]
+        ys = [p[1] for p in group]
+        span = max(ys)-min(ys)
+        if max(xs)-min(xs) > CLUSTER_MAX_M or not CLUSTER_MAX_M < span < width:
+            continue
+        ordered = sorted(group, key=lambda p: p[1])
+        for tip, inward in ((ordered[:5], 1.0), (ordered[-5:], -1.0)):
+            x = sum(p[0] for p in tip)/len(tip)
+            y = (min(p[1] for p in tip) if inward > 0 else max(p[1] for p in tip))+inward*POST_RADIUS_M
+            ends.append((x, y))
+    return ends
 
 
 def find_frame(points, width, depth, tolerance):
@@ -100,7 +133,8 @@ def find_frame(points, width, depth, tolerance):
     frontal; um terceiro a `depth` atras, perto do centro, confirma. Sem o
     par nao ha quadro — um poste sozinho pode ser qualquer coisa.
     """
-    posts = [c for c in clusters(points) if NEAR_M < c[0] < FAR_M and abs(c[1]) < width+.5]
+    posts = [c for c in clusters(points)+post_ends(points, width)
+             if NEAR_M < c[0] < FAR_M and abs(c[1]) < width+.5]
     best = None
     for i, a in enumerate(posts):
         for b in posts[i+1:]:

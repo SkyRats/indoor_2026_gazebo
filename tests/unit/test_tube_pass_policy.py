@@ -449,3 +449,35 @@ def test_before_the_pass_the_latest_sighting_replaces_a_false_first_pair():
     p.scan = scan_of(frame_points(2.2))                          # o quadro real, em x=7.0
     assert p.measure_frame() is not None
     assert p.memory[0] == pytest.approx(7.0, abs=.02) and abs(p.memory[1]) < .02
+
+
+# --- a diagonal nasce num poste frontal (run 20260919T201836) ---------------
+
+def _arc(x, y_from, y_to, step=0.006):
+    n = int(round(abs(y_to-y_from)/step))
+    return [(x, y_from+(y_to-y_from)*i/n) for i in range(n+1)]
+
+
+def test_a_front_post_fused_with_the_start_of_the_diagonal_still_makes_the_frame():
+    """Medido a 1.07 m do plano: o poste direito e o comeco da diagonal viram
+    um eco so de 0.27-0.32 m, largo demais para `clusters`. Sem ele o par
+    verdadeiro nao existia e `find_frame` casava poste de tras + poste da
+    janela 2; o veiculo contornou o quadro por fora."""
+    from imav_autonomy.precision.tube_pass_policy import clusters, find_frame, post_ends
+    right_with_diagonal = _arc(1.06, -0.55, -0.24)      # poste (-0.55..-0.45) + diagonal
+    back = _arc(2.05, -0.03, 0.10)
+    left = _arc(1.05, 0.46, 0.55)
+    points = right_with_diagonal+back+left
+    assert all(abs(c[1]+0.4) > 0.2 for c in clusters(points)), 'o grupo largo nao e um poste'
+    ends = post_ends(points, 1.0)
+    assert any(abs(y+0.50) < 0.02 for _, y in ends), 'a ponta externa e o poste direito'
+    frame = find_frame(points, 1.0, 1.0, 0.15)
+    assert frame is not None
+    x, centre, back_seen = frame
+    assert x == pytest.approx(1.055, abs=0.02) and centre == pytest.approx(0.0, abs=0.03)
+    assert back_seen
+
+
+def test_a_wall_is_never_split_into_post_ends():
+    from imav_autonomy.precision.tube_pass_policy import post_ends
+    assert post_ends(_arc(1.5, -0.8, 0.8), 1.0) == []

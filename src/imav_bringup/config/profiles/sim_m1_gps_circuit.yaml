@@ -59,3 +59,9 @@ perception:
   window_colour_after_release: red
 window_traverse:
   lateral_tolerance: 0.03
+  # Arena gerada do V5 + course_entry: o veiculo ja chega de frente para o vao
+  # e o residuo de 6-9 cm a direita que este vies corrigia nao aparece; com
+  # 0.07 o corpo cruzou o plano 6-8 cm a ESQUERDA do centro, a ~4 cm da borda
+  # (helices), e em 2 de 4 runs um toque derrubou a estimativa do autopiloto
+  # (stop_m do escudo foi a 44 m; runs 20260919T194438 e 200808).
+  lateral_bias_m: 0.0
