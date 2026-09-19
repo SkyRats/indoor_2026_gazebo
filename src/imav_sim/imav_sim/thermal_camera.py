@@ -60,8 +60,15 @@ class ThermalCameraNode(Node):
             self.declare_parameter(
                 name, kind, ParameterDescriptor(read_only=True))
             self.cfg[name] = self.get_parameter(name).value
-        arena = Path(get_package_share_directory('imav_sim')) / 'models' / \
-            'imav2026_arena' / 'model.sdf'
+        # A arena e gerada por execucao (imav_sim.arena_builder); o caminho
+        # vem de sim.launch.py como parametro. O default (modelo do
+        # pacote-share) so serve fora de um run composto por sim.launch.py.
+        default_arena = Path(get_package_share_directory('imav_sim')) / \
+            'models' / 'imav2026_arena' / 'model.sdf'
+        self.declare_parameter(
+            'arena_model_path', str(default_arena),
+            ParameterDescriptor(read_only=True))
+        arena = Path(self.get_parameter('arena_model_path').value)
         self.boxes = load_hotboxes(arena)
         self.vehicle_pose = None
         self.arena_pose = None

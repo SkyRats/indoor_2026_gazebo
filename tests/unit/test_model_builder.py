@@ -24,13 +24,16 @@ def test_generated_model_is_valid_xml_and_named_iris_imav(tmp_path):
 
 
 def test_indoor_world_has_two_balanced_ceiling_lights():
+    """Rulebook V5: o centro da arena foi de (5.5, 0) para (6.0, -2.3); as
+    luzes se deslocam pelo mesmo offset (+0.5, -2.3) para continuarem sobre
+    o percurso -- ver o comentario no topo do .world."""
     root = ET.parse(SHARE / 'worlds' / 'imav2026_indoor.world').getroot()
     lights = root.findall('./world/light')
     assert [(light.get('name'), light.get('type')) for light in lights] == [
         ('hall_lamp', 'point'),
         ('hall_lamp_rear', 'point'),
     ]
-    assert [float(light.findtext('pose').split()[0]) for light in lights] == [5.5, 10.5]
+    assert [float(light.findtext('pose').split()[0]) for light in lights] == [6.0, 11.0]
     front, rear = lights
     assert front.findtext('diffuse') == '0.45 0.45 0.48 1'
     assert rear.findtext('diffuse') == '0.12 0.12 0.13 1'

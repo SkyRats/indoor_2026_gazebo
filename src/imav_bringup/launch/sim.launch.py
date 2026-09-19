@@ -1,6 +1,7 @@
 """Composicao da simulacao; filhos diretos, sem launcher externo do SITL."""
 import os
 import json
+import random
 import uuid
 import socket
 from pathlib import Path
@@ -17,7 +18,13 @@ from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
 from imav_bringup import profiles
-from imav_sim import model_builder
+from imav_sim import arena_builder, model_builder
+
+#: hotbox_seed=0 pede uma semente nova a cada execucao; o sorteio em si nao e
+#: algoritmo de arena (nao decide geometria, so qual inteiro vira a entrada
+#: do RNG de imav_sim.arena_builder.sample_hotboxes), entao mora aqui como o
+#: uuid do run_dir default, e nao em imav_sim.
+_SEED_MAX = 2**31 - 1
 
 #: Argumentos que podem sobrescrever o perfil. Nao existe nenhum argumento de
 #: algoritmo: se um valor precisa variar, ele vira chave de perfil.
@@ -118,8 +125,12 @@ def _setup(context, *args, **kwargs):
 
     settings = profile['launch']
     model_dir = model_builder.build(profile, run_dir / 'models')
+    imav_sim_share = Path(get_package_share_directory('imav_sim'))
+    arena_config = arena_builder.load_config(imav_sim_share / 'config' / 'imav2026_arena.yaml')
+    seed = profile['sim_arena']['hotbox_seed'] or random.SystemRandom().randint(1, _SEED_MAX)
+    arena_model_dir = arena_builder.build(arena_config, run_dir / 'models', seed)
     environment = _gazebo_env(profile, model_dir.parent)
-    world = Path(get_package_share_directory('imav_sim')) / 'worlds' / settings['world']
+    world = imav_sim_share / 'worlds' / settings['world']
     if not world.is_file():
         raise RuntimeError(f'mundo inexistente: {world}')
 
@@ -188,8 +199,10 @@ def _setup(context, *args, **kwargs):
 
     thermal_camera = Node(
         package='imav_sim', executable='thermal_camera_sim', name='thermal_camera_sim',
-        output='both', parameters=[{'use_sim_time': use_sim_time},
-                                   profile['thermal_camera_sim']])
+        output='both', parameters=[
+            {'use_sim_time': use_sim_time,
+             'arena_model_path': str(arena_model_dir / 'model.sdf')},
+            profile['thermal_camera_sim']])
     after_clock = [sitl, localization, autonomy]
     if settings['thermal_detection']:
         after_clock.append(thermal_camera)

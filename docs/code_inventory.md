@@ -41,6 +41,7 @@ Todo item abaixo tem dono único, entry point ou launch que o inicia, e teste.
 | `templates/iris_imav.sdf.in` | — | drone: ZED estéreo, câmera inferior, rangefinder (sem LiDAR desde o ADR 0020) | `model_builder` | — | `test_model_builder.py`, `test_frames_match_model.py` |
 | `worlds/*.world` | — | arena V3 + seis cenários de bancada | `sim.launch.py` | — | `test_worlds.py` (10 casos) |
 | `models/imav2026_arena`, `indoor_hall`, `landing_platform`, `aruco_gate`, `imav_iris_small`, `payload_cone` | — | geometria da arena, do drone e da carga | worlds/model builder | — | `test_worlds.py`, `test_hotbox_release.py` |
+| `imav_sim/arena_builder.py` + `config/imav2026_arena.yaml` | `build_arena_model` | gera a arena do Rulebook V5 a partir das cotas em mm; sorteia as caixas do hot spot por semente ([rulebook_v5_arena.md](rulebook_v5_arena.md)) | `sim.launch.py` (por execução) e manual (modelo versionado) | `<run_dir>/models/imav2026_arena/` | `test_arena_builder.py`, `test_arena_mission1.py` |
 | `tools/make_precision_worlds.py` | — | gera os mundos de bancada | manual | — | `test_worlds.py` |
 | `tools/make_hall_textures.py` | — | gera as texturas do hall | manual | — | — |
 

@@ -1,0 +1,139 @@
+# Configuracao parametrica da arena IMAV 2026 (Rulebook V5), em MILIMETROS.
+#
+# Frame da figura (vista de topo): origem = canto inferior esquerdo, Xf para
+# a direita, Yf para cima do desenho, Z para cima. Piso Xf 0..7000, Yf
+# 0..14000, gaiola com 4000 mm de altura (Fig. 7, p.14).
+#
+# O gerador (imav_sim.arena_builder) converte cada ponto (Xf, Yf) para o
+# frame do mundo (metros), que fica como o resto da pilha assume: origem no
+# centro da plataforma de decolagem, +X no sentido do percurso (= Yf da
+# figura), +Y para a esquerda (= -Xf da figura):
+#
+#   x = (Yf - takeoff.yf_mm) / 1000
+#   y = (takeoff.xf_mm - Xf) / 1000
+#
+# Todo valor cita a figura de onde veio; onde o rulebook nao cota a posicao,
+# o comentario diz "nao cotado -- parametro" e o numero e uma escolha de
+# engenharia, isolada aqui para ser ajustada sem tocar geometria.
+
+frame:
+  floor_xf_mm: 7000          # largura do piso (Fig. 7 p.14)
+  floor_yf_mm: 14000         # comprimento do piso (Fig. 7 p.14)
+  cage_height_mm: 4000       # altura da gaiola de protecao (Fig. 7 p.14)
+
+takeoff:
+  # borda esquerda da plataforma a 800 mm da lateral esquerda da arena;
+  # marcador 800x800 -> centro Xf = 800 + 800/2 = 1200 (Fig. 7 p.14).
+  xf_mm: 1200
+  yf_mm: 1000                 # nao cotado -- parametro (desenhada no nivel da plataforma de pouso)
+  marker_size_mm: 800         # ArUco 5x5 id 0 (Fig. 7 p.14)
+
+side_markers:
+  # Dois ArUcos no fim das passagens laterais, visiveis na Fig. 7 p.14 mas sem
+  # cota nem id no rulebook -- tudo aqui e parametro. Fixos no chao, como o
+  # da decolagem, por enquanto. Cada um fica centrado na sua faixa floral
+  # (esquerda = Xf da decolagem, direita = Xf do pouso), logo depois do fim
+  # da faixa: floor.strip_length_yf_range_mm[1] + marker_size_mm/2.
+  marker_size_mm: 800
+  left_id: 2
+  right_id: 3
+
+landing_platform:
+  # 1300 mm da borda direita e 1000 mm da borda inferior, interpretados como
+  # o centro da plataforma (Fig. 7 p.14): Xf = 7000-1300 = 5700, Yf = 1000.
+  xf_mm: 5700
+  yf_mm: 1000
+  marker_size_mm: 800         # ArUco 5x5 id 1 (Fig. 7 p.14)
+  stroke_mm: 1000              # curso pico-a-pico (Fig. 7 p.14 / texto p.14)
+  speed_mps: 0.1               # p.14
+  pitch_deg: 15                 # Fig. 7 p.14 (o texto da p.14 diz 10; ver landing_platform/model.sdf)
+
+course:
+  centre_xf_mm: 3500          # linha de centro do percurso (Fig. 7 p.14)
+  module_width_mm: 1500        # largura das estruturas transversais (janelas, barras)
+
+  # Cadeia de separacoes ao longo de Yf, medida a partir da borda INFERIOR
+  # da arena (a "1502,5" da Fig. 7 p.14 e a distancia longitudinal ate o
+  # painel 1, nao a largura de uma faixa). Cada modulo = o anterior + o
+  # incremento listado aqui.
+  chain_mm:
+    window1: 1502.5                # Fig. 7 p.14: painel de janelas 1
+    window1_to_redbar: 1000        # Fig. 7 p.14
+    redbar_to_bluebar1: 1000       # Fig. 7 p.14
+    bluebar1_to_bluebar2: 1000     # Fig. 7 p.14: separacao entre os dois modulos azuis (V5)
+    bluebar2_to_tube_front: 1700   # Fig. 7 p.14: plano frontal do obstaculo de tubos
+    tube_depth: 1000               # Fig. 7 p.14: frente -> poste de tras do quadro de tubos
+    tube_back_to_window2: 1000     # nao cotado -- parametro
+    window2_to_hotspot: 1500       # Fig. 7 p.14: painel 2 -> centro do circulo do hot spot
+
+window_panel:
+  # Mantida a construcao pintada de hoje (testada em test_window_perception.py);
+  # estes valores sao citacao, nao entrada algebrica do gerador.
+  blue_opening_mm: [600, 500]     # Fig. 12a/Fig. 13 (vao azul)
+  red_opening_mm: [400, 400]      # Fig. 12a/Fig. 13 (vao vermelho)
+  bottom_ref_mm: 1200             # cota inferior do painel
+  span_mm: 1500                    # largura do painel (= course.module_width_mm)
+
+red_bar:
+  width_mm: 1500                  # Fig. 13 (largura do modulo)
+  height_mm: 1600                 # alturas possiveis 1200/1600/1980; usa 1600 (como hoje)
+
+blue_bars:
+  width_mm: 1500                  # largura de cada modulo
+  height_mm: 800                  # alturas possiveis 400/800/1200; usa 800 (como hoje)
+  # V5: as duas barras azuis viraram dois modulos separados (bluebar1_to_bluebar2,
+  # acima), cada um com seu proprio par de postes -- antes eram duas barras a
+  # 300 mm num unico par de postes.
+
+tube:
+  diameter_mm: 100                # PVC (como hoje)
+  width_mm: 1000                  # separacao entre os postes frontais
+  depth_mm: 1000                  # frente -> poste de tras (= course.chain_mm.tube_depth)
+  height_mm: 2000                 # altura dos postes
+  crossbar_height_mm: 461         # travessa baixa (como hoje)
+  diagonal_deg: 45                # diagonal do poste direito ao alto do esquerdo (como hoje)
+
+hotspot:
+  diameter_mm: 3000               # circulo virtual do hot spot (Fig. 7 p.14)
+  box_count: 3
+  # Topo 550 x 360 mm (Fig. 17 p.24). Primeiro valor ao longo do eixo do
+  # percurso (mundo X), segundo na lateral (mundo Y): o lado de 550 fica
+  # ATRAVESSADO ao percurso, como as caixas aparecem na Fig. 7 p.14 (conferido
+  # pelo dono do projeto em 19/set/2026). Yaw fixo 0.
+  box_top_mm: [360, 550]
+  box_height_mm: 150
+  box_base_length_mm: 470         # lados afunilados da caixa real; aqui modelada
+                                    # como caixa solida 550x360x150 (visual + colisao)
+  min_gap_mm: 100                  # folga minima entre caixas -- parametro
+  # Faixa sem caixa logo depois do painel 2: o circulo encosta no plano da
+  # janela (centro a 1500, raio 1500) e uma caixa ali fica embaixo da saida
+  # da travessia. Distancia minima do plano do painel 2 a borda mais proxima
+  # de qualquer caixa. Nao cotado -- parametro (pedido do dono, 19/set/2026).
+  window2_keepout_mm: 600
+  seed: 2026                       # semente padrao usada para gerar o model.sdf
+                                    # commitado (distinta de sim_arena.hotbox_seed,
+                                    # que e a semente de cada execucao)
+
+dark_room:
+  size_mm: 2500                        # Fig. 14 (cubo)
+  xf_range_mm: [0, 2500]               # Fig. 7 p.14
+  yf_range_mm: [11500, 14000]          # Fig. 7 p.14
+
+mission4:
+  # Cadeia ao longo de Xf, no alto da arena (Fig. 7 p.14): borda direita da
+  # sala escura -> 700 -> 900 -> 300. O rulebook nao nomeia o que cada ponto
+  # marca; usados aqui so como espacamento lateral do conjunto da turbina.
+  point_a_mm: 700
+  point_b_mm: 900
+  point_c_mm: 300
+  # Conjunto do anel: 1000 mm da borda direita, 1250 mm abaixo da borda superior.
+  upper_right_from_right_mm: 1000
+  upper_right_below_top_mm: 1250
+  depth_from_top_mm: 300           # nao cotado -- parametro (profundidade do
+                                     # conjunto da turbina a partir da borda superior)
+
+floor:
+  size_mm: [14000, 7000]           # piso cinza (substitui o tapete vermelho)
+  strip_centre_width_mm: 1000      # nao cotado -- parametro
+  strip_side_width_mm: 600         # nao cotado -- parametro
+  strip_length_yf_range_mm: [0, 9700]   # nao cotado -- parametro

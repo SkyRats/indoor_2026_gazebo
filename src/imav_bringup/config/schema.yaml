@@ -564,6 +564,20 @@ thermal_camera_sim:
     safety: FOV incorreto desloca e redimensiona a assinatura termica
     evidence: 56 graus, valor do backend virtual usado pela equipe em sky_sim_2026
 
+sim_arena:
+  _owner: imav_bringup/sim.launch.py
+  _kind: launch
+  _targets: [sim]
+  hotbox_seed:
+    type: int
+    unit: '-'
+    meaning: semente da amostragem das posicoes das hotboxes dentro do circulo do hot spot
+    min: 0
+    max: 2147483647
+    safety: sem efeito de voo; muda so onde as tres caixas (e qual delas e a quente) saem nesta execucao
+    evidence: 'imav_sim.arena_builder.sample_hotboxes; 0 sorteia uma semente nova a cada execucao e grava em <run_dir>/models/imav2026_arena/hotboxes.json'
+    targets: [sim]
+
 thermal_detection:
   _owner: imav_autonomy/perception/thermal_detector.py
   _kind: ros

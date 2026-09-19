@@ -220,6 +220,9 @@ thermal_camera_sim:
   thermal_camera_hz: 20.0
   thermal_camera_fov: 0.977384
 
+sim_arena:
+  hotbox_seed: 0
+
 thermal_detection:
   min_celsius: 50.0
   min_delta_celsius: 15.0

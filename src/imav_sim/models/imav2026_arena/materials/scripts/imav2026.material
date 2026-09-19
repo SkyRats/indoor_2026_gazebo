@@ -1,11 +1,11 @@
 // Materiais da arena IMAV 2026 indoor (INSA Strasbourg)
 
-material IMAV/RedCarpet
+material IMAV/GreyFloor          // piso cinza neutro (Rulebook V5; substitui o tapete vermelho)
 {
   technique { pass {
-    ambient  0.45 0.03 0.03 1
-    diffuse  0.72 0.06 0.06 1
-    specular 0.02 0.02 0.02 1 2
+    ambient  0.32 0.32 0.33 1
+    diffuse  0.55 0.55 0.57 1
+    specular 0.05 0.05 0.05 1 4
   } }
 }
 
@@ -145,6 +145,22 @@ material IMAV/Aruco1   // plataforma de pouso (80x80 cm)
   technique { pass {
     lighting on
     texture_unit { texture aruco_5x5_id1.png filtering none }
+  } }
+}
+
+material IMAV/Aruco2   // fim da passagem lateral esquerda (fixo, por enquanto)
+{
+  technique { pass {
+    lighting on
+    texture_unit { texture aruco_5x5_id2.png filtering none }
+  } }
+}
+
+material IMAV/Aruco3   // fim da passagem lateral direita (fixo, por enquanto)
+{
+  technique { pass {
+    lighting on
+    texture_unit { texture aruco_5x5_id3.png filtering none }
   } }
 }
 

@@ -166,6 +166,14 @@ Proprietário: `imav_sim/thermal_camera.py` · parâmetro ROS · aplica-se a: si
 | `thermal_camera_sim.thermal_camera_hz` | Hz | taxa da camera termica simulada | `20.0` | 1.0 … 60.0 | — | taxa baixa aumenta a distancia voada entre observacoes | 20 Hz, valor do backend virtual usado pela equipe em sky_sim_2026 |
 | `thermal_camera_sim.thermal_camera_fov` | rad | campo de visao horizontal da camera termica inferior | `0.977384` | 0.3 … 2.6 | — | FOV incorreto desloca e redimensiona a assinatura termica | 56 graus, valor do backend virtual usado pela equipe em sky_sim_2026 |
 
+### `sim_arena`
+
+Proprietário: `imav_bringup/sim.launch.py` · lido pelo launch · aplica-se a: sim
+
+| parâmetro | unidade | significado | padrão | faixa | perfis que mudam | impacto de segurança | evidência |
+|---|---|---|---|---|---|---|---|
+| `sim_arena.hotbox_seed` | - | semente da amostragem das posicoes das hotboxes dentro do circulo do hot spot | `0` | 0 … 2147483647 | — | sem efeito de voo; muda so onde as tres caixas (e qual delas e a quente) saem nesta execucao | imav_sim.arena_builder.sample_hotboxes; 0 sorteia uma semente nova a cada execucao e grava em <run_dir>/models/imav2026_arena/hotboxes.json |
+
 ### `thermal_detection`
 
 Proprietário: `imav_autonomy/perception/thermal_detector.py` · parâmetro ROS · aplica-se a: sim, hardware

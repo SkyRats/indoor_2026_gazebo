@@ -7,7 +7,7 @@ PACKAGE = 'imav_sim'
 #: Diretorios cujo conteudo vai inteiro para share/<pacote>/, preservando a
 #: hierarquia. Um diretorio ausente daqui nao chega ao install/, e o launch
 #: falha em runtime procurando um arquivo que so existe no src/.
-SHARED = ['worlds', 'models', 'templates', 'tools']
+SHARED = ['worlds', 'models', 'templates', 'tools', 'config']
 
 
 def data_files():
@@ -35,6 +35,7 @@ setup(
     entry_points={'console_scripts': [
         'fault_injection = imav_sim.fault_injection:main',
         'build_sim_model = imav_sim.model_builder:main',
+        'build_arena_model = imav_sim.arena_builder:main',
         'thermal_camera_sim = imav_sim.thermal_camera:main',
     ]},
 )

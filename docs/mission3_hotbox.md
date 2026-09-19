@@ -1,10 +1,17 @@
 # Missão 3 — caixa quente e cone
 
-As três caixas ficam em `x = 11,2 m`, depois dos dois painéis de janelas. A
-caixa quente não tem cor ou material RGB diferente das demais. Somente o
-backend radiométrico do simulador conhece a marca privada do SDF e a converte
-em uma imagem `/thermal/image_raw` `32FC1`, em graus Celsius. A autonomia
-consome apenas essa imagem.
+As três caixas (550 × 360 × 150 mm) são sorteadas a cada execução dentro de
+um círculo de Ø3 m, centrado 1,5 m depois do segundo painel de janelas
+([rulebook_v5_arena.md](rulebook_v5_arena.md)); a semente e as posições ficam
+em `<run_dir>/models/imav2026_arena/hotboxes.json`. A caixa quente não tem
+cor ou material RGB diferente das demais. Somente o backend radiométrico do
+simulador conhece a marca privada do SDF e a converte em uma imagem
+`/thermal/image_raw` `32FC1`, em graus Celsius. A autonomia consome apenas
+essa imagem.
+
+> O circuito completo e a busca descritos abaixo foram validados na arena
+> antiga (fileira fixa de caixas em x = 11,2 m). Na arena do V5 ainda não
+> foram voados; ver as pendências em `rulebook_v5_arena.md`.
 
 O detector publica `/perception/hot_boxes`. A guarda `hotbox_release` chama
 `/payload/release` apenas quando todas estas condições permanecem verdadeiras:

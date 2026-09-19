@@ -1,10 +1,16 @@
 <?xml version="1.0" ?>
 <!--
   Mundo da competicao indoor IMAV 2026 (lobby do INSA Strasbourg).
-  Arena 14 x 7 x 4 m reproduzida do Rulebook V3, secao 4.
+  Arena 14 x 7 x 4 m reproduzida do Rulebook V5 (imav_sim.arena_builder).
 
   O drone nasce em (0,0,0) = plataforma de decolagem (ArUco 5x5 id 0),
   olhando para +X (sentido do percurso de obstaculos).
+
+  A arena e gerada por execucao; este mundo so a inclui em (0,0,0), que e
+  identidade porque o gerador ja desenha em coordenadas de mundo. O centro
+  da arena mudou de (5.5, 0) (V3/V4) para (6.0, -2.3) (V5): indoor_hall,
+  as luzes de teto e a camera do GUI abaixo foram deslocados pelo mesmo
+  offset (+0.5, -2.3) para a gaiola continuar centrada no hall.
 
   Sobe por: ./tools/imav sim com o perfil sim_mapping.
 -->
@@ -25,8 +31,9 @@
 
     <gui>
       <camera name="user_camera">
-        <!-- vista de tres-quartos cobrindo o percurso inteiro -->
-        <pose>-4.5 -6.5 5.5 0 0.35 0.75</pose>
+        <!-- vista de tres-quartos cobrindo o percurso inteiro (deslocada
+             +0.5/-2.3 junto com o novo centro da arena V5) -->
+        <pose>-4.0 -8.8 5.5 0 0.35 0.75</pose>
       </camera>
     </gui>
 
@@ -60,7 +67,7 @@
 
     <light name="hall_lamp" type="point">
       <cast_shadows>false</cast_shadows>
-      <pose>5.5 0 3.6 0 0 0</pose>
+      <pose>6.0 -2.3 3.6 0 0 0</pose>
       <diffuse>0.45 0.45 0.48 1</diffuse>
       <attenuation>
         <range>22</range>
@@ -72,7 +79,7 @@
 
     <light name="hall_lamp_rear" type="point">
       <cast_shadows>false</cast_shadows>
-      <pose>10.5 0 3.6 0 0 0</pose>
+      <pose>11.0 -2.3 3.6 0 0 0</pose>
       <diffuse>0.12 0.12 0.13 1</diffuse>
       <specular>0.02 0.02 0.02 1</specular>
       <attenuation>
@@ -99,9 +106,12 @@
 
 
     <!-- ===================== HALL (entorno pro SLAM) ===================== -->
+    <!-- Deslocado (+0.5, -2.3): mesmo offset do novo centro da arena V5
+         (5.5,0) -> (6.0,-2.3), para o hall continuar centrado na gaiola. -->
     <include>
       <uri>model://indoor_hall</uri>
       <name>indoor_hall</name>
+      <pose>0.5 -2.3 0 0 0 0</pose>
     </include>
 
     <!-- ===================== ARENA IMAV 2026 ===================== -->
@@ -114,12 +124,14 @@
     <!-- ============ PLATAFORMA DE POUSO MOVEL (M4 / precision landing) ====
          Modelo proprio porque a arena e <static> e esta se mexe. Curso de
          1 m em Y a 0.1 m/s + pitch de +-15 graus; o modo esta no <mode> do
-         plugin, dentro de models/landing_platform/model.sdf.
+         plugin, dentro de models/landing_platform/model.sdf. Rulebook V5:
+         centro do ArUco id 1 a 1300 mm da borda direita e 1000 mm da borda
+         inferior -> Xf 5700, Yf 1000 -> mundo (0, -4.5).
          ==================================================================== -->
     <include>
       <uri>model://landing_platform</uri>
       <name>landing_platform</name>
-      <pose>0 1.8 0 0 0 0</pose>
+      <pose>0 -4.5 0 0 0 0</pose>
     </include>
 
     <!-- ===================== DRONE ===================== -->

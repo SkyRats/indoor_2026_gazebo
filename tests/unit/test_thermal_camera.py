@@ -36,7 +36,9 @@ def test_boxes_are_after_second_window_and_collisions_follow_visuals():
 def test_exactly_one_box_is_hot_but_all_have_the_same_rgb_material():
     root = ET.parse(ARENA).getroot()
     boxes = load_hotboxes(ARENA)
-    assert [box.name for box in boxes if box.hot] == ['hotbox_2']
+    # Desde a arena V5 a semente decide qual das tres e a quente; o contrato
+    # e "exatamente uma", nao "a do meio".
+    assert len([box.name for box in boxes if box.hot]) == 1
     materials = {
         visual.findtext('material/script/name')
         for visual in root.findall('.//visual')
@@ -47,12 +49,15 @@ def test_exactly_one_box_is_hot_but_all_have_the_same_rgb_material():
 def test_radiometric_image_exposes_hot_box_to_pixel_only_detector():
     boxes = load_hotboxes(ARENA)
     identity = ((0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0))
-    vehicle = ((11.2, 0.0, 2.0), (0.0, 0.0, 0.0, 1.0))
+    # Arena V5: caixas sorteadas num circulo de 3 m; a 2 m de altura o quadro
+    # nao cobre o circulo inteiro, entao o veiculo paira sobre a caixa quente.
+    hot = next(box for box in boxes if box.hot)
+    vehicle = ((hot.centre[0], hot.centre[1], 2.0), (0.0, 0.0, 0.0, 1.0))
     image, visible = render(
         boxes, vehicle, identity, 256, 192, 0.977384,
         np.random.default_rng(7))
     regions, background, threshold = detect_hot_regions(image, 50.0, 15.0, 6)
-    assert visible == 3
+    assert 1 <= visible <= 3
     assert background == pytest.approx(24.0, abs=0.03)
     assert threshold == pytest.approx(50.0)
     assert len(regions) == 1
