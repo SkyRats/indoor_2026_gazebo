@@ -130,7 +130,9 @@ def test_the_crossing_recentres_before_advancing_when_the_lateral_error_is_out()
     p.measurement_stamp = p.now()
     velocity, note = p.behave(.05)
     assert note == 'RECENTRANDO' and velocity[0] == 0.0 and velocity[1] > 0
-    p.passage['center_camera'][0] = 0.
+    # "Centrado" e o erro que a politica calcula ser zero: ela soma
+    # `lateral_bias_m` a medida da camera, entao a medida centrada e o vies.
+    p.passage['center_camera'][0] = cfg['lateral_bias_m']
     velocity, note = p.behave(.05)
     assert note == 'ATRAVESSANDO' and velocity[0] == cfg['crossing_speed']
 
@@ -153,7 +155,9 @@ def test_far_from_the_target_it_cruises_and_only_near_it_creeps():
     p.tracking_state, p.measurement_source = 'FRAME_TRACKED', 'FRAME'
     p.passage_at, p.measurement_stamp = time.monotonic(), p.now()
     far = cfg['align_distance']+cfg['slow_distance']+1.0
-    p.passage = {'center_camera': [0., 0., far], 'distance_m': far, 'center': [2.48, -.35, 1.6]}
+    # Medida lateral igual ao vies: erro lateral zero (ver o teste acima).
+    p.passage = {'center_camera': [cfg['lateral_bias_m'], 0., far], 'distance_m': far,
+                 'center': [2.48, -.35, 1.6]}
     velocity, note = p.behave(.05)
     assert note == 'ALINHANDO' and velocity[0] == pytest.approx(cfg['cruise_speed'])
     near = cfg['align_distance']+cfg['slow_distance']-.1
