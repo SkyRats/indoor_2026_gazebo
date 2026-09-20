@@ -30,6 +30,7 @@ import rclpy
 import yaml
 from ardupilot_msgs.srv import ArmMotors, ModeSwitch, Takeoff
 from gazebo_msgs.msg import LinkStates
+from pymavlink import mavutil
 from imav_sim.thermal_scene import load_hotboxes
 from std_msgs.msg import String
 from std_srvs.srv import SetBool
@@ -69,6 +70,10 @@ CONE_LINK = 'iris_imav::payload_cone_link'
 #: `load_truth`. PASS = centro do veiculo a no maximo isto do centro do marcador.
 SIDE_MARKERS = {}
 PRECISION_LAND_TOLERANCE_M = 0.20
+#: Plataforma movel (ADR 0025): o prato tem 0.80 m; o centro do veiculo tem de
+#: ficar a no maximo isto do centro do PRATO no instante medido, e em cima dele.
+PLATFORM_LAND_TOLERANCE_M = 0.25
+PLATE_LINK = 'landing_platform::plate'
 
 CHAIN = (('bar', 'bar_cross', '/autonomy/bar/status', '/autonomy/bar/enable', 'descend'),
          ('under', 'bar_under', '/autonomy/under/status', '/autonomy/under/enable', 'climb'),
@@ -202,6 +207,31 @@ def main():
                                  lambda m: node.chain['precision_land'].append(json.loads(m.data)), 10)
         node.endpoints['precision_land_enable'] = node.create_client(
             SetBool, '/autonomy/precision_land/enable')
+        node.plate_truth = []
+        node.touch_truth = []
+        node.kill_link = None
+        if profile['precision_land']['target'] == 'platform':
+            # Conexao aberta ANTES do voo: no instante do corte nao ha tempo para
+            # esperar heartbeat. SITL: MAVLink em TCP 5762 + 10 x instancia.
+            node.kill_link = mavutil.mavlink_connection(
+                f"tcp:127.0.0.1:{5762+10*int(launch['instance'])}")
+            if node.kill_link.wait_heartbeat(timeout=15) is None:
+                parser.error('sem heartbeat MAVLink do SITL: o corte de motores nao funcionaria')
+
+        def on_plate(msg, node=node):
+            if PLATE_LINK in msg.name:
+                pose = msg.pose[msg.name.index(PLATE_LINK)].position
+                node.plate_truth.append((time.monotonic(), pose.x, pose.y, pose.z))
+                del node.plate_truth[:-400]
+                # Toque no prato: pose completa do prato e de cada elo do
+                # veiculo, para ver quem empurra quem.
+                node.touch_truth.append([time.monotonic()]+[
+                    [name, p.position.x, p.position.y, p.position.z,
+                     p.orientation.x, p.orientation.y, p.orientation.z, p.orientation.w]
+                    for name, p in zip(msg.name, msg.pose)
+                    if name == PLATE_LINK or name.endswith('::base_link')])
+                del node.touch_truth[:-6000]
+        node.create_subscription(LinkStates, '/link_states', on_plate, 10)
     if args.hotbox:
         node.chain['hotbox_seek'] = []
         node.chain['hotbox_release'] = []
@@ -348,6 +378,27 @@ def main():
             marks['precision_land'] = time.monotonic()
             if last('precision_land').get('abort'):
                 raise RuntimeError(f"precision_land abortou: {last('precision_land')['abort']}")
+            if last('precision_land').get('target_kind') == 'platform':
+                # Plataforma movel. O escudo nao deixa a cadeia descer abaixo de
+                # ~0.3 m do que esta embaixo; o comportamento acompanha o prato
+                # ate land_height e ali, AINDA acompanhando (por isso o corte vem
+                # antes de desabilitar qualquer coisa), os motores sao cortados:
+                # ~0.14 m de queda com velocidade relativa nula. LAND nao serve:
+                # segura posicao enquanto o prato anda — ficou 2.5 s parado a
+                # 0.39 m do prato e custou 12.5 cm (run 20260920T070259) — e,
+                # pousado, inclina com os motores ligados e se joga para fora (run
+                # 20260920T063828: 2.4 m/s, 2.1 m do prato). O desarme normal a FC
+                # recusa em voo (run 20260920T064510); o corte e o desarme
+                # FORCADO da MAVLink (param2 = 21196). O rulebook pede isso
+                # mesmo: parado, motor desligado, no alvo.
+                link = node.kill_link
+                link.mav.command_long_send(
+                    link.target_system, link.target_component,
+                    mavutil.mavlink.MAV_CMD_COMPONENT_ARM_DISARM, 0, 0, 21196, 0, 0, 0, 0, 0)
+                report['motor_cut'] = {'height_m': last('precision_land').get('height_m')}
+                node.wait_for(lambda: node.ap_fresh() and not node.ap_status.armed,
+                              5., 'motores cortados sobre o prato')
+                report['motor_cut']['confirmed'] = True
 
         # --- medidas na verdade do Gazebo ----------------------------------------
         truth = node.truth
@@ -360,7 +411,11 @@ def main():
             'lowest_clearance_m': None if lowest is None else lowest['z']-half_height-BAR['top_z'],
             'status': {k: last('bar').get(k) for k in ('completed_stages', 'abort', 'clearance_reason')}}
 
-        under = within(after_w1, BLUE['x_first']-.3, BLUE['x_last']+.3)
+        # So ate o bar_under entregar: com o pouso na plataforma (ADR 0025) o
+        # veiculo VOLTA por esse mesmo x, a 2 m de altura e a 2 m das barras,
+        # pela passagem lateral, e essas amostras nao sao a passagem por baixo.
+        until_under = [s for s in after_w1 if s[0] <= marks['under']]
+        under = within(until_under, BLUE['x_first']-.3, BLUE['x_last']+.3)
         report['blue_bars'] = {
             'crossed': bool(under),
             'highest_z_m': max((s[3] for s in under), default=None),
@@ -371,7 +426,8 @@ def main():
             'status': {k: last('under').get(k) for k in ('completed_stages', 'abort',
                                                          'clearance_reason', 'bar_bottom_z_m')}}
 
-        inside = within(after_w1, TUBES['front_x']-.3, TUBES['back_x']+.3)
+        until_tubes = [s for s in after_w1 if s[0] <= marks['tubes']]
+        inside = within(until_tubes, TUBES['front_x']-.3, TUBES['back_x']+.3)
         margins = tube_margins(inside, half_width, half_height)
         report['tubes'] = {
             'crossed': (crossing(after_w1, TUBES['front_x']) is not None
@@ -465,17 +521,27 @@ def main():
                     # Verdade do Gazebo, depois do toque: onde o veiculo parou
                     # contra o centro do marcador escolhido.
                     target = last('precision_land').get('target') or [None, None, None]
-                    marker = SIDE_MARKERS.get(int(target[2])) if target[2] is not None else None
+                    kind = last('precision_land').get('target_kind', 'side_markers')
+                    node.spin(1.0)      # o prato continua andando: mede depois de parado nele
                     touch = node.truth[-1]
+                    if kind == 'platform':
+                        plate = node.plate_truth[-1] if node.plate_truth else None
+                        marker = None if plate is None else {'x': plate[1], 'y': plate[2]}
+                        tolerance = PLATFORM_LAND_TOLERANCE_M
+                        on_top = plate is not None and touch[3] > plate[3]-0.05
+                    else:
+                        marker = SIDE_MARKERS.get(int(target[2])) if target[2] is not None else None
+                        tolerance, on_top = PRECISION_LAND_TOLERANCE_M, True
                     error = (None if marker is None else
                              [touch[1]-marker['x'], touch[2]-marker['y']])
-                    landed = (error is not None
-                              and math.hypot(*error) <= PRECISION_LAND_TOLERANCE_M)
+                    landed = (error is not None and on_top
+                              and math.hypot(*error) <= tolerance)
                     report['precision_land'] = {
                         'marker_id': target[2], 'marker_xy': None if marker is None else [marker['x'], marker['y']],
                         'touchdown_xy': [touch[1], touch[2]], 'error_m': error,
                         'error_norm_m': None if error is None else math.hypot(*error),
-                        'tolerance_m': PRECISION_LAND_TOLERANCE_M, 'pass': landed,
+                        'tolerance_m': tolerance, 'pass': landed, 'target_kind': kind,
+                        'on_top_of_target': on_top, 'touchdown_z_m': touch[3],
                         'status': {k: last('precision_land').get(k) for k in
                                    ('completed_stages', 'abort', 'error_m', 'locked')}}
                     if not landed:
@@ -488,6 +554,7 @@ def main():
             json.dumps(report, indent=2, allow_nan=False, default=plain)+'\n')
         (output/'trace.json').write_text(json.dumps(
             {'truth': node.truth, 'precision': node.trace, 'chain': node.chain,
+             'touch_truth': getattr(node, 'touch_truth', []),
              'localization': node.localization_trace, 'perception': node.perception_trace,
              'chain_io': node.chain_io},
             allow_nan=False, default=plain)+'\n')

@@ -144,7 +144,48 @@ Os três últimos são seguidos e já com `window_traverse.vertical_bias_m` 0,03
 (o corpo com o cone fica abaixo da câmera: centrando a câmera sobravam ~0,08 m
 embaixo, e os dois runs que caíram na janela 1 em 19/set tiveram 0,029 e
 0,048 m) e `hotbox_seek.sweep_edge_margin_m` 0,30 (a varredura saía do círculo,
-até ±1,9 m do eixo). A plataforma móvel (id 1) segue fora do circuito.
+até ±1,9 m do eixo). A plataforma móvel (id 1) está na seção seguinte.
+
+## Pouso na plataforma móvel do rulebook (20/set/2026)
+
+Perfil `sim_m3_circuit_platform` ([ADR 0025](adr/0025-pouso-na-plataforma-movel.md)):
+o mesmo circuito, e depois do cone a volta de ~9 m até a plataforma oficial
+(ArUco id 1, prato de 0,80 m a 0,66 m do piso) **transladando a 0,1 m/s** (modo
+1 do rulebook). O toque é medido contra a pose do prato na verdade do Gazebo,
+1 s depois do corte de motores; PASS = em cima do prato e até 0,25 m do centro.
+
+| run | resultado | toque ao centro do prato | o que aconteceu |
+|---|---|---|---|
+| `20260920T062505` | FAIL | 0,379 m, fora do prato | velocidade do alvo por diferença finita crua: 0,08 m/s num eixo em que o prato não anda |
+| `20260920T063259` | FAIL (avaliador) | 0,111 m, em cima | pousou; o FAIL veio de um artefato do avaliador nas barras azuis, corrigido depois |
+| `20260920T063828` | FAIL | 2,09 m | LAND do autopiloto sobre o prato andando: inclinou com motor ligado e saiu |
+| `20260920T064510` | FAIL | 2,44 m | escudo vetou a descida a ~0,1 m do prato; desarme normal recusado em voo |
+| `20260920T065348` | FAIL | 3,54 m | veto vertical do escudo zerou o comando inteiro por 3,5 s; pousou na borda e tombou |
+| `20260920T070259` | PASS | 0,127 m | descida em rampa; LAND ficou 2,5 s parado antes do corte (os 12,5 cm são dele) |
+| `20260920T070936` | PASS | **0,014 m** | corte direto em `land_height`, sem LAND |
+| `20260920T071406` | PASS | 0,119 m | idem |
+| `20260920T071844` | PASS | 0,026 m | idem |
+
+| `20260920T075142` | **FAIL** | 0,046 m, em cima | pousou; o FAIL é do circuito: encostou no poste de trás dos tubos (−0,033 m) |
+| `20260920T075530` | PASS | 0,079 m | já com o gate de pitch (prato que não arfa: não espera nada) |
+
+`070936`–`071844` são três seguidos, sem alteração entre eles.
+
+Perfil `sim_m3_circuit_platform_pitch`: o mesmo, com o prato **transladando e
+arfando ±15°** (modo 2 do rulebook).
+
+| run | resultado | toque ao centro do prato | o que aconteceu |
+|---|---|---|---|
+| `20260920T072246` | FAIL | 0,495 m | rastreio a 1 cm, mas prato a −9° no toque: quicou e capotou (roll 128°) |
+| `20260920T072710` | FAIL | 0,771 m, fora do prato | idem |
+| `20260920T073222` | PASS | 0,099 m | toque sincronizado com o prato nivelado (≈ 1°); meio período medido 3,98 s |
+| `20260920T073659` | PASS | 0,061 m | idem |
+
+Regressão do alvo fixo (`sim_m3_circuit_land`) depois destas mudanças:
+`20260920T075956` PASS, 1,4 cm do ArUco lateral.
+
+Poucos voos por modo: mostram que funciona, não medem taxa de sucesso. O poste
+de trás do quadro de tubos continua sendo a menor margem do circuito.
 
 ## Limites desta evidência
 

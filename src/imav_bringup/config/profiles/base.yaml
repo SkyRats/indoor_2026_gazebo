@@ -311,6 +311,7 @@ course_entry:
   proposal_ttl: 0.3
 
 precision_land:
+  target: side_markers
   # Arena gerada do Rulebook V5: os dois ArUcos do fim das passagens ficam
   # 9.10 m a frente da decolagem; o esquerdo (id 2) na linha dela, o direito
   # (id 3) 4.5 m a direita. Vai ao mais proximo de onde o cone foi solto.
@@ -336,6 +337,20 @@ precision_land:
   baton_timeout: 2.0
   stage_timeout: 90.0
   proposal_ttl: 0.3
+  # Plataforma movel do rulebook (ArUco id 1), usada com target: platform. Fica
+  # no INICIO da arena, a direita: (0; -4.5) com a decolagem na origem.
+  marker_size_m: 0.80
+  platform_ahead_m: 0.0
+  platform_right_m: 4.5
+  platform_marker_id: 1.0
+  platform_transit_height: 2.0
+  platform_stroke_m: 1.0
+  platform_speed_mps: 0.10
+  commit_margin_m: 0.35
+  lead_time_s: 0.8
+  tilt_observe_s: 3.0
+  tilt_span_deg: 6.0
+  touchdown_lead_s: 0.35
 
 hotbox_seek:
   stop_stage: done
@@ -591,4 +606,6 @@ tube_pass:
   baton_timeout: 2.0
 
 sim_arena:
+  # 2 = translacao + pitch, o modo que o modelo sempre teve.
+  landing_platform_mode: 2
   hotbox_seed: 0

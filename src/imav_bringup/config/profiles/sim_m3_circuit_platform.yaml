@@ -1,0 +1,20 @@
+# Circuito completo terminando em pouso de precisao sobre a PLATAFORMA MOVEL do
+# rulebook (ArUco id 1), transladando a 0,1 m/s: 1,5 pt de bonus por missao do
+# voo, contra 1 pt da plataforma fixa (ADR 0025). Estende o sim_m3_circuit_land
+# sem alterar nada nele. Modo 2 (translacao + pitch de 15 graus, 2 pt):
+# sim_m3_circuit_platform_pitch.
+extends: sim_m3_circuit_land
+sim_arena:
+  landing_platform_mode: 1
+precision_land:
+  target: platform
+  # A volta tem ~9 m a 0,40 m/s mais a guinada de 180 graus.
+  stage_timeout: 120.0
+  # Prato em movimento: descer mais rapido encurta o trecho sem camera.
+  descent_speed: 0.30
+  # Altura (rangefinder, sobre o prato) em que a cadeia entrega: o escudo nao
+  # deixa descer abaixo de frenagem + raio (~0.30 m a 0.1 m/s). Ali quem voa
+  # corta os motores, com o comportamento ainda acompanhando o prato.
+  land_height: 0.33
+  # 4.5 s de curso a frente: descida travada (~3 s) + folga.
+  commit_margin_m: 0.45

@@ -14,6 +14,7 @@ import json
 import math
 import time
 
+import rclpy
 from ardupilot_msgs.msg import Status
 from nav_msgs.msg import Odometry
 from rclpy.qos import qos_profile_sensor_data
@@ -35,8 +36,13 @@ class PrecisionLand(Base, PrecisionLandPolicy):
             'left_marker_id', 'right_marker_id', 'transit_height', 'transit_speed',
             'arrive_tolerance', 'centre_gain', 'max_centre_speed', 'tolerance', 'cone',
             'descent_speed', 'commit_height', 'land_height', 'max_age', 'lost_timeout',
-            'baton_timeout', 'stage_timeout', 'proposal_ttl'])
-        PrecisionLandPolicy.__init__(self, self.settings)
+            'baton_timeout', 'stage_timeout', 'proposal_ttl',
+            'marker_size_m', 'platform_ahead_m', 'platform_right_m', 'platform_marker_id',
+            'platform_transit_height', 'platform_stroke_m', 'platform_speed_mps',
+            'commit_margin_m', 'lead_time_s', 'tilt_observe_s', 'tilt_span_deg',
+            'touchdown_lead_s'])
+        self.declare_parameter('target', rclpy.Parameter.Type.STRING)
+        PrecisionLandPolicy.__init__(self, self.settings, self.get_parameter('target').value)
         self.pub = self.create_publisher(String, '/autonomy/proposals/precision', 10)
         self.status = self.create_publisher(String, '/autonomy/precision_land/status', 10)
         self.create_subscription(String, '/autonomy/hotbox_seek/status', self.on_hotbox_seek, 10)
@@ -81,6 +87,14 @@ class PrecisionLand(Base, PrecisionLandPolicy):
             'target': None if self.target is None else list(self.target),
             'marker_seen': self.fresh_marker(),
             'marker_id': None if self.marker is None else self.marker.get('id'),
+            'target_kind': self.target_kind,
+            'marker_height_m': self.marker_height,
+            'marker_velocity': list(self.marker_velocity),
+            'course_remaining_m': self.course_remaining() if self.origin is not None else None,
+            'plate_tilt': {'tilting': self.plate_tilting(),
+                           'span_deg': self.tilt.span_deg(),
+                           'half_period_s': self.tilt.half_period(),
+                           'level_in_s': self.level_in()},
             'error_m': None if self.error_m is None else list(self.error_m),
             'locked': None if self.locked is None else list(self.locked),
             'height_m': self.height if self.height_fresh() else None,

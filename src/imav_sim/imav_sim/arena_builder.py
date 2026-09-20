@@ -19,6 +19,7 @@ import argparse
 import json
 import math
 import random
+import re
 import shutil
 from pathlib import Path
 
@@ -153,6 +154,11 @@ def ground_truth(cfg, boxes=None):
                   'diag': [[-half, 2 * low], [half, 2 * low + 2 * half]]},
         'hotspot': {'x': p['hotspot_x'], 'y': y0, 'radius': hotspot['diameter_mm'] / 2000.0},
     }
+    platform = cfg['landing_platform']
+    truth['landing_platform'] = {
+        'x': p['landing_x'], 'y': p['landing_y'],
+        'stroke_m': platform['stroke_mm'] / 1000.0, 'speed_mps': platform['speed_mps'],
+        'size_m': platform['marker_size_mm'] / 1000.0}
     markers = cfg['side_markers']
     marker_x = (world_x(cfg['floor']['strip_length_yf_range_mm'][1], cfg)
                 + markers['marker_size_mm'] / 2000.0)
@@ -655,6 +661,38 @@ def build(config, out_dir, seed, share=None):
                   for i, b in enumerate(boxes)],
     }, indent=2, sort_keys=True))
     return model_dir
+
+
+PLATFORM_MODEL = 'landing_platform'
+
+
+def build_landing_platform(out_dir, mode, share=None):
+    """Copia `models/landing_platform` para `<out_dir>` com o `<mode>` pedido.
+
+    O modo (0 parada, 1 transladando, 2 transladando com pitch) e o que decide
+    quanto vale o pouso no rulebook, e o SDF nao le perfil: como o drone e a
+    arena, o modelo e gerado por execucao e sombreia o do pacote no
+    GAZEBO_MODEL_PATH. Os materiais vem de `model://imav2026_arena`, que ja
+    esta no mesmo diretorio.
+    """
+    mode = int(mode)
+    if mode not in (0, 1, 2):
+        raise ValueError(f'modo da plataforma invalido: {mode}')
+    if share is None:
+        from ament_index_python.packages import get_package_share_directory
+        share = get_package_share_directory('imav_sim')
+    source = Path(share) / 'models' / PLATFORM_MODEL
+    target = Path(out_dir) / PLATFORM_MODEL
+    target.mkdir(parents=True, exist_ok=True)
+    sdf = (source / 'model.sdf').read_text()
+    # So o elemento do plugin (`<mode>N</mode>`): o comentario do cabecalho do
+    # modelo tambem cita "<mode>".
+    found = re.findall(r'<mode>\s*\d+\s*</mode>', sdf)
+    if len(found) != 1:
+        raise ValueError('landing_platform/model.sdf precisa ter exatamente um <mode>N</mode>')
+    (target / 'model.sdf').write_text(sdf.replace(found[0], f'<mode>{mode}</mode>'))
+    shutil.copy2(source / 'model.config', target / 'model.config')
+    return target
 
 
 def main():

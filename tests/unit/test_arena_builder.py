@@ -246,3 +246,14 @@ def test_ground_truth_matches_what_the_model_draws(cfg):
     hot = next(box for box in boxes if box['hot'])
     assert (truth['hotbox']['x'], truth['hotbox']['y']) == (hot['x'], hot['y'])
     assert (truth['hotbox']['half_width'], truth['hotbox']['half_depth']) == (0.18, 0.275)
+
+
+@pytest.mark.parametrize('mode', [0, 1, 2])
+def test_the_landing_platform_is_generated_with_the_mode_of_the_profile(tmp_path, mode):
+    """O modo decide quanto vale o pouso (1 / 1.5 / 2 pt) e o SDF nao le perfil."""
+    model = arena_builder.build_landing_platform(tmp_path, mode, share=SHARE)
+    root = ET.parse(model / 'model.sdf').getroot()
+    assert root.find(".//plugin[@name='moving_platform']/mode").text == str(mode)
+    assert (model / 'model.config').is_file()
+    with pytest.raises(ValueError):
+        arena_builder.build_landing_platform(tmp_path, 3, share=SHARE)

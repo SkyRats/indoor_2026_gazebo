@@ -749,6 +749,109 @@ course_entry:
 precision_land:
   _owner: imav_autonomy/mission/precision_land.py
   _kind: ros
+  target:
+    type: str
+    unit: '-'
+    meaning: 'onde pousar - side_markers (os dois ArUcos fixos do fim das passagens) ou platform (a plataforma movel do rulebook, ArUco id 1)'
+    choices: [side_markers, platform]
+    safety: 'platform exige voltar ~9 m ate o inicio da arena, virado de frente para o destino'
+    evidence: 'Rulebook V5 4.3.3: 1 pt plataforma fixa, 1.5 transladando, 2 com pitch; ADR 0025'
+  marker_size_m:
+    type: float
+    unit: m
+    meaning: 'lado do marcador ArUco; a altura camera-marcador sai do tamanho dele na imagem'
+    min: 0.05
+    max: 2.0
+    safety: 'tamanho errado escala o erro em metros da centralizacao pelo mesmo fator'
+    evidence: 'Rulebook V5: marcadores de 80 x 80 cm'
+  platform_ahead_m:
+    type: float
+    unit: m
+    meaning: 'distancia a frente da pose de decolagem do centro do curso da plataforma movel'
+    min: -5.0
+    max: 20.0
+    safety: 'errado leva o veiculo a procurar a plataforma no lugar errado'
+    evidence: 'arena gerada: plataforma em (0; -4.5) com a decolagem na origem (Fig. 7: 1300 mm da borda direita, 1000 mm da inferior)'
+  platform_right_m:
+    type: float
+    unit: m
+    meaning: 'distancia a DIREITA da pose de decolagem do centro do curso da plataforma'
+    min: -10.0
+    max: 10.0
+    safety: 'idem'
+    evidence: '4.5 m: Xf 5700 contra Xf 1200 da decolagem'
+  platform_marker_id:
+    type: float
+    unit: '-'
+    meaning: 'id 5x5 do marcador da plataforma de pouso'
+    min: 0
+    max: 249
+    safety: 'id errado nunca e adquirido'
+    evidence: 'Rulebook V5 Fig. 7: Aruco Id1'
+  platform_transit_height:
+    type: float
+    unit: m
+    meaning: 'altura sobre o CHAO na volta ate a plataforma e na aquisicao'
+    min: 0.8
+    max: 3.0
+    safety: 'o prato fica 0.66 m acima do chao: baixo demais o marcador de 0.80 m nao cabe no quadro; o teto do escudo e 2.5 m'
+    evidence: '2.0 m: 1.34 m sobre o prato, quadro de 2.7 x 2.0 m, cobre o curso de 1 m inteiro'
+  platform_stroke_m:
+    type: float
+    unit: m
+    meaning: 'curso pico-a-pico da plataforma, na lateral'
+    min: 0.0
+    max: 3.0
+    safety: 'curso errado compromete a descida perto de uma ponta, onde o prato inverte'
+    evidence: 'Rulebook V5 Fig. 7: linear stroke 1 m'
+  platform_speed_mps:
+    type: float
+    unit: m/s
+    meaning: 'velocidade de translacao da plataforma; da camera aproveita-se so o SENTIDO do movimento'
+    min: 0.0
+    max: 1.0
+    safety: 'errada, a antecipacao erra pelo mesmo tanto durante a descida sem camera'
+    evidence: 'Rulebook V5 4.2.2: translation at 0.1 m/s'
+  commit_margin_m:
+    type: float
+    unit: m
+    meaning: 'curso minimo a frente do prato, na direcao em que ele vai, para comprometer a descida sem camera'
+    min: 0.0
+    max: 1.5
+    safety: 'pequeno demais: o prato inverte durante a descida cega e o toque cai fora do centro'
+    evidence: '0.35 m: ~2.2 s de descida de 0.9 a 0.25 m a 0.3 m/s, a 0.1 m/s = 0.22 m, mais folga'
+  lead_time_s:
+    type: float
+    unit: s
+    meaning: 'quanto a frente do marcador o veiculo mira na descida final, em tempo de movimento do prato'
+    min: 0.0
+    max: 5.0
+    safety: 'grande demais pousa adiantado; zero pousa atrasado pelo tempo do LAND'
+    evidence: '0.8 s: o LAND final de ~0.25 m leva ~1 s a velocidade de pouso do ArduPilot'
+  tilt_observe_s:
+    type: float
+    unit: s
+    meaning: 'quanto tempo o marcador da plataforma e observado antes de concluir que o prato NAO arfa (modo 0/1 do rulebook)'
+    min: 1.0
+    max: 20.0
+    safety: 'curto demais pode tomar por parado um prato que arfa, e o toque cai numa rampa'
+    evidence: '3 s: em qualquer janela de 3 s um pitch de +-15 graus com periodo de 8 s excursiona >= 9 graus'
+  tilt_span_deg:
+    type: float
+    unit: graus
+    meaning: 'excursao pico a pico do pitch medido pela camera acima da qual o prato e tratado como arfando'
+    min: 1.0
+    max: 30.0
+    safety: 'alto demais ignora o pitch; baixo demais o ruido dos cantos vira pitch e o toque espera um nivel que nao existe'
+    evidence: '6 graus: entre o ruido do modo 1 (~2-3 graus, com a inclinacao do proprio veiculo) e os >= 9 graus do modo 2'
+  touchdown_lead_s:
+    type: float
+    unit: s
+    meaning: 'antecedencia com que a cadeia entrega (done) em relacao ao instante previsto de prato nivelado: corte de motores mais queda'
+    min: 0.0
+    max: 2.0
+    safety: 'errado em 0.3 s sao ~3.5 graus de prato no toque'
+    evidence: '0.35 s: ~0.1 s de status + MAVLink + desarme, ~0.17 s de queda de 0.14 m, folga'
   markers_ahead_m:
     type: float
     unit: m
@@ -2924,6 +3027,15 @@ sim_arena:
   _owner: imav_bringup/sim.launch.py
   _kind: launch
   _targets: [sim]
+  landing_platform_mode:
+    type: int
+    unit: '-'
+    meaning: 'modo da plataforma de pouso movel - 0 parada, 1 transladando a 0.1 m/s, 2 transladando com pitch de 15 graus'
+    min: 0
+    max: 2
+    safety: 'so simulacao; muda quanto vale o pouso (1 / 1.5 / 2 pt) e quao dificil ele e'
+    evidence: 'Rulebook V5 4.2.2; models/landing_platform (plugin MovingPlatformPlugin)'
+    targets: [sim]
   hotbox_seed:
     type: int
     unit: '-'

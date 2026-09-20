@@ -1,0 +1,6 @@
+# O mesmo circuito do sim_m3_circuit_platform com a plataforma no modo 2 do
+# rulebook: translacao a 0,1 m/s MAIS pitch de +-15 graus (2 pt de bonus por
+# missao do voo, contra 1,5 pt so transladando). Nada mais muda (ADR 0025).
+extends: sim_m3_circuit_platform
+sim_arena:
+  landing_platform_mode: 2

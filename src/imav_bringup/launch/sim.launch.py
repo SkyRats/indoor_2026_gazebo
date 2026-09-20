@@ -129,6 +129,8 @@ def _setup(context, *args, **kwargs):
     arena_config = arena_builder.load_config(imav_sim_share / 'config' / 'imav2026_arena.yaml')
     seed = profile['sim_arena']['hotbox_seed'] or random.SystemRandom().randint(1, _SEED_MAX)
     arena_model_dir = arena_builder.build(arena_config, run_dir / 'models', seed)
+    arena_builder.build_landing_platform(
+        run_dir / 'models', profile['sim_arena']['landing_platform_mode'])
     environment = _gazebo_env(profile, model_dir.parent)
     world = imav_sim_share / 'worlds' / settings['world']
     if not world.is_file():

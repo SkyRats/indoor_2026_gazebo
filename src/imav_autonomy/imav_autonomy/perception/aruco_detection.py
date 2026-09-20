@@ -36,7 +36,9 @@ else:
 
 
 def detect_markers(image):
-    """[{id, centre_px: [u, v], side_px}] de cada marcador inteiro no quadro."""
+    """[{id, centre_px: [u, v], side_px, corners_px}] de cada marcador inteiro no
+    quadro. Os cantos vem na ordem do marcador (nao da imagem): o par de bordas
+    0/2 e o par 1/3 sao sempre os mesmos lados do marcador fisico."""
     grey = image if image.ndim == 2 else cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
     corners, ids, _ = _detect(grey)
     if ids is None:
@@ -47,5 +49,6 @@ def detect_markers(image):
         sides = [float(np.linalg.norm(points[i]-points[(i+1) % 4])) for i in range(4)]
         centre = points.mean(axis=0)
         found.append({'id': int(marker_id), 'centre_px': [float(centre[0]), float(centre[1])],
-                      'side_px': float(np.mean(sides))})
+                      'side_px': float(np.mean(sides)),
+                      'corners_px': [[float(u), float(v)] for u, v in points]})
     return found
