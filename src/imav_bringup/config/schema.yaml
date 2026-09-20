@@ -594,7 +594,12 @@ thermal_detection:
     min: -40.0
     max: 500.0
     safety: baixo demais confunde o ambiente com o alvo; alto demais perde o alvo
-    evidence: 50 degC fica 15 degC abaixo da caixa sintetica e 23 degC acima das demais
+    evidence: 'Rulebook V5: mancha quente da Missao 3 fica entre 50 e 80 degC; 50
+      era o proprio limite inferior da regra e o sensor termico 32x24 a ~1 m pode
+      ler abaixo disso numa caixa de 50-55 degC. Baixado para 40 degC de margem;
+      min_delta_celsius continua exigindo 15 degC acima do fundo do quadro. Na
+      cena sintetica, 40 degC fica 25 degC abaixo da caixa quente e 13 degC acima
+      das demais'
   min_delta_celsius:
     type: float
     unit: degC
