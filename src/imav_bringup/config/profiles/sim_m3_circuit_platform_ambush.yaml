@@ -1,0 +1,7 @@
+# O mesmo voo do sim_m3_circuit_platform (prato transladando a 0,1 m/s), pousando
+# por EMBOSCADA em vez de perseguicao: o veiculo acha o prato, fica parado sobre
+# o meio do curso vendo-o de cima, e desce cronometrado para chegar embaixo junto
+# com o centro dele; ali quem voa corta os motores (ADR 0026).
+extends: sim_m3_circuit_platform
+precision_land:
+  platform_strategy: ambush

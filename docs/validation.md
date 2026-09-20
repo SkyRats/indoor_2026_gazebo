@@ -184,6 +184,31 @@ arfando ±15°** (modo 2 do rulebook).
 Regressão do alvo fixo (`sim_m3_circuit_land`) depois destas mudanças:
 `20260920T075956` PASS, 1,4 cm do ArUco lateral.
 
+### Emboscada: esperar parado e deixar o prato vir
+
+`precision_land.platform_strategy: ambush` ([ADR 0026](adr/0026-pouso-na-plataforma-por-emboscada.md)),
+perfis `sim_m3_circuit_platform_ambush` (modo 1) e
+`sim_m3_circuit_platform_pitch_ambush` (modo 2).
+
+| run | modo | resultado | ao centro do prato | observação |
+|---|---|---|---|---|
+| `20260920T083202` | 1 | PASS | 0,073 m | escala do marcador 0,80 e idade da imagem não descontada |
+| `20260920T083633` | 1 | PASS | 0,106 m | idem |
+| `20260920T084226` | 2 | PASS | 0,055 m | idade descontada; prato a 0,3° no toque |
+| `20260920T084640` | 2 | PASS | 0,074 m | idem |
+| `20260920T085243` | 1 | PASS | 0,034 m | `marker_size_m` 0,64 (o quadrado que o detector mede) |
+| `20260920T085654` | 2 | PASS | 0,088 m | idem |
+| `20260920T091130` | 2 | PASS | 0,055 m | medido 10 s depois do corte |
+| `20260920T091613` | 1 | PASS | 0,048 m | medido 10 s depois do corte |
+
+Regressão da estratégia `follow` com a escala corrigida e a medida de 10 s:
+`20260920T090137` (modo 1) PASS, 0,019 m; `20260920T090626` (modo 2) PASS,
+0,118 m.
+
+A partir de `20260920T090137` o avaliador mede a plataforma 10 s depois do corte
+de motores (mais que um ciclo de pitch), não 1 s: pousar e escorregar para fora
+não conta.
+
 Poucos voos por modo: mostram que funciona, não medem taxa de sucesso. O poste
 de trás do quadro de tubos continua sendo a menor margem do circuito.
 

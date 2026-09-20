@@ -1,0 +1,5 @@
+# Emboscada (ADR 0026) com o prato no modo 2: translacao MAIS pitch de +-15
+# graus. O ponto de espera e onde o prato estara num instante de nivel.
+extends: sim_m3_circuit_platform_ambush
+sim_arena:
+  landing_platform_mode: 2

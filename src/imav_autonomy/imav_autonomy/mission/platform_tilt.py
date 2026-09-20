@@ -18,9 +18,11 @@ ruido dos cantos. O encurtamento (cos t = 0,97) nao serve: nao tem sinal e e
 fraco. Os dois pares de bordas sao medidos; o eixo do pitch e fixo no prato, e
 vale o par que oscila.
 
-**Fase.** Cruzamentos por zero do seno filtrado; o meio periodo e o intervalo
-medio entre eles (o rulebook nao fixa o periodo, por isso e medido). Sem dois
-cruzamentos nao ha previsao.
+**Fase.** Cruzamentos por zero do seno filtrado, descontado o atraso do filtro;
+o meio periodo sai dos intervalos entre eles (o rulebook nao fixa o periodo, por
+isso e medido). Buracos na deteccao nao sao interpolados, e um intervalo que
+engoliu um cruzamento conta como dois meios periodos. Sem dois cruzamentos nao
+ha previsao.
 """
 import math
 
@@ -31,6 +33,10 @@ WINDOW_S = 16.0
 ALPHA = 0.35
 #: Cruzamentos mais proximos que isto sao o mesmo, repicado pelo ruido.
 SAME_CROSSING_S = 1.0
+#: Buraco entre amostras acima do qual nao se interpola nada: parado sobre o
+#: curso (emboscada) o marcador sai do quadro nas pontas por segundos, e uma
+#: reta atraves de um pedaco de senoide poe o cruzamento no lugar errado.
+GAP_S = 0.5
 
 
 def tilt_sines(corners_px, height_m, marker_size_m):
@@ -55,7 +61,7 @@ class TiltPhase:
             return
         if self.samples and stamp <= self.samples[-1][0]:
             return
-        if self.samples:
+        if self.samples and stamp-self.samples[-1][0] <= GAP_S:
             _, a, b = self.samples[-1]
             sines = (a+ALPHA*(sines[0]-a), b+ALPHA*(sines[1]-b))
         self.samples.append((stamp, sines[0], sines[1]))
@@ -89,10 +95,15 @@ class TiltPhase:
             return []
         i = self.axis()
         raw = []
+        steps = [b[0]-a[0] for a, b in zip(self.samples, self.samples[1:]) if b[0]-a[0] <= GAP_S]
+        # O filtro exponencial atrasa o sinal de (1-a)/a amostras.
+        lag = (1-ALPHA)/ALPHA*(sum(steps)/len(steps)) if steps else 0.0
         for before, after in zip(self.samples, self.samples[1:]):
+            if after[0]-before[0] > GAP_S:
+                continue
             if before[i] == 0.0 or before[i]*after[i] < 0:
                 fraction = before[i]/(before[i]-after[i]) if before[i] != after[i] else 0.0
-                raw.append(before[0]+fraction*(after[0]-before[0]))
+                raw.append(before[0]+fraction*(after[0]-before[0])-lag)
         merged = []
         for stamp in raw:
             if merged and stamp-merged[-1][-1] < SAME_CROSSING_S:
@@ -105,7 +116,11 @@ class TiltPhase:
         crossings = self.crossings()
         if len(crossings) < 2:
             return None
-        return (crossings[-1]-crossings[0])/(len(crossings)-1)
+        # Um cruzamento pode ter caido num buraco: cada intervalo vale um numero
+        # inteiro de meios periodos, contado pelo menor intervalo visto.
+        gaps = [b-a for a, b in zip(crossings, crossings[1:])]
+        counts = [max(1, round(gap/min(gaps))) for gap in gaps]
+        return sum(gaps)/sum(counts)
 
     def next_level(self, after):
         """Primeiro instante >= `after` em que o prato passa pelo nivel."""

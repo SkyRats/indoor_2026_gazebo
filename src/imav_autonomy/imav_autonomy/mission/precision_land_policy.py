@@ -48,6 +48,10 @@ from .platform_tilt import TiltPhase, tilt_sines
 
 STAGES = ('waiting', 'transit', 'acquire', 'centre', 'descend', 'done')
 TARGETS = ('side_markers', 'platform')
+#: Como pousar na plataforma movel. `follow` acompanha o prato na descida;
+#: `ambush` fica PARADO num ponto do curso, vendo o prato de cima, e desce
+#: cronometrado para chegar embaixo junto com o centro dele (ADR 0026).
+STRATEGIES = ('follow', 'ambush')
 
 #: Amostras seguidas do marcador alvo para confiar na deteccao.
 STREAK_REQUIRED = 3
@@ -71,6 +75,19 @@ VELOCITY_CAP = 0.30
 #: Inclinacao do veiculo acima da qual a medida do pitch do prato nao conta.
 VEHICLE_LEVEL_DEG = 2.5
 FINAL_DESCENT_MIN = 0.08
+#: Emboscada: o que a descida real demora alem da rampa ideal (aceleracao do
+#: autopiloto; medido nos voos de 20/set: ~3,0 s reais para ~1,9 s de rampa).
+#: Chegar cedo so custa espera parada; chegar tarde perde a passagem.
+DESCENT_LAG_S = 1.0
+#: Janela (s) para largar a descida: o laco e de 20 Hz, a camera de ~15 Hz.
+AMBUSH_WINDOW_S = 0.5
+#: Quanto o toque previsto pode distar do instante de prato nivelado (s).
+LEVEL_MATCH_S = 0.3
+#: Sem ver o prato por este tempo, a emboscada desiste e volta a procurar.
+AMBUSH_BLIND_S = 25.0
+#: Rangefinder tao acima do menor ja lido nesta descida quer dizer piso: o
+#: prato nao esta embaixo.
+PLATE_GONE_M = 0.25
 FINAL_DESCENT_GAIN = 0.8
 
 
@@ -92,6 +109,15 @@ def bounce(offset, half):
     o deslocamento que teria sem as pontas."""
     s = (offset+half) % (4*half)
     return s-half if s <= 2*half else 3*half-s
+
+
+def descent_time(height, land_height, speed):
+    """Segundos da rampa da descida final, de `height` ate `land_height`."""
+    elapsed, step = 0.0, 0.02
+    while height > land_height and elapsed < 60.0:
+        height -= step*min(speed, FINAL_DESCENT_MIN+FINAL_DESCENT_GAIN*(height-land_height))
+        elapsed += step
+    return elapsed
 
 
 def height_from_marker(side_px, focal_px, marker_size_m):
@@ -128,9 +154,16 @@ def ground_offset(centre_px, image_size, focal_px, height_m):
 class PrecisionLandPolicy:
     """Everything about *when to do what*; nothing about how it gets there."""
 
-    def __init__(self, settings, target='side_markers'):
+    def __init__(self, settings, target='side_markers', strategy='follow'):
         if target not in TARGETS:
             raise ValueError('target desconhecido: '+str(target))
+        if strategy not in STRATEGIES:
+            raise ValueError('platform_strategy desconhecida: '+str(strategy))
+        self.strategy = strategy
+        self.ambush_point = None    # onde espera parado (odom)
+        self.ambush_planned_for = None  # instante de nivel para o qual o ponto foi escolhido
+        self.touch_at = None        # instante previsto do toque
+        self.descend_from = None    # menor rangefinder lido na descida em curso
         self.settings = settings
         self.target_kind = target
         self.stage = 'waiting'
@@ -452,7 +485,145 @@ class PrecisionLandPolicy:
         vx, vy = velocity
         return vx*math.cos(yaw)+vy*math.sin(yaw), -vx*math.sin(yaw)+vy*math.cos(yaw)
 
+    def ambushing(self):
+        return self.target_kind == 'platform' and self.strategy == 'ambush'
+
+    def along(self, point):
+        """Coordenada de `point` no eixo do curso, a partir do centro nominal."""
+        ax, ay = self.stroke_axis()
+        return (point[0]-self.nominal[0])*ax+(point[1]-self.nominal[1])*ay
+
+    def descent_needs(self):
+        """Segundos entre largar a descida e o toque. O rangefinder vale quando
+        le o prato (menor que a altura pela camera); senao a da camera, que
+        erra para mais — e para mais e o lado seguro."""
+        height = self.marker_height
+        if self.height_fresh() and self.height < height:
+            height = self.height
+        return (descent_time(height, self.settings['land_height'], self.settings['descent_speed'])
+                + DESCENT_LAG_S+self.settings['touchdown_lead_s'])
+
+    def plan_ambush(self):
+        """Prato que arfa: o toque precisa de prato EMBAIXO e NIVELADO no mesmo
+        instante. No meio do curso isso pode nunca coincidir (com 8 s de pitch e
+        10 s entre passagens, o prato cruza o meio sempre a +-10,6 graus). Entao
+        o ponto de espera e onde o prato ESTARA num instante de nivel: o
+        primeiro que de tempo de chegar la e descer, longe das pontas."""
+        half = self.settings['platform_stroke_m']/2.0
+        ax, ay = self.stroke_axis()
+        speed = self.marker_velocity[0]*ax+self.marker_velocity[1]*ay
+        if abs(speed) < 1e-6 or self.marker_odom is None:
+            return False
+        now, here = self.now(), self.along(self.marker_odom)
+        lead_in = self.descent_needs()+AMBUSH_WINDOW_S
+        level = self.tilt.next_level(now+lead_in+3.0)
+        for _ in range(8):
+            if level is None:
+                return False
+            free = here+speed*(level-now)                 # sem as pontas
+            before = here+speed*(level-lead_in-now)
+            same_leg = math.floor((free+half)/(2*half)) == math.floor((before+half)/(2*half))
+            where = bounce(free, half)
+            if same_leg and abs(where) <= half-0.2:
+                self.ambush_point = (self.nominal[0]+where*ax, self.nominal[1]+where*ay)
+                self.ambush_planned_for = level
+                return True
+            level = self.tilt.next_level(level+0.5)
+        return False
+
+    def ambush(self):
+        """Espera PARADO, na altura em que a camera ainda enquadra o marcador, e
+        larga a descida quando o tempo ate o centro do prato passar por baixo e o
+        tempo de descer. Nao persegue nada."""
+        ax, ay = self.stroke_axis()
+        fresh = self.fresh_marker() and self.marker_odom is not None and self.marker_height
+        if self.ambush_point is None:
+            self.ambush_point = self.nominal
+        if fresh:
+            self.lost_since = None
+            # O prato nao anda de lado: a coordenada transversal do ponto de
+            # espera e a medida, nao a da odometria desde a decolagem.
+            off = (self.marker_odom[0]-self.ambush_point[0], self.marker_odom[1]-self.ambush_point[1])
+            slip = off[0]*ax+off[1]*ay
+            self.ambush_point = (self.ambush_point[0]+0.2*(off[0]-slip*ax),
+                                 self.ambush_point[1]+0.2*(off[1]-slip*ay))
+        else:
+            self.lost_since = self.lost_since or time.monotonic()
+            if time.monotonic()-self.lost_since >= AMBUSH_BLIND_S:
+                self.streak, self.ambush_point = 0, None
+                self.advance('acquire')
+                return (0.0, 0.0, 0.0, 0.0), 'MARCADOR_PERDIDO'
+        ahead, left = self.body_error(self.ambush_point)
+        self.error_m = (ahead, left)
+        gain, cap = self.settings['centre_gain'], self.settings['max_centre_speed']
+        vx, vy = clamp(gain*ahead, cap), clamp(gain*left, cap)
+        vz = (clamp(VERTICAL_GAIN*(self.settings['ambush_height']-self.marker_height),
+                    self.settings['descent_speed']) if fresh else 0.0)
+        hold = (vx, vy, vz, 0.0)
+        tilting = self.plate_tilting()
+        if tilting is None or (tilting and self.tilt.half_period() is None):
+            return hold, 'MEDINDO_PITCH_DO_PRATO'
+        if tilting and (self.ambush_planned_for is None
+                        or self.now() > self.ambush_planned_for-self.descent_needs()+AMBUSH_WINDOW_S):
+            if fresh and not self.plan_ambush():
+                return hold, 'ESCOLHENDO_PONTO_DE_ESPERA'
+            return hold, 'INDO_PARA_O_PONTO_DE_ESPERA'
+        settled = (math.hypot(ahead, left) <= self.settings['tolerance']
+                   and fresh and abs(self.marker_height-self.settings['ambush_height']) <= 0.15)
+        if not settled:
+            return hold, 'ESPERANDO_O_PRATO'
+        speed = self.marker_velocity[0]*ax+self.marker_velocity[1]*ay
+        gap = self.along(self.ambush_point)-self.along(self.marker_odom)
+        if abs(speed) < 1e-6 or gap*speed <= 0:
+            return hold, 'ESPERANDO_O_PRATO'                   # parado, ou indo embora
+        # A posicao do marcador e a do instante da IMAGEM: ate ser usada o prato
+        # ja andou. Sem descontar, o toque saiu 0,5 s atrasado, com o prato 7 cm
+        # adiante (run 20260920T083202).
+        arrives_in, needs = gap/speed-(self.now()-self.marker_stamp), self.descent_needs()
+        if not needs-AMBUSH_WINDOW_S <= arrives_in <= needs:
+            return hold, 'ESPERANDO_O_PRATO'
+        touch = self.now()+arrives_in
+        if tilting:
+            level = self.tilt.next_level(touch-LEVEL_MATCH_S)
+            if level is None or level > touch+LEVEL_MATCH_S:
+                return hold, 'PASSAGEM_SEM_PRATO_NIVELADO'
+            touch = level
+        self.touch_at, self.locked, self.locked_velocity = touch, self.ambush_point, (0.0, 0.0)
+        self.locked_at, self.descend_from = self.now(), self.height if self.height_fresh() else None
+        self.advance('descend')
+        return (vx, vy, 0.0, 0.0), 'DESCIDA_LARGADA'
+
+    def ambush_descend(self):
+        ahead, left = self.body_error(self.locked)
+        self.error_m = (ahead, left)
+        cap = self.settings['max_centre_speed']
+        vx, vy = clamp(POSITION_GAIN*ahead, cap), clamp(POSITION_GAIN*left, cap)
+        if not self.height_fresh():
+            return (vx, vy, 0.0, 0.0), 'SEM_RANGEFINDER'
+        remaining = self.touch_at-self.settings['touchdown_lead_s']-self.now()
+        self.descend_from = min(self.height, self.descend_from or math.inf)
+        gone = self.height > self.descend_from+PLATE_GONE_M
+        low = self.height <= self.settings['land_height']
+        if gone or remaining < -AMBUSH_WINDOW_S or (remaining <= 0.0 and not low
+                                                   and self.height > self.settings['land_height']+0.04):
+            # O rangefinder ve o piso (o prato nao veio) ou a hora passou sem o
+            # veiculo estar embaixo: nao se corta motor no escuro. Sobe e espera
+            # a proxima passagem.
+            self.ambush_planned_for = None
+            self.advance('centre')
+            return (vx, vy, 0.0, 0.0), 'PASSAGEM_PERDIDA'
+        if remaining <= 0.0:
+            self.advance('done')
+            return (vx, vy, 0.0, 0.0), 'NA_ALTURA_DE_POUSO'
+        if low:
+            return (vx, vy, 0.0, 0.0), 'AGUARDANDO_O_PRATO_EMBAIXO'
+        vz = min(self.settings['descent_speed'], FINAL_DESCENT_MIN
+                 + FINAL_DESCENT_GAIN*(self.height-self.settings['land_height']))
+        return (vx, vy, -vz, 0.0), 'DESCENDO_PARADO'
+
     def centre(self):
+        if self.ambushing():
+            return self.ambush()
         if not self.fresh_marker():
             self.lost_since = self.lost_since or time.monotonic()
             if time.monotonic()-self.lost_since >= self.settings['lost_timeout']:
@@ -522,6 +693,8 @@ class PrecisionLandPolicy:
         return (target[0]+shift*ax, target[1]+shift*ay), (-vx, -vy)
 
     def descend(self):
+        if self.ambushing():
+            return self.ambush_descend()
         # Enquanto o marcador ainda aparece, a trava e refeita; depois vale a
         # previsao: onde estava + velocidade x tempo decorrido, adiantada de
         # `lead_time_s` para o toque cair sobre o centro e nao atras dele.

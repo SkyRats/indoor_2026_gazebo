@@ -40,9 +40,11 @@ class PrecisionLand(Base, PrecisionLandPolicy):
             'marker_size_m', 'platform_ahead_m', 'platform_right_m', 'platform_marker_id',
             'platform_transit_height', 'platform_stroke_m', 'platform_speed_mps',
             'commit_margin_m', 'lead_time_s', 'tilt_observe_s', 'tilt_span_deg',
-            'touchdown_lead_s'])
+            'touchdown_lead_s', 'ambush_height'])
         self.declare_parameter('target', rclpy.Parameter.Type.STRING)
-        PrecisionLandPolicy.__init__(self, self.settings, self.get_parameter('target').value)
+        self.declare_parameter('platform_strategy', rclpy.Parameter.Type.STRING)
+        PrecisionLandPolicy.__init__(self, self.settings, self.get_parameter('target').value,
+                                     self.get_parameter('platform_strategy').value)
         self.pub = self.create_publisher(String, '/autonomy/proposals/precision', 10)
         self.status = self.create_publisher(String, '/autonomy/precision_land/status', 10)
         self.create_subscription(String, '/autonomy/hotbox_seek/status', self.on_hotbox_seek, 10)
@@ -91,6 +93,10 @@ class PrecisionLand(Base, PrecisionLandPolicy):
             'marker_height_m': self.marker_height,
             'marker_velocity': list(self.marker_velocity),
             'course_remaining_m': self.course_remaining() if self.origin is not None else None,
+            'strategy': self.strategy,
+            'marker_age_s': self.now()-self.marker_stamp if self.marker is not None else None,
+            'ambush': {'point': None if self.ambush_point is None else list(self.ambush_point),
+                       'touch_in_s': None if self.touch_at is None else self.touch_at-self.now()},
             'plate_tilt': {'tilting': self.plate_tilting(),
                            'span_deg': self.tilt.span_deg(),
                            'half_period_s': self.tilt.half_period(),

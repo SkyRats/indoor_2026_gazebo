@@ -312,6 +312,8 @@ course_entry:
 
 precision_land:
   target: side_markers
+  platform_strategy: follow
+  ambush_height: 1.20
   # Arena gerada do Rulebook V5: os dois ArUcos do fim das passagens ficam
   # 9.10 m a frente da decolagem; o esquerdo (id 2) na linha dela, o direito
   # (id 3) 4.5 m a direita. Vai ao mais proximo de onde o cone foi solto.

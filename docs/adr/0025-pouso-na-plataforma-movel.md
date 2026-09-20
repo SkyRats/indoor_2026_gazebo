@@ -79,7 +79,8 @@ decolagem — ~9 m de volta a partir do círculo das caixas.
    Prato que não arfa (modos 0 e 1) não espera nada. Perfil
    `sim_m3_circuit_platform_pitch`.
 10. **Avaliador:** o toque é medido contra a pose do elo `plate` na verdade do
-   Gazebo, 1 s depois do corte, e o veículo tem de estar **em cima** do prato;
+   Gazebo, 1 s depois do corte e de novo 10 s depois (mais que um ciclo de
+   pitch; vale a segunda — pousar e escorregar para fora não conta), e o veículo tem de estar **em cima** do prato;
    PASS até 0,25 m do centro (o prato tem 0,40 m de meia-largura).
 
 ## Evidência

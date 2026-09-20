@@ -35,9 +35,9 @@ def policy(stage='waiting', x=8.7, y=-2.3, target='side_markers', **overrides):
     return p
 
 
-def side_px(height_m):
-    """Lado aparente do marcador de 0.80 m visto de `height_m` (pinhole)."""
-    return FOCAL*SETTINGS['marker_size_m']/height_m
+def side_px(height_m, size_m=None):
+    """Lado aparente do quadrado do marcador visto de `height_m` (pinhole)."""
+    return FOCAL*(SETTINGS['marker_size_m'] if size_m is None else size_m)/height_m
 
 
 def see(p, marker_id, centre=(319.5, 239.5), n=STREAK_REQUIRED, height=1.5, stamp=None):
@@ -45,7 +45,8 @@ def see(p, marker_id, centre=(319.5, 239.5), n=STREAK_REQUIRED, height=1.5, stam
         p.on_aruco(NS(data=json.dumps({
             'stamp': (p.now() if stamp is None else stamp+i*1e-3), 'image_size': list(SIZE),
             'focal_px': FOCAL,
-            'markers': [{'id': marker_id, 'centre_px': list(centre), 'side_px': side_px(height)}]})))
+            'markers': [{'id': marker_id, 'centre_px': list(centre),
+                         'side_px': side_px(height, p.settings['marker_size_m'])}]})))
 
 
 def test_the_baton_is_the_cone_released_not_just_the_search_ending():

@@ -756,14 +756,29 @@ precision_land:
     choices: [side_markers, platform]
     safety: 'platform exige voltar ~9 m ate o inicio da arena, virado de frente para o destino'
     evidence: 'Rulebook V5 4.3.3: 1 pt plataforma fixa, 1.5 transladando, 2 com pitch; ADR 0025'
+  platform_strategy:
+    type: str
+    unit: '-'
+    meaning: 'como pousar na plataforma movel - follow (acompanha o prato na descida) ou ambush (espera parado num ponto do curso e desce cronometrado para o prato chegar embaixo)'
+    choices: [follow, ambush]
+    safety: 'ambush toca com 0.1 m/s de velocidade relativa e depende do rangefinder confirmar o prato embaixo; follow depende de prever o prato na descida cega'
+    evidence: 'ADR 0025 (follow) e ADR 0026 (ambush)'
+  ambush_height:
+    type: float
+    unit: m
+    meaning: 'altura camera-marcador (pelo tamanho na imagem) em que a emboscada espera parada, ainda enquadrando o marcador'
+    min: 0.9
+    max: 2.5
+    safety: 'baixa demais o marcador de 0.80 m sai do quadro de 90 graus antes da hora de largar a descida; alta demais alonga a descida cega'
+    evidence: '1.20 m: ~1.0 m reais sobre o prato, quadro de +-1.0 m; o marcador (+-0.34 m) cabe ate 0.66 m do ponto de espera, 6.6 s antes de passar'
   marker_size_m:
     type: float
     unit: m
-    meaning: 'lado do marcador ArUco; a altura camera-marcador sai do tamanho dele na imagem'
+    meaning: 'lado do QUADRADO PRETO do marcador ArUco, que e o que o detector mede (nao o da placa com a margem branca); a altura camera-marcador sai do tamanho dele na imagem'
     min: 0.05
     max: 2.0
     safety: 'tamanho errado escala o erro em metros da centralizacao pelo mesmo fator'
-    evidence: 'Rulebook V5: marcadores de 80 x 80 cm'
+    evidence: 'Rulebook V5: marcadores de 80 x 80 cm; nas texturas da arena o quadrado detectado e 0.799 do lado (0.639 m), medido em 20/set/2026. 0.80 infla alturas e distancias em 25 % - some ao centrar, mas atrasou em ~0.5 s a emboscada (runs 20260920T083202, 084226)'
   platform_ahead_m:
     type: float
     unit: m

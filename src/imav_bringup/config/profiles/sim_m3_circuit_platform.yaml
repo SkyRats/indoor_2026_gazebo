@@ -8,6 +8,12 @@ sim_arena:
   landing_platform_mode: 1
 precision_land:
   target: platform
+  # O detector mede o quadrado preto (0,639 m), nao o prato de 0,80 m. As
+  # alturas pela camera abaixo sao as mesmas alturas REAIS de antes: 0,90 e
+  # 1,20 m na escala inflada de 0,80.
+  marker_size_m: 0.64
+  commit_height: 0.72
+  ambush_height: 0.96
   # A volta tem ~9 m a 0,40 m/s mais a guinada de 180 graus.
   stage_timeout: 120.0
   # Prato em movimento: descer mais rapido encurta o trecho sem camera.

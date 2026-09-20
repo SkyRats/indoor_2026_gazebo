@@ -74,6 +74,8 @@ PRECISION_LAND_TOLERANCE_M = 0.20
 #: ficar a no maximo isto do centro do PRATO no instante medido, e em cima dele.
 PLATFORM_LAND_TOLERANCE_M = 0.25
 PLATE_LINK = 'landing_platform::plate'
+#: Quanto tempo o veiculo tem de continuar em cima do prato depois do corte.
+PLATE_SETTLE_S = 10.0
 
 CHAIN = (('bar', 'bar_cross', '/autonomy/bar/status', '/autonomy/bar/enable', 'descend'),
          ('under', 'bar_under', '/autonomy/under/status', '/autonomy/under/enable', 'climb'),
@@ -522,7 +524,14 @@ def main():
                     # contra o centro do marcador escolhido.
                     target = last('precision_land').get('target') or [None, None, None]
                     kind = last('precision_land').get('target_kind', 'side_markers')
-                    node.spin(1.0)      # o prato continua andando: mede depois de parado nele
+                    # O prato continua andando (e, no modo 2, arfando): mede 1 s
+                    # depois do corte e de novo apos PLATE_SETTLE_S, mais que um
+                    # ciclo inteiro de pitch. Pousar e escorregar para fora nao vale.
+                    node.spin(1.0)
+                    first = node.truth[-1]
+                    first_plate = node.plate_truth[-1] if node.plate_truth else None
+                    if kind == 'platform':
+                        node.spin(PLATE_SETTLE_S-1.0)
                     touch = node.truth[-1]
                     if kind == 'platform':
                         plate = node.plate_truth[-1] if node.plate_truth else None
@@ -542,6 +551,9 @@ def main():
                         'error_norm_m': None if error is None else math.hypot(*error),
                         'tolerance_m': tolerance, 'pass': landed, 'target_kind': kind,
                         'on_top_of_target': on_top, 'touchdown_z_m': touch[3],
+                        'settle_s': PLATE_SETTLE_S if kind == 'platform' else 1.0,
+                        'error_after_1s_m': (None if kind != 'platform' or first_plate is None else
+                                             [first[1]-first_plate[1], first[2]-first_plate[2]]),
                         'status': {k: last('precision_land').get(k) for k in
                                    ('completed_stages', 'abort', 'error_m', 'locked')}}
                     if not landed:
