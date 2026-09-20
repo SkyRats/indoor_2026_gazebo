@@ -23,3 +23,8 @@ config/local.env.*
 # Referências locais preservadas fora do histórico Git.
 /Rulebook_IMAV2026_V*.pdf
 /graphify-out/
+
+# Gabaritos gerados pelo arena_builder ao lado do modelo commitado (por semente;
+# os de cada voo ficam em artifacts/runs/<id>/models/).
+src/imav_sim/models/imav2026_arena/hotboxes.json
+src/imav_sim/models/imav2026_arena/babies.json
