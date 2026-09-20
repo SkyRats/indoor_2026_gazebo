@@ -12,6 +12,12 @@
 launch:
   _owner: imav_bringup/sim.launch.py
   _kind: launch
+  vio_observer:
+    type: bool
+    unit: '-'
+    meaning: com localization_provider sitl_gps, sobe tambem o cuVSLAM como observador em /localization/observer/odom (nao alimenta nada; serve para comparar VIO contra o GPS do SITL)
+    safety: nenhum no consome a saida; ligado custa ~75 % de um nucleo e disputa a GPU com o Gazebo
+    evidence: ADR 0013 (observador) e ADR 0028 (medicao de carga em 20/set/2026, run 20260920T121040)
   window_traverse:
     type: bool
     unit: '-'
@@ -171,11 +177,11 @@ launch:
     type: float
     unit: Hz
     meaning: taxa de publicacao de /clock pelo Gazebo
-    min: 60.0
+    min: 20.0
     max: 1000.0
     targets: [sim]
-    safety: relogio lento gera stamps repetidos nos plugins e atraso nos watchdogs
-    evidence: 100 Hz supera as taxas de cameras e de comandos; default do Gazebo observado insuficiente
+    safety: relogio lento gera stamps repetidos nos plugins e atraso nos watchdogs; as tolerancias de carimbo dos nos sao de 50 ms, entao o passo do relogio tem de ficar bem abaixo disso
+    evidence: '50 Hz (passo de 20 ms): cada no com use_sim_time acorda a cada /clock, e a 100 Hz isso era mais da metade dos ~180 despertares/s de cada no rclpy, 20-28 % de um nucleo por no ocioso (ADR 0028). As cameras publicam a <= 30 Hz e a cadeia de comando a 20 Hz'
 
 vehicle:
   _owner: docs e testes de geometria

@@ -116,8 +116,9 @@ Números medidos, resíduo conhecido e custo na odometria em
 ### Ensaios de voo da janela — quatro estágios
 
 Para isolar a VIO e usar GPS no controle, selecionar `sim_m1_gps_hover`
-(decolagem/pairado) ou `sim_m1_gps_align` (alinhamento). O cuVSLAM permanece
-observador em `/localization/observer/odom`; a referência canônica vem do AP.
+(decolagem/pairado) ou `sim_m1_gps_align` (alinhamento). A referência canônica vem
+do AP; para ter o cuVSLAM como observador em `/localization/observer/odom`, ligar
+`launch.vio_observer` no perfil (ADR 0028: desligado por padrão, pelo custo).
 Não executar `set_ekf_origin` nesses perfis: aguardar o fix GPS e a origem
 automática. `VISO_TYPE=0`, a ponte ExternalNav ausente e `BRD_RTC_TYPES=0` ficam
 registrados no `sitl.parm`. Não são perfis de competição ou hardware.

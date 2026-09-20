@@ -164,7 +164,9 @@ desconhecida; failsafe do autopiloto leva a `EMERGENCY`.
 ## Simulação e hardware
 
 Exceção de ensaio: `sitl_gps` usa a pose filtrada do AP como referência
-canônica e mantém cuVSLAM em `/localization/observer/odom`. Não inicia a ponte
+canônica. Com `launch.vio_observer: true` sobe também o cuVSLAM como observador em
+`/localization/observer/odom` (desligado por padrão: nenhum nó o consome e custa
+~75 % de um núcleo, [ADR 0028](adr/0028-carga-da-pilha-medida-e-reduzida.md)). Não inicia a ponte
 ExternalNav e é proibido em hardware. Ver [ADR 0013](adr/0013-gps-sitl-para-isolar-o-voo.md).
 
 | | simulação | hardware |

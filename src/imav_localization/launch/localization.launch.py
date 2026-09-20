@@ -53,8 +53,11 @@ def _setup(context, *args, **kwargs):
         actions.append(Node(package='imav_localization', executable='sitl_gps_reference',
                             name='sitl_gps_reference', output='screen',
                             parameters=[{'use_sim_time': use_sim_time}, profile['sitl_gps_reference']]))
-        actions.append(_include('cuvslam.launch.py', {
-            'profile_file': profile_file, 'output_odom': '/localization/observer/odom'}))
+        # O cuVSLAM como OBSERVADOR (ADR 0013) e opcional: nenhum no o consome, e
+        # so ele custava ~75 % de um nucleo em todo voo com GPS (ADR 0028).
+        if profile['launch']['vio_observer']:
+            actions.append(_include('cuvslam.launch.py', {
+                'profile_file': profile_file, 'output_odom': '/localization/observer/odom'}))
     else:
         actions.append(_include(PROVIDERS[provider], provider_args))
     adapter_remaps = []

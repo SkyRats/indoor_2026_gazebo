@@ -6,6 +6,7 @@
 target: sim
 
 launch:
+  vio_observer: false
   perception: false
   thermal_detection: false
   window_traverse: false
@@ -30,7 +31,7 @@ launch:
   dds_port: 2219
   gazebo_port: 11565
   speedup: 1
-  clock_hz: 100.0
+  clock_hz: 50.0
 
 vehicle:
   envelope_width: 0.333

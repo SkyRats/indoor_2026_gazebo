@@ -45,3 +45,22 @@ def test_garbage_that_fails_full_deserialization_returns_none_without_raising():
     # deserialize_message, que falha com lixo puro. A leitura ruim nao pode
     # derrubar quem protege (invariante 3).
     assert header_stamp_from_raw(b'\x00\x00\x00\x00' + b'\xff' * 40) is None
+
+
+def test_the_camera_is_proved_alive_by_its_camera_info_not_by_receiving_whole_images():
+    """ADR 0028: receber tres imagens 640x480 so para ler o carimbo custava 71 %
+    de um nucleo. O camera_info sai do mesmo driver, no mesmo ciclo, com o mesmo
+    carimbo; a prova de vida fica registrada sob o nome do topico da IMAGEM."""
+    import inspect
+    from types import SimpleNamespace as NS
+    from imav_autonomy import runtime
+    stamps = []
+    node = NS(seen={}, observe_stamp=lambda topic, stamp: stamps.append((topic, stamp)) or True)
+    message = NS(header=NS(stamp=NS(sec=12, nanosec=500_000_000)))
+    runtime.HealthSupervisor.observe_camera_info(node, '/down_cam/image_raw', message)
+    assert stamps == [('/down_cam/image_raw', 12.5)] and '/down_cam/image_raw' in node.seen
+    node = NS(seen={}, observe_stamp=lambda topic, stamp: False)      # carimbo velho ou repetido
+    runtime.HealthSupervisor.observe_camera_info(node, '/down_cam/image_raw', message)
+    assert node.seen == {}
+    source = inspect.getsource(runtime.HealthSupervisor.__init__)
+    assert "'/camera_info'" in source and 'observe_image_raw(t,raw)' not in source

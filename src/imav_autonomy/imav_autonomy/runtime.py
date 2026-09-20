@@ -13,7 +13,7 @@ from rclpy.qos import QoSProfile, ReliabilityPolicy, qos_profile_sensor_data
 from rcl_interfaces.msg import ParameterDescriptor, FloatingPointRange
 from geometry_msgs.msg import TwistStamped
 from nav_msgs.msg import Odometry
-from sensor_msgs.msg import LaserScan, Range, Image
+from sensor_msgs.msg import CameraInfo, LaserScan, Range, Image
 from rosgraph_msgs.msg import Clock as ClockMessage
 from std_msgs.msg import String
 from ardupilot_msgs.msg import Status
@@ -452,12 +452,18 @@ class HealthSupervisor(Base):
                     qos_profile_sensor_data, raw=True,
                     callback_group=self.critical_callbacks)
             elif topic in HEALTH_IMAGE_TOPICS:
-                # So o header interessa aqui; desserializar 640x480 bgr8 a
-                # ~75 Hz so para ler o carimbo custava 56% de CPU (medido em
-                # 14/set/2026). header_stamp_from_raw le o CDR direto.
+                # So o carimbo interessa aqui. Desserializar 640x480 bgr8 a
+                # ~75 Hz custava 56% de CPU (14/set/2026); ler o CDR cru baixou,
+                # mas RECEBER as tres imagens (~80 MB/s copiados para o Python)
+                # ainda custava 71% (20/set/2026, ADR 0028). O camera_info sai
+                # do mesmo driver, no mesmo ciclo e com o mesmo carimbo da
+                # imagem, e tem poucas centenas de bytes: a prova de vida da
+                # camera e a mesma. Fica registrada sob o nome do topico da
+                # imagem, que e o que os perfis e o relatorio de saude conhecem.
                 self.create_subscription(
-                    typ, topic, lambda raw,t=topic: self.observe_image_raw(t,raw),
-                    qos_profile_sensor_data, raw=True,
+                    CameraInfo, topic.rsplit('/', 1)[0]+'/camera_info',
+                    lambda msg,t=topic: self.observe_camera_info(t,msg),
+                    qos_profile_sensor_data,
                     callback_group=self.sensor_callbacks)
             else:
                 qos = (HEALTH_RELIABLE_QOS if topic in HEALTH_RELIABLE_TOPICS
@@ -500,6 +506,10 @@ class HealthSupervisor(Base):
             return False
         self.last_stamps[topic] = stamp
         return True
+
+    def observe_camera_info(self, topic, msg):
+        if self.observe_stamp(topic, stamp_seconds(msg.header.stamp)):
+            self.seen[topic] = time.monotonic()
 
     def observe_image_raw(self, topic, raw):
         stamp = header_stamp_from_raw(raw)
