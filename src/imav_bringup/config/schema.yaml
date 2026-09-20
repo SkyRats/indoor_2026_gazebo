@@ -60,6 +60,12 @@ launch:
     meaning: sobe o comportamento que leva o drone da segunda janela ate a caixa quente e centraliza, pelo bastao do window_traverse
     safety: propoe movimento com base em servo visual; exige window_traverse, thermal_detection e hotbox_release no mesmo perfil
     evidence: ADR 0021
+  room_inspect:
+    type: bool
+    unit: '-'
+    meaning: sobe o detector de bonecos da camera inferior e o comportamento que entra na sala escura, acende os LEDs, conta os bonecos e sai (Missao 2)
+    safety: propoe movimento pela janela da sala por odometria
+    evidence: ADR 0027; Rulebook V5 4.4.3
   perception:
     type: bool
     unit: '-'
@@ -1796,6 +1802,22 @@ perception:
     max: 1
     safety: sem evidencia positiva de fundo, trecho sem textura cercado por superficie proxima vira janela inventada
     evidence: 'ausencia de leitura nao e prova de vao (ADR 0008). O codigo tratava buraco sem retorno como degrau infinito e aceitava, o que produzia quadrado no fundo da cena com muita frequencia'
+  dark_opening_ratio:
+    type: float
+    unit: '-'
+    meaning: 'fracao de um vao SEM profundidade que precisa ser escura na imagem de cor para ele valer como vao de interior escuro (sala escura da Missao 2); so se aplica depois de o room_inspect pedir a travessia'
+    min: 0.3
+    max: 1
+    safety: 'baixa demais aceita trecho sem textura que nao e escuro; e a excecao ao ADR 0008, confinada a travessia da sala'
+    evidence: '0.8; run 20260920T110132: o vao azul da sala nunca virou candidato porque o interior preto nao da profundidade a estereo'
+  dark_opening_value:
+    type: float
+    unit: '-'
+    meaning: 'brilho (maior dos tres canais, 0-255) abaixo do qual um pixel conta como escuro para dark_opening_ratio; nao e luminancia, porque a moldura azul tem luminancia ~29'
+    min: 1.0
+    max: 200.0
+    safety: 'alta demais chama de escuro um painel apenas sombreado'
+    evidence: '40: o interior da sala na camera frontal fica abaixo de 20; o OSB iluminado do hall, acima de 120'
   opening_far_ratio:
     type: float
     unit: '-'
@@ -3061,3 +3083,427 @@ sim_arena:
     evidence: 'imav_sim.arena_builder.sample_hotboxes; 0 sorteia uma semente nova a cada execucao e grava em <run_dir>/models/imav2026_arena/hotboxes.json'
     targets: [sim]
 
+baby_detector:
+  _owner: imav_autonomy/perception/baby_detector.py
+  _kind: ros
+  image_topic:
+    type: str
+    unit: '-'
+    meaning: 'topico de imagem lido - a camera inferior crua ou, na sala escura simulada, a mesma camera com a iluminacao refeita'
+    choices: ['/down_cam/image_raw', '/down_cam/dark/image_raw']
+    safety: 'topico errado ve a cena sem a iluminacao do LED refeita (simulacao) ou nunca publica (topico inexistente); o detector fica sem quadro'
+    evidence: dark_room_camera_sim republica /down_cam/image_raw como /down_cam/dark/image_raw com a escuridao da sala e o LED simulados
+  max_rate:
+    type: float
+    unit: Hz
+    meaning: teto da taxa de deteccao
+    min: 1.0
+    max: 20.0
+    safety: taxa alta demais soma carga de CPU sem ganho, pois o bastao de confirmacao (room_inspect.confirm_frames) ja precisa de varios quadros seguidos
+    evidence: mesma ordem de down_camera_hz (15 Hz)
+  min_luma:
+    type: float
+    unit: '-'
+    meaning: luma (Y de YCrCb) minimo da mascara de pele - descarta o que o LED do drone nao ilumina
+    min: 0.0
+    max: 255.0
+    safety: baixo demais aceita pele no escuro fora do feixe do LED (ruido); alto demais perde boneco na borda do feixe
+    evidence: baby_detection.py, skin_mask; sala so fica iluminada pelo feixe do LED simulado (dark_room_scene.py)
+  cr_min:
+    type: float
+    unit: '-'
+    meaning: limite inferior do canal Cr (YCrCb) da mascara de pele
+    min: 0.0
+    max: 255.0
+    safety: faixa estreita demais perde tom de pele sob o LED; larga demais aceita madeira clara (OSB) como pele
+    evidence: baby_detection.py, skin_mask - faixa classica de deteccao de pele em YCrCb
+  cr_max:
+    type: float
+    unit: '-'
+    meaning: limite superior do canal Cr (YCrCb) da mascara de pele
+    min: 0.0
+    max: 255.0
+    safety: idem cr_min
+    evidence: idem cr_min
+  cb_min:
+    type: float
+    unit: '-'
+    meaning: limite inferior do canal Cb (YCrCb) da mascara de pele
+    min: 0.0
+    max: 255.0
+    safety: idem cr_min
+    evidence: idem cr_min
+  cb_max:
+    type: float
+    unit: '-'
+    meaning: limite superior do canal Cb (YCrCb) da mascara de pele
+    min: 0.0
+    max: 255.0
+    safety: idem cr_min
+    evidence: idem cr_min
+  thin_m:
+    type: float
+    unit: m
+    meaning: abertura morfologica da mascara - tira o que e fino demais para ser membro (frisos de madeira do mesmo tom)
+    min: 0.0
+    max: 0.2
+    safety: curto demais deixa friso de OSB contar como perna; longo demais apaga braco/perna finos do proprio boneco
+    evidence: baby_detection.py, _kernel/detect_babies (abertura MORPH_OPEN)
+  merge_m:
+    type: float
+    unit: m
+    meaning: dilatacao da mascara - funde cabeca, bracos e pernas do MESMO boneco (separados pelo tronco vestido) num componente so
+    min: 0.0
+    max: 0.5
+    safety: curto demais conta um boneco como varios (superconta); longo demais funde dois bonecos proximos num so (subconta)
+    evidence: baby_detection.py, detect_babies (dilatacao antes de connectedComponentsWithStats)
+  min_skin_m2:
+    type: float
+    unit: m^2
+    meaning: area minima de pele conectada de um componente para contar como boneco
+    min: 0.0
+    max: 1.0
+    safety: baixo demais conta ruido isolado como boneco; alto demais perde boneco parcialmente coberto pela roupa
+    evidence: baby_detection.py, detect_babies
+  max_skin_m2:
+    type: float
+    unit: m^2
+    meaning: area maxima de pele conectada de um componente para contar como boneco
+    min: 0.0
+    max: 1.0
+    safety: baixo demais perde boneco grande; alto demais aceita um painel largo de OSB como boneco
+    evidence: baby_detection.py, detect_babies
+  max_extent_m:
+    type: float
+    unit: m
+    meaning: maior lado do retangulo do componente (menos a dilatacao de merge_m) aceito como um boneco
+    min: 0.0
+    max: 2.0
+    safety: curto demais rejeita boneco deitado (~0.45 m); longo demais aceita uma tira comprida de madeira como boneco
+    evidence: baby_detection.py, detect_babies; boneco deitado tem ~0.45 m de comprimento (arena_builder._baby)
+  min_height:
+    type: float
+    unit: m
+    meaning: altura minima pelo rangefinder para uma deteccao ser aceita
+    min: 0.1
+    max: 5.0
+    safety: baixo demais aceita altura perto do choque, onde a camera nao enquadra a sala inteira
+    evidence: baby_detector.py, on_image - mesma logica de min_height/max_height do aruco_detector
+  max_height:
+    type: float
+    unit: m
+    meaning: altura maxima pelo rangefinder para uma deteccao ser aceita
+    min: 0.1
+    max: 5.0
+    safety: alto demais aceita altura em que o boneco (~0.45 m) vira poucos pixels e a mascara de pele se perde no ruido
+    evidence: baby_detector.py, on_image; sala tem teto a 2.5 m (dark_room)
+
+dark_room_camera_sim:
+  _owner: imav_sim/dark_room_camera.py
+  _kind: ros
+  _targets: [sim]
+  dark_gain:
+    type: float
+    unit: '-'
+    meaning: ganho de luz ambiente residual dentro da sala com o LED apagado (a que entra pelas janelas)
+    min: 0.0
+    max: 1.0
+    safety: alto demais a sala nunca fica escura o bastante e o detector enxerga sem o LED, o que o rulebook nao permite
+    evidence: dark_room_scene.py, relight - docstring do modulo
+  led_gain:
+    type: float
+    unit: '-'
+    meaning: ganho do feixe do LED no eixo optico, normalizado em reference_height
+    min: 0.0
+    max: 5.0
+    safety: baixo demais o boneco sob o LED continua escuro demais para a mascara de pele; alto demais estoura o quadro em branco
+    evidence: dark_room_scene.py, beam/relight - docstring do modulo
+  reference_height:
+    type: float
+    unit: m
+    meaning: altura sobre o piso em que o ganho do LED no eixo vale exatamente led_gain
+    min: 0.3
+    max: 3.0
+    safety: errada desloca o ganho medido em toda a faixa de voo da Missao 2 pelo mesmo fator ao quadrado
+    evidence: dark_room_scene.py, beam - normalizado por (cosine*reference_height/height_m)^2
+  beam_half_angle_deg:
+    type: float
+    unit: graus
+    meaning: meio-angulo do feixe do LED - o angulo em que a intensidade cai a metade (cos^n = 0.5)
+    min: 1.0
+    max: 89.0
+    safety: estreito demais so ilumina o centro do quadro e as bordas ficam pretas mesmo com boneco ali; largo demais nao distingue LED de luz ambiente
+    evidence: dark_room_scene.py, beam_exponent - definicao usual de feixe de LED
+  noise_sigma:
+    type: float
+    unit: '-'
+    meaning: desvio padrao do ruido gaussiano do sensor somado a cada pixel
+    min: 0.0
+    max: 50.0
+    safety: baixo demais a imagem simulada fica limpa demais e a mascara de pele fica otimista; alto demais degrada a mascara mesmo sob o LED
+    evidence: dark_room_scene.py, relight
+
+room_inspect:
+  _owner: imav_autonomy/mission/room_inspect.py
+  _kind: ros
+  window_ahead_m:
+    type: float
+    unit: m
+    meaning: plano da parede da frente da sala escura, metros a frente da pose de decolagem
+    min: 0.0
+    max: 20.0
+    safety: errado leva o veiculo a procurar a janela da sala no lugar errado
+    evidence: 'arena gerada (docs/rulebook_v5_arena.md): sala em x 10.5..13.0, y -1.3..1.2; vao azul 0.60 x 0.50 m centrado em y 0.45, z 1.50'
+  window_left_m:
+    type: float
+    unit: m
+    meaning: centro do vao AZUL da parede da sala, a esquerda da pose de decolagem
+    min: -5.0
+    max: 5.0
+    safety: errado deixa o vao fora do quadro da camera frontal na aproximacao
+    evidence: 'arena gerada (docs/rulebook_v5_arena.md): sala em x 10.5..13.0, y -1.3..1.2; vao azul 0.60 x 0.50 m centrado em y 0.45, z 1.50'
+  window_height:
+    type: float
+    unit: m
+    meaning: altura do centro do vao azul da sala
+    min: 0.5
+    max: 2.5
+    safety: errada a travessia cruza fora do vao, contra a parede
+    evidence: 'arena gerada (docs/rulebook_v5_arena.md): sala em x 10.5..13.0, y -1.3..1.2; vao azul 0.60 x 0.50 m centrado em y 0.45, z 1.50'
+  vertical_bias_m:
+    type: float
+    unit: m
+    meaning: 'quanto acima de window_height o veiculo CHEGA diante da parede da sala; quem centra no vao e o window_traverse, e a saida repete a altura em que ele entrou'
+    min: -0.3
+    max: 0.3
+    safety: 'longe da altura do vao, o window_traverse gasta tempo em ALTURA_FORA antes de alinhar'
+    evidence: '0.0: o window_traverse cruzou o vao da sala com o base_link a 1.505 m (run 20260920T111709)'
+  inspect:
+    type: float
+    unit: '-'
+    meaning: '1 = la dentro visita os pontos de vista e conta os bonecos; 0 = so entra, gira e sai'
+    min: 0.0
+    max: 1.0
+    safety: 'ligado alonga o tempo no escuro, onde o VIO nao tem o que rastrear'
+    evidence: 'decisao da equipe em 20/set/2026: primeiro entrar e sair; a contagem depois'
+  camera_left_m:
+    type: float
+    unit: m
+    meaning: 'quanto a camera frontal (esquerda da ZED) fica a esquerda do centro do corpo'
+    min: -0.2
+    max: 0.2
+    safety: 'errado desloca o corpo desse tanto em relacao ao meio do vao na saida'
+    evidence: 'iris_imav.sdf.in: sensor zed_mini_left em y = +0.0315; ZED Mini real: meia base de 63 mm'
+  opening_width_m:
+    type: float
+    unit: m
+    meaning: 'largura do vao azul da sala; da a distancia ate ele pelo tamanho aparente, por dentro'
+    min: 0.3
+    max: 1.5
+    safety: 'errada escala o erro lateral e a distancia que falta para sair'
+    evidence: 'arena gerada e perception.blue_aperture_width: 0.60 m'
+  realign_tolerance_m:
+    type: float
+    unit: m
+    meaning: 'erro lateral ao meio do vao claro abaixo do qual o veiculo esta alinhado para sair'
+    min: 0.005
+    max: 0.2
+    safety: 'a folga lateral do corpo no vao azul e 0.13 m de cada lado'
+    evidence: '0.03 m'
+  realign_settle_s:
+    type: float
+    unit: s
+    meaning: 'tempo seguido alinhado com o vao claro antes de sair'
+    min: 0.1
+    max: 10.0
+    safety: 'curto demais sai numa passagem, nao num equilibrio'
+    evidence: '0.7 s'
+  realign_timeout_s:
+    type: float
+    unit: s
+    meaning: 'sem ver o vao claro por este tempo, sai pela linha da entrada (odometria)'
+    min: 1.0
+    max: 60.0
+    safety: 'longo demais deixa o veiculo parado no escuro, onde o VIO deriva'
+    evidence: '8 s'
+  bright_max_age:
+    type: float
+    unit: s
+    meaning: 'idade maxima de uma vista do vao claro para valer'
+    min: 0.1
+    max: 3.0
+    safety: 'vista velha corrige para onde a janela estava'
+    evidence: '0.6 s'
+  standoff_m:
+    type: float
+    unit: m
+    meaning: distancia do plano da parede em que o veiculo se alinha antes de atravessar
+    min: 0.2
+    max: 3.0
+    safety: curto demais alinha ja dentro da moldura; longo demais alonga a aproximacao sem necessidade
+    evidence: mesma ordem do standoff dos demais comportamentos do circuito (bar_cross, bar_under)
+  inside_m:
+    type: float
+    unit: m
+    meaning: quanto alem do plano da parede a travessia da janela termina
+    min: 0.2
+    max: 2.5
+    safety: curto demais entrega o veiculo ainda na moldura; longo demais aproxima da parede do fundo (2.5 m de profundidade)
+    evidence: sala tem 2.5 m de profundidade em x (dark_room, size_mm 2500)
+  room_centre_ahead_m:
+    type: float
+    unit: m
+    meaning: centro geometrico da sala em x, metros a frente da pose de decolagem
+    min: 0.0
+    max: 20.0
+    safety: errado desloca os quatro pontos de vista da varredura para fora da sala
+    evidence: 'arena gerada: sala em x 10.5..13.0 -> centro 11.75'
+  room_centre_left_m:
+    type: float
+    unit: m
+    meaning: centro geometrico da sala em y, a esquerda da pose de decolagem
+    min: -5.0
+    max: 5.0
+    safety: idem room_centre_ahead_m
+    evidence: 'arena gerada: sala em y -1.3..1.2 -> centro -0.05'
+  survey_height:
+    type: float
+    unit: m
+    meaning: altura pelo rangefinder mantida durante a varredura dos quatro pontos de vista
+    min: 0.3
+    max: 2.3
+    safety: baixo demais o quadro da camera inferior nao cobre a sala inteira; alto demais aproxima do teto (2.5 m) e do sensor termico da Missao 3
+    evidence: quadro da camera inferior precisa cobrir bonecos de ~0.45 m espalhados pela sala de 2.5 x 2.5 m
+  survey_offset_m:
+    type: float
+    unit: m
+    meaning: deslocamento do centro da sala de cada um dos quatro pontos de vista da varredura (centro +- offset em x e em y)
+    min: 0.0
+    max: 1.2
+    safety: curto demais deixa os cantos da sala fora do quadro em todos os quatro pontos; longo demais aproxima da parede
+    evidence: sala de 2.5 x 2.5 m; quatro pontos cobrem os quatro quadrantes
+  dwell_s:
+    type: float
+    unit: s
+    meaning: tempo parado em cada ponto de vista lendo o detector antes de seguir para o proximo
+    min: 0.5
+    max: 15.0
+    safety: curto demais nao acumula confirm_frames antes de mudar de ponto; longo demais gasta tempo de missao
+    evidence: mesma ordem de hotbox_seek.dwell_s, ajustado ao confirm_frames desta missao
+  transit_speed:
+    type: float
+    unit: m/s
+    meaning: teto do P de posicao no deslocamento ate a janela e entre os pontos de vista
+    min: 0.05
+    max: 1.0
+    safety: rapido demais chega oscilando e atrasa a aquisicao dos bonecos
+    evidence: mesma ordem das velocidades de cruzeiro do circuito (course_entry.speed, hotbox_seek.visit_speed)
+  cross_speed:
+    type: float
+    unit: m/s
+    meaning: velocidade de avanco durante a travessia cega da janela da sala
+    min: 0.05
+    max: 1.0
+    safety: rapido demais ultrapassa inside_m antes de o escudo poder vetar a tempo
+    evidence: mesma ordem de bar_cross.crossing_speed
+  arrive_tolerance:
+    type: float
+    unit: m
+    meaning: raio em odom dentro do qual um ponto (alinhamento, travessia, vista) conta como alcancado
+    min: 0.02
+    max: 0.5
+    safety: larga demais entrega o veiculo desalinhado; estreita demais nunca chega por ruido de odom
+    evidence: '0.08 m, mesma ordem de course_entry.arrive_tolerance'
+  height_tolerance:
+    type: float
+    unit: m
+    meaning: erro de altura aceito para dar uma mudanca de altura por terminada
+    min: 0.02
+    max: 0.5
+    safety: larga demais entrega o veiculo fora da altura de varredura esperada
+    evidence: mesma ordem de window_traverse.vertical_tolerance
+  yaw_tolerance:
+    type: float
+    unit: rad
+    meaning: erro de guinada aceito para dar o alinhamento com a janela por terminado
+    min: 0.02
+    max: 0.5
+    safety: larga demais atravessa a janela torto, raspando a moldura
+    evidence: '0.10 rad (~5.7 graus): folga pequena, sem medida de voo desta manobra ainda'
+  confirm_frames:
+    type: float
+    unit: quadros
+    meaning: quantidade de quadros seguidos com deteccao antes de um boneco contar (float porque runtime.Base so declara DOUBLE)
+    min: 1.0
+    max: 30.0
+    safety: baixo demais conta ruido de um quadro como boneco; alto demais perde boneco visto so de relance num ponto de vista
+    evidence: '5 quadros a max_rate do baby_detector: mesma ordem do confirmation_time de hotbox_release em periodos de camera'
+  merge_m:
+    type: float
+    unit: m
+    meaning: distancia abaixo da qual duas deteccoes contam como o MESMO boneco
+    min: 0.05
+    max: 1.0
+    safety: 'contar de mais vale ZERO no rulebook (regra da Missao 2); contar de menos so perde proporcionalmente - por isso o vies e para mesclar'
+    evidence: 'boneco deitado tem ~0.45 m; 0.45 funde deteccoes do mesmo boneco vistas de pontos de vista vizinhos sem fundir dois bonecos distintos (min_gap da amostragem e baby_length + min_gap)'
+  max_age:
+    type: float
+    unit: s
+    meaning: idade maxima de uma deteccao de /perception/babies aceita
+    min: 0.05
+    max: 2.0
+    safety: deteccao velha conta um boneco onde ele nao esta mais, ou perde um boneco novo
+    evidence: mesma ordem de hotbox_seek.max_age, camera inferior a 10 Hz (baby_detector.max_rate)
+  stage_timeout:
+    type: float
+    unit: s
+    meaning: tempo maximo em qualquer estagio antes de desistir
+    min: 5.0
+    max: 300.0
+    safety: sem teto um estagio que nunca libera fica propondo para sempre
+    evidence: '90 s, mesma ordem de precision_land.stage_timeout: entrada, quatro pontos de vista com dwell e saida cabem nessa janela'
+  proposal_ttl:
+    type: float
+    unit: s
+    meaning: validade da proposta publicada
+    min: 0.05
+    max: 1.0
+    safety: TTL longo deixa comando vencido continuar valendo
+    evidence: '0.3 s'
+
+
+bright_opening_detector:
+  _owner: imav_autonomy/perception/bright_opening_detector.py
+  _kind: ros
+  max_rate:
+    type: float
+    unit: Hz
+    meaning: 'taxa maxima de quadros da camera frontal processados'
+    min: 1.0
+    max: 60.0
+    safety: 'alta demais disputa CPU com a percepcao de janelas'
+    evidence: '10 Hz'
+  bright_value:
+    type: float
+    unit: '-'
+    meaning: 'brilho (maior dos tres canais, 0-255) a partir do qual um pixel e claro: o hall visto pelo vao, de dentro da sala escura'
+    min: 10.0
+    max: 250.0
+    safety: 'baixo demais a parede interna iluminada pelos proprios LEDs vira janela; alto demais um hall pouco iluminado nao aparece'
+    evidence: '90: no simulador o interior fica abaixo de 20 e o hall acima de 120; conferir na sala real com os LEDs acesos'
+  min_area_px:
+    type: float
+    unit: px
+    meaning: 'area minima de um retangulo claro'
+    min: 50.0
+    max: 100000.0
+    safety: 'pequena demais aceita frestas e reflexos'
+    evidence: '1500 px: o vao azul a 2.5 m ocupa ~77 x 64 px'
+  min_fill_ratio:
+    type: float
+    unit: '-'
+    meaning: 'fracao minima da caixa envolvente que o componente claro preenche (retangulo cheio)'
+    min: 0.3
+    max: 1.0
+    safety: 'baixa demais aceita formas que nao sao a janela'
+    evidence: '0.75'

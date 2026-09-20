@@ -37,5 +37,6 @@ setup(
         'build_sim_model = imav_sim.model_builder:main',
         'build_arena_model = imav_sim.arena_builder:main',
         'thermal_camera_sim = imav_sim.thermal_camera:main',
+        'dark_room_camera_sim = imav_sim.dark_room_camera:main',
     ]},
 )

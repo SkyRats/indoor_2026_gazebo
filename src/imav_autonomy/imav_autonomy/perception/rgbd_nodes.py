@@ -25,7 +25,7 @@ from std_msgs.msg import String
 from tf2_ros import Buffer, TransformException, TransformListener
 from visualization_msgs.msg import Marker, MarkerArray
 
-from ..precision.handover import tubes_handover_complete
+from ..precision.handover import room_crossing_requested, tubes_handover_complete
 from ..runtime import release_after_failed_take
 from .bar_geometry import (BarTracker, ClimbRateEstimator, bars,
                           triangulate_bar_top_by_odom_parallax)
@@ -121,6 +121,7 @@ class WindowRGBDNode(Node):
         self.cfg = settings(self, (
             'max_rate', 'min_depth', 'max_depth', 'gate_depth', 'max_age',
             'sync_tolerance', 'opening_far_ratio', 'opening_evidence_ratio',
+            'dark_opening_ratio', 'dark_opening_value',
             'window_confirmation_time', 'window_side_support_min',
             'window_size_tolerance',
             'blue_frame_inner_width', 'blue_frame_inner_height',
@@ -180,6 +181,12 @@ class WindowRGBDNode(Node):
         self.window_released = False
         self.create_subscription(String, '/autonomy/tubes/status',
                                  self.on_tubes_status, 10)
+        # A sala escura (Missao 2) pede mais uma travessia: o mesmo pedido que
+        # rearma o `window_traverse` libera o tracker, uma vez, e para o vao AZUL
+        # (decisao da equipe: sempre o maior).
+        self.room_released = False
+        self.create_subscription(String, '/autonomy/room_inspect/status',
+                                 self.on_room_status, 10)
         cv2.setNumThreads(1)
         self.bridge = CvBridge()
         self.info = None
@@ -235,6 +242,16 @@ class WindowRGBDNode(Node):
             self.window_tracker.release()
             self.tracker = PassageTracker()
             self.window_released = True
+
+    def on_room_status(self, msg):
+        try:
+            data = json.loads(msg.data)
+        except ValueError:
+            return
+        if not self.room_released and room_crossing_requested(data):
+            self.window_tracker.release('blue', dark_interior=True)
+            self.tracker = PassageTracker()
+            self.room_released = True
 
     def on_bar_status(self, msg):
         """Snapshot for the debug overlay only. Never feeds a decision back:
@@ -333,7 +350,13 @@ class WindowRGBDNode(Node):
         if not self.window_tracker.locked:
             # Phase 1: global depth-first acquisition.  Colour only labels
             # geometric holes and all raw observations remain on /passages.
-            candidates = openings(depth, matrix, self.cfg, trace=acquisition_trace)
+            dark = None
+            if self.room_released:
+                # Sala escura: o interior nao tem profundidade; vale a escuridao.
+                # Maior canal, nao luminancia: a moldura AZUL tem luminancia ~29 e
+                # viraria parte do vao.
+                dark = source_bgr.max(axis=2) < self.cfg['dark_opening_value']
+            candidates = openings(depth, matrix, self.cfg, trace=acquisition_trace, dark=dark)
             for opening in candidates:
                 name, ratios = classify_border(opening, masks, self.cfg)
                 if name is None:
@@ -478,6 +501,9 @@ class WindowRGBDNode(Node):
         self.status.publish(String(data=json.dumps({
             'state': 'OK', 'stamp': stamp, 'detections': len(observations),
             'depth_openings': len(candidates), 'unpainted_openings': unpainted,
+            # Por que a busca geometrica recusou o que recusou (as seis primeiras
+            # rejeicoes do quadro): sem isto, "nao achou o vao" e uma informacao so.
+            'opening_rejections': acquisition_trace[:6],
             'window_tracking_state': track['tracking_state'],
             'window_measurement_source': track['measurement_source'],
             'window_target_id': track.get('target_id'),

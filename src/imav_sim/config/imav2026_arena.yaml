@@ -118,6 +118,17 @@ dark_room:
   size_mm: 2500                        # Fig. 14 (cubo)
   xf_range_mm: [0, 2500]               # Fig. 7 p.14
   yf_range_mm: [11500, 14000]          # Fig. 7 p.14
+  # Missao 2 (Rulebook V5 4.4.3): bonecos em camas ou no chao, sentados ou
+  # deitados; a organizacao escolhe quantos. Nada disto e cotado -- parametros.
+  # Sorteados a cada execucao pela mesma semente das hotboxes.
+  babies:
+    count_range: [2, 5]
+    bed_count: 2
+    bed_size_mm: [1100, 600, 350]      # comprimento, largura, altura do colchao
+    on_bed_ratio: 0.5                  # fracao esperada de bonecos em cama
+    baby_length_mm: 450                # reguas das fotos da Fig. 16
+    wall_margin_mm: 150
+    min_gap_mm: 150                    # folga entre bonecos alem do comprimento
 
 mission4:
   # Cadeia ao longo de Xf, no alto da arena (Fig. 7 p.14): borda direita da

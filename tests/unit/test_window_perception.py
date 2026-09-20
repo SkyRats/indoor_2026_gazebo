@@ -648,3 +648,68 @@ def test_synthetic_flow_arms_bar_only_after_committed_window_traverse():
 
     assert flow == ['SEARCH_PANEL', 'ACQUIRING', 'GEOMETRY_LOCKED',
                     'FRAME_TRACKED', 'COMMIT', 'TRAVERSE', 'DONE']
+
+
+# --- sala escura (Missao 2, ADR 0027): vao sem fundo medivel -------------------
+
+def dark_room_wall(panel=1.2):
+    """Parede da sala a 1.2 m com um vao onde a estereo nao devolve NADA: la
+    dentro e preto e sem textura."""
+    depth = np.full((480, 640), panel, np.float32)
+    depth[170:310, 230:400] = np.nan
+    return depth
+
+
+def test_a_hole_with_no_depth_is_still_not_an_opening_on_the_course():
+    """ADR 0008: ausencia de leitura nao e prova de vao. Sem o pedido da sala
+    escura (`dark=None`) a regra continua inteira."""
+    cfg = load('sim_m1_perception', CONFIG)['perception']
+    trace = []
+    assert not openings(dark_room_wall(), MATRIX, cfg, trace=trace)
+    assert any(step['stage'] == 'opening_evidence_ratio' for step in trace)
+
+
+def test_a_dark_hole_is_an_opening_once_the_dark_room_asked_for_it():
+    cfg = load('sim_m1_perception', CONFIG)['perception']
+    dark = np.zeros((480, 640), bool)
+    dark[170:310, 230:400] = True                       # o interior da sala na imagem de cor
+    found = openings(dark_room_wall(), MATRIX, cfg, dark=dark)
+    assert len(found) == 1
+    assert found[0]['background_depth_state'] == 'DARK_INTERIOR'
+    assert found[0]['measured_width_m'] == pytest.approx(170*1.2/320, abs=0.03)
+    assert found[0]['measured_height_m'] == pytest.approx(140*1.2/320, abs=0.03)
+
+
+def test_a_textureless_patch_that_is_not_dark_stays_unknown_even_then():
+    """A excecao e para interior ESCURO, nao para qualquer trecho sem leitura."""
+    cfg = load('sim_m1_perception', CONFIG)['perception']
+    bright = np.zeros((480, 640), bool)                 # a mascara existe, mas ali nao e escuro
+    assert not openings(dark_room_wall(), MATRIX, cfg, dark=bright)
+
+
+def test_the_tracker_accepts_a_dark_interior_only_when_released_for_the_dark_room():
+    from imav_autonomy.perception.window_geometry import WindowTargetTracker
+    cfg = load('sim_m1_perception', CONFIG)['perception']
+    tracker = WindowTargetTracker(cfg)
+    assert not getattr(tracker, 'dark_interior', False)
+    tracker.release()
+    assert tracker.dark_interior is False, 'a janela 2 do percurso continua exigindo fundo medido'
+    tracker.release('blue', dark_interior=True)
+    assert tracker.dark_interior is True and tracker.wanted == 'blue'
+
+
+def test_in_the_dark_stereo_returns_noise_and_the_opening_is_still_one_piece():
+    """Run 20260920T111152: no interior preto a estereo casava ruido com ruido;
+    parte caia no plano da parede e o vao virava pedacos de 30 a 1700 px
+    (`min_opening_area_px`, `not_a_convex_quad`). Pixel escuro conta como atras."""
+    cfg = load('sim_m1_perception', CONFIG)['perception']
+    depth = dark_room_wall()
+    rng = np.random.default_rng(4)
+    hole = np.zeros(depth.shape, bool)
+    hole[170:310, 230:400] = True
+    noisy = hole & (rng.random(depth.shape) < 0.45)
+    depth[noisy] = rng.choice([1.2, 1.25, 2.0, 3.5], size=int(noisy.sum()))   # metade no plano da parede
+    assert not openings(depth.copy(), MATRIX, cfg), 'no percurso isto continua nao sendo vao'
+    found = openings(depth, MATRIX, cfg, dark=hole)
+    assert len(found) == 1 and found[0]['background_depth_state'] == 'DARK_INTERIOR'
+    assert found[0]['area_px'] > 0.9*hole.sum()

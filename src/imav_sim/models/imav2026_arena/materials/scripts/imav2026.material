@@ -187,3 +187,13 @@ material IMAV/Aruco6
     texture_unit { texture aruco_5x5_id6.png filtering none }
   } }
 }
+
+// ---- Missao 2: bonecos e camas da sala escura ---------------------------
+material IMAV/BabySkin    { technique { pass { ambient 0.86 0.62 0.50 1  diffuse 0.90 0.66 0.54 1 } } }
+material IMAV/BabyPink    { technique { pass { ambient 0.88 0.36 0.52 1  diffuse 0.92 0.40 0.56 1 } } }
+material IMAV/BabyWhite   { technique { pass { ambient 0.88 0.88 0.86 1  diffuse 0.93 0.93 0.91 1 } } }
+material IMAV/BabyRed     { technique { pass { ambient 0.72 0.12 0.18 1  diffuse 0.78 0.14 0.20 1 } } }
+material IMAV/BabyHairBlond { technique { pass { ambient 0.78 0.66 0.36 1  diffuse 0.82 0.70 0.40 1 } } }
+material IMAV/BabyHairBrown { technique { pass { ambient 0.36 0.20 0.10 1  diffuse 0.40 0.22 0.12 1 } } }
+material IMAV/BedFrame    { technique { pass { ambient 0.40 0.28 0.16 1  diffuse 0.46 0.32 0.18 1 } } }
+material IMAV/BedSheet    { technique { pass { ambient 0.62 0.70 0.80 1  diffuse 0.66 0.74 0.84 1 } } }

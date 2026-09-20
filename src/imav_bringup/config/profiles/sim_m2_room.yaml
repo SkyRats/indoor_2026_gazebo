@@ -1,0 +1,32 @@
+# Ensaio isolado da Missao 2: sala escura, LEDs e contagem de bonecos, sem
+# voar as Missoes 1 e 3 antes. Estende sim_m1_gps_hover porque e o perfil da
+# cadeia sim_precision -> sim_cuvslam -> sim_m1_perception -> sim_m1_traverse ->
+# sim_m1_gps_hover que ja da localization_provider: sitl_gps e
+# launch.perception: true (dono do /scan derivado da profundidade que alimenta o
+# safety_shield, e da percepcao de janela).
+#
+# O window_traverse fica LIGADO: e ele quem atravessa o vao azul da sala,
+# exatamente como atravessa as janelas do percurso (decisao da equipe,
+# 20/set/2026; ADR 0027). Aqui ele nao voa nada antes: quem voa a missao so o
+# habilita quando o room_inspect, ja diante da parede da sala, pede a travessia.
+# Os ajustes dele sao os do circuito validado (sim_m1_gps_circuit).
+# course_entry continua desligado: o room_inspect mede a sala a partir da propria
+# pose de decolagem.
+extends: sim_m1_gps_hover
+launch:
+  window_traverse: true
+  room_inspect: true
+window_traverse:
+  stop_stage: traverse
+  handover: true
+  lateral_tolerance: 0.03
+  lateral_bias_m: 0.0
+  # 0.03 como no circuito. No vao da sala (0.50 m de altura) isso cruza com o
+  # base_link no centro do vao, e o corpo, que pende 0.226 m abaixo dele, fica
+  # com 3-4 cm embaixo. Nao ha como subir: a faixa da varredura do escudo
+  # (envelope + margens = 0.49 m) so cabe no vao com o base_link no centro — com
+  # 0.13 o escudo vetou o corredor diante da parede ate o estouro (run
+  # 20260920T114251).
+  vertical_bias_m: 0.03
+baby_detector:
+  image_topic: /down_cam/dark/image_raw

@@ -119,7 +119,7 @@ def module_world_positions(cfg):
     return positions
 
 
-def ground_truth(cfg, boxes=None):
+def ground_truth(cfg, boxes=None, babies=None):
     """Verdade da arena em coordenadas de mundo, para os AVALIADORES de voo.
 
     E entrada exclusiva de quem mede (tools/fly_*.py), nunca do controle: a
@@ -172,6 +172,13 @@ def ground_truth(cfg, boxes=None):
                            'half_width': hotspot['box_top_mm'][0] / 2000.0,
                            'half_depth': hotspot['box_top_mm'][1] / 2000.0,
                            'top_z': hotspot['box_height_mm'] / 1000.0}
+    xmin, xmax, ymin, ymax = room_bounds(cfg)
+    truth['dark_room'] = {'xmin': xmin, 'xmax': xmax, 'ymin': ymin, 'ymax': ymax,
+                          'windows': room_windows(cfg)}
+    if babies is not None:
+        truth['dark_room']['babies'] = [{k: b[k] for k in ('x', 'y', 'z', 'posture', 'on_bed')}
+                                        for b in babies['babies']]
+        truth['dark_room']['beds'] = list(babies['beds'])
     return truth
 
 
@@ -222,6 +229,95 @@ def sample_hotboxes(centre, radius_m, box_size_m, min_gap_m, count, seed,
     hot_index = rng.randrange(count)
     return [{'x': x, 'y': y, 'hot': i == hot_index}
             for i, (x, y) in enumerate(boxes)]
+
+
+# ---------------------------------------------------------------------
+# bebes da sala escura (Missao 2)
+# ---------------------------------------------------------------------
+
+def room_bounds(cfg):
+    """(xmin, xmax, ymin, ymax) internos da sala escura, em mundo."""
+    p = module_world_positions(cfg)
+    return p['room_xmin'], p['room_xmax'], p['room_ymin'], p['room_ymax']
+
+
+def room_windows(cfg):
+    """Vaos da parede da frente da sala, como `_dark_room` os constroi:
+    azul 0.60 x 0.50 m e vermelho 0.40 x 0.40 m, centrados em z = 1.50 — as
+    mesmas medidas das janelas do percurso, que a percepcao ja conhece
+    (`perception.blue_aperture_width/height`)."""
+    xmin, _, ymin, _ = room_bounds(cfg)
+    return {'plane_x': xmin,
+            'blue': {'y': ymin + 1.75, 'z': 1.50, 'width': 0.60, 'height': 0.50},
+            'red': {'y': ymin + 0.75, 'z': 1.50, 'width': 0.40, 'height': 0.40}}
+
+
+def sample_babies(cfg, seed, max_attempts=20000):
+    """Camas e bebes da sala escura: {'beds': [...], 'babies': [...]}.
+
+    Rulebook V5 4.4.3: os bonecos ficam em camas ou no chao, sentados ou
+    deitados, e a organizacao escolhe quantos. Aqui: `bed_count` camas
+    encostadas nas paredes, e um numero sorteado em `count_range` de bebes, cada
+    um numa cama (enquanto houver vaga) ou no chao, com postura e guinada
+    sorteadas. Fluxo de numeros proprio (`babies-<seed>`): nao mexe no sorteio
+    das hotboxes da mesma semente. Pura e determinada por `seed`.
+    """
+    spec = cfg['dark_room']['babies']
+    rng = random.Random(f'babies-{seed}')
+    xmin, xmax, ymin, ymax = room_bounds(cfg)
+    margin = spec['wall_margin_mm'] / 1000.0
+    bed_l, bed_w, bed_h = (v / 1000.0 for v in spec['bed_size_mm'])
+    gap = spec['min_gap_mm'] / 1000.0
+    length = spec['baby_length_mm'] / 1000.0
+
+    beds = []
+    attempts = 0
+    while len(beds) < spec['bed_count']:
+        attempts += 1
+        if attempts > max_attempts:
+            raise RuntimeError('nao coube o numero de camas pedido na sala escura')
+        along_x = rng.random() < 0.5
+        sx, sy = (bed_l, bed_w) if along_x else (bed_w, bed_l)
+        wall = rng.choice(('back', 'left', 'right'))
+        if wall == 'back':
+            x, y = xmax - 0.06 - sx / 2, rng.uniform(ymin + 0.06 + sy / 2, ymax - 0.06 - sy / 2)
+        else:
+            x = rng.uniform(xmin + 0.8 + sx / 2, xmax - 0.06 - sx / 2)
+            y = (ymax - 0.06 - sy / 2) if wall == 'left' else (ymin + 0.06 + sy / 2)
+        if any(abs(x - b['x']) < (sx + b['sx']) / 2 + 0.15 and abs(y - b['y']) < (sy + b['sy']) / 2 + 0.15
+               for b in beds):
+            continue
+        beds.append({'x': x, 'y': y, 'sx': sx, 'sy': sy, 'height': bed_h})
+
+    count = rng.randint(*spec['count_range'])
+    babies = []
+    attempts = 0
+    while len(babies) < count:
+        attempts += 1
+        if attempts > max_attempts:
+            raise RuntimeError('nao coube o numero de bebes pedido na sala escura')
+        on_bed = bool(beds) and rng.random() < spec['on_bed_ratio']
+        if on_bed:
+            bed = rng.choice(beds)
+            reach_x, reach_y = max(0.0, bed['sx'] / 2 - length / 2), max(0.0, bed['sy'] / 2 - 0.15)
+            x = bed['x'] + rng.uniform(-reach_x, reach_x)
+            y = bed['y'] + rng.uniform(-reach_y, reach_y)
+            yaw = 0.0 if bed['sx'] >= bed['sy'] else math.pi / 2
+            yaw += math.pi * rng.randrange(2)
+            z = bed['height']
+        else:
+            x = rng.uniform(xmin + margin + length / 2, xmax - margin - length / 2)
+            y = rng.uniform(ymin + margin + length / 2, ymax - margin - length / 2)
+            yaw, z = rng.uniform(-math.pi, math.pi), 0.035
+            if any(abs(x - b['x']) < b['sx'] / 2 + length / 2 + 0.05
+                   and abs(y - b['y']) < b['sy'] / 2 + length / 2 + 0.05 for b in beds):
+                continue
+        if any(math.hypot(x - b['x'], y - b['y']) < length + gap for b in babies):
+            continue
+        babies.append({'x': x, 'y': y, 'z': z, 'yaw': yaw, 'on_bed': on_bed,
+                       'posture': rng.choice(('lying', 'sitting')),
+                       'outfit': rng.choice(BABY_OUTFITS), 'hair': rng.choice(BABY_HAIR)})
+    return {'beds': beds, 'babies': babies}
 
 
 # ---------------------------------------------------------------------
@@ -442,6 +538,71 @@ def _hotboxes(cfg, boxes):
 #: dy), nao por proporcao: os testes de percepcao medem a janela da sala
 #: pelas mesmas constantes cfg['perception']['blue_frame_inner_*'] da janela
 #: principal, e so a translacao preserva essas medidas exatamente.
+#: Roupas e cabelos dos bonecos (Fig. 16 do rulebook: rosa, branco, vermelho;
+#: carecas, loiros e ruivos). "Their outfits may change."
+BABY_OUTFITS = ('IMAV/BabyPink', 'IMAV/BabyWhite', 'IMAV/BabyRed')
+BABY_HAIR = (None, None, 'IMAV/BabyHairBlond', 'IMAV/BabyHairBrown')
+
+
+def _sphere(radius):
+    return f'<geometry><sphere><radius>{_f(radius)}</radius></sphere></geometry>'
+
+
+def _baby(index, baby):
+    """Boneco de ~0.45 m em primitivas, so visual: cabeca e membros cor de
+    pele, tronco com a roupa. Deitado de barriga para cima, ou sentado com o
+    tronco em pe e as pernas estendidas."""
+    cos, sin = math.cos(baby['yaw']), math.sin(baby['yaw'])
+    x0, y0, z0 = baby['x'], baby['y'], baby['z']
+
+    def at(forward, left, up):
+        return x0 + forward * cos - left * sin, y0 + forward * sin + left * cos, z0 + up
+
+    name = f'baby_{index}'
+    parts = []
+    if baby['posture'] == 'lying':
+        head, torso = at(0.17, 0.0, 0.065), at(0.0, 0.0, 0.05)
+        parts.append(_visual(name + '_torso', _pose(*torso, 0, 0, baby['yaw']),
+                             _box(0.20, 0.15, 0.10), baby['outfit']))
+        limbs = [(at(-0.18, 0.045, 0.03), 0.16), (at(-0.18, -0.045, 0.03), 0.16)]
+        arms = [(at(0.04, 0.12, 0.03), 0.12), (at(0.04, -0.12, 0.03), 0.12)]
+        for k, (centre, size) in enumerate(limbs):
+            parts.append(_visual(f'{name}_leg{k}', _pose(*centre, 0, math.pi / 2, baby['yaw']),
+                                 _cylinder(0.027, size), 'IMAV/BabySkin'))
+        for k, (centre, size) in enumerate(arms):
+            parts.append(_visual(f'{name}_arm{k}', _pose(*centre, math.pi / 2, 0, baby['yaw']),
+                                 _cylinder(0.022, size), 'IMAV/BabySkin'))
+    else:
+        head, torso = at(0.0, 0.0, 0.29), at(0.0, 0.0, 0.11)
+        parts.append(_visual(name + '_torso', _pose(*torso, 0, 0, baby['yaw']),
+                             _box(0.13, 0.16, 0.22), baby['outfit']))
+        for k, left in enumerate((0.05, -0.05)):
+            parts.append(_visual(f'{name}_leg{k}', _pose(*at(0.15, left, 0.03), 0, math.pi / 2, baby['yaw']),
+                                 _cylinder(0.027, 0.18), 'IMAV/BabySkin'))
+        for k, left in enumerate((0.105, -0.105)):
+            parts.append(_visual(f'{name}_arm{k}', _pose(*at(0.03, left, 0.13), 0, 0, baby['yaw']),
+                                 _cylinder(0.022, 0.13), 'IMAV/BabySkin'))
+    parts.append(_visual(name + '_head', _pose(*head), _sphere(0.065), 'IMAV/BabySkin'))
+    if baby['hair']:
+        # calota atras/acima da cabeca: de cima, num boneco sentado, e o que aparece
+        back = at(-0.02, 0.0, 0.0)
+        parts.append(_visual(name + '_hair', _pose(back[0] + head[0] - x0, back[1] + head[1] - y0,
+                                                    head[2] + 0.015), _sphere(0.062), baby['hair']))
+    return parts
+
+
+def _babies(layout):
+    elements = []
+    for i, bed in enumerate(layout['beds']):
+        elements += _box_element(f'bed_{i+1}_frame', bed['x'], bed['y'], (bed['height'] - 0.08) / 2,
+                                 bed['sx'], bed['sy'], bed['height'] - 0.08, 'IMAV/BedFrame')
+        elements += _box_element(f'bed_{i+1}_mattress', bed['x'], bed['y'], bed['height'] - 0.04,
+                                 bed['sx'] - 0.04, bed['sy'] - 0.04, 0.08, 'IMAV/BedSheet')
+    for i, baby in enumerate(layout['babies']):
+        elements += _baby(i + 1, baby)
+    return elements
+
+
 _ROOM_OLD_X0 = 10.0
 _ROOM_OLD_Y0 = 1.0
 
@@ -550,7 +711,7 @@ def _mission4(positions):
     return elements
 
 
-def render_sdf(cfg, positions, boxes):
+def render_sdf(cfg, positions, boxes, babies=None):
     p = positions
     body = []
     body += _floor(cfg, p)
@@ -575,6 +736,8 @@ def render_sdf(cfg, positions, boxes):
     body += _window_module('win2_', 'frame2_', p['window2_x'], p['course_y'])
     body += _hotboxes(cfg, boxes)
     body += _dark_room(p)
+    if babies is not None:
+        body += _babies(babies)
     body += _mission4(p)
 
     inner = '\n      '.join(body)
@@ -637,9 +800,15 @@ def build(config, out_dir, seed, share=None):
     boxes = sample_hotboxes(centre, radius_m, box_size_m, min_gap_m,
                             hotspot['box_count'], seed, min_x=min_x)
 
+    babies = sample_babies(config, seed)
+
     model_dir = Path(out_dir) / MODEL_NAME
     model_dir.mkdir(parents=True, exist_ok=True)
-    (model_dir / 'model.sdf').write_text(render_sdf(config, positions, boxes))
+    (model_dir / 'model.sdf').write_text(render_sdf(config, positions, boxes, babies))
+    (model_dir / 'babies.json').write_text(json.dumps(
+        {'seed': seed, 'count': len(babies['babies']),
+         'room': dict(zip(('xmin', 'xmax', 'ymin', 'ymax'), room_bounds(config))), **babies},
+        indent=2, sort_keys=True))
     (model_dir / 'model.config').write_text(MODEL_CONFIG)
 
     if share is None:

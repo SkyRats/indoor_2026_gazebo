@@ -205,9 +205,17 @@ def _setup(context, *args, **kwargs):
             {'use_sim_time': use_sim_time,
              'arena_model_path': str(arena_model_dir / 'model.sdf')},
             profile['thermal_camera_sim']])
+    dark_room_camera = Node(
+        package='imav_sim', executable='dark_room_camera_sim', name='dark_room_camera_sim',
+        output='both', parameters=[
+            {'use_sim_time': use_sim_time,
+             'arena_model_path': str(arena_model_dir / 'model.sdf')},
+            profile['dark_room_camera_sim']])
     after_clock = [sitl, localization, autonomy]
     if settings['thermal_detection']:
         after_clock.append(thermal_camera)
+    if settings['room_inspect']:
+        after_clock.append(dark_room_camera)
     if faults:
         after_clock.append(Node(
             package='imav_sim', executable='fault_injection', name='fault_injection',

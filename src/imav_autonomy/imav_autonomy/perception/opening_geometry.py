@@ -51,7 +51,7 @@ def panel_side_support(quad, near, opening, reach):
     return result
 
 
-def openings(depth, camera_matrix, settings, trace=None):
+def openings(depth, camera_matrix, settings, trace=None, dark=None):
     """Buracos atras de uma superficie proxima, medidos contra o plano dela.
 
     A busca parte da **superficie**, e nao da regiao distante. Procurar
@@ -67,6 +67,16 @@ def openings(depth, camera_matrix, settings, trace=None):
     O portao de alcance agora so serve para achar superficie. O que conta
     como *atras* e sempre relativo ao plano ajustado nela, entao um obstaculo
     a 3.2 m fica atras de um painel a 1.0 m qualquer que seja o absoluto.
+
+    `dark` (mascara de pixels ESCUROS da imagem de cor, ou None): a sala escura
+    da Missao 2 e um vao sem fundo medivel — la dentro e preto e sem textura, a
+    estereo nao devolve nada, e a regra "ausencia de leitura nao e prova de vao"
+    (ADR 0008) a recusaria para sempre (run 20260920T110132: 0 ou 1 vao na parede
+    da sala, nunca o azul). Com `dark`, um buraco sem profundidade mas ESCURO em
+    `dark_opening_ratio` da area passa (e pixel escuro conta como "atras", porque
+    no preto a estereo devolve ruido), marcado `DARK_INTERIOR` em vez de
+    `MEASURED_BACKGROUND`. Quem chama so passa `dark` quando a travessia da sala
+    foi pedida: nas janelas do percurso a regra do ADR 0008 continua inteira.
 
     Passando uma lista em `trace`, cada rejeicao registra o portao e o numero
     que a causou. Sem isso, "nao achou" e uma informacao so, e nao da para
@@ -101,6 +111,12 @@ def openings(depth, camera_matrix, settings, trace=None):
             continue
         plane = plane_depth(normal, centre, depth.shape, camera_matrix)
         behind = ~np.isfinite(depth) | (depth > plane+settings['background_step_m'])
+        if dark is not None:
+            # Sala escura: no preto a estereo casa ruido com ruido e devolve
+            # profundidade espuria, parte dela NO plano da parede — o vao de
+            # ~21000 px virava pedacos de 30 a 1700 px (run 20260920T111152).
+            # Pixel escuro nao tem profundidade confiavel: conta como atras.
+            behind |= dark
         # O depth dentro da abertura vira sal-e-pimenta no alcance, e a regiao
         # 'atras' quebra em dezenas de pedacos abaixo da area minima: medido,
         # 48 a 75 rejeicoes por quadro alem de 2 m, com o vao inteiro valendo
@@ -148,12 +164,18 @@ def openings(depth, camera_matrix, settings, trace=None):
             # trecho sem textura cercado por superficie proxima e plana virava
             # janela no fundo da cena, com muita frequencia. O ADR 0008 ja
             # exigia que depth ausente permanecesse desconhecido.
-            if evidence < settings['opening_evidence_ratio']:
-                reject('opening_evidence_ratio', evidence=evidence, area=int(area))
+            darkness = (0.0 if dark is None else
+                        float((component & dark).sum())/max(1, int(component.sum())))
+            dark_interior = dark is not None and darkness >= settings['dark_opening_ratio']
+            if not dark_interior and evidence < settings['opening_evidence_ratio']:
+                reject('opening_evidence_ratio', evidence=evidence, area=int(area),
+                       darkness=darkness)
                 continue
             # Degrau negativo e a borda mais longe que o meio: nao e vao, e
-            # uma saliencia. O mesmo teste cobre os dois casos.
-            step = float(np.median(depth[finite]))-surround_depth
+            # uma saliencia. O mesmo teste cobre os dois casos. Num interior
+            # escuro nao ha fundo medido: o degrau registrado e o minimo exigido.
+            step = (float(settings['background_step_m']) if dark_interior
+                    else float(np.median(depth[finite]))-surround_depth)
             if step < settings['background_step_m']:
                 reject('background_step_m', step_m=step, area=int(area))
                 continue
@@ -202,7 +224,8 @@ def openings(depth, camera_matrix, settings, trace=None):
                           'surround_depth_m': surround_depth,
                           'surround_plane_residual_m': residual, 'far_ratio': far_ratio,
                           'background_step_m': step, 'depth_evidence': evidence,
-                          'background_depth_state': 'MEASURED_BACKGROUND',
+                          'background_depth_state': ('DARK_INTERIOR' if dark_interior
+                                                     else 'MEASURED_BACKGROUND'),
                           'background_measured_ratio': float(measured_background.sum())/filled_count,
                           'missing_depth_ratio': float(missing_depth.sum())/filled_count,
                           'panel_surface_ratio': float(panel_surface.sum())/filled_count,

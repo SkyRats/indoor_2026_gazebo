@@ -432,7 +432,7 @@ class WindowTargetTracker:
     def locked(self):
         return self.target is not None
 
-    def release(self):
+    def release(self, colour=None, dark_interior=False):
         """Volta a procurar: a janela seguinte e outro alvo, com outro id.
 
         O lock protege uma travessia contra troca de alvo no meio; nao e um
@@ -444,7 +444,9 @@ class WindowTargetTracker:
         next_id, timeout = self.next_id, self.track_timeout
         self.__init__(self.settings)
         self.next_id, self.track_timeout = next_id, timeout
-        self.wanted = str(self.settings.get('window_colour_after_release', self.wanted))
+        self.wanted = str(colour or self.settings.get('window_colour_after_release', self.wanted))
+        # So a travessia da sala escura aceita vao sem fundo medido (ver `openings`).
+        self.dark_interior = bool(dark_interior)
         self.last_rejection = 'released_for_next_window'
 
     def _valid_geometry(self, observation):
@@ -466,7 +468,9 @@ class WindowTargetTracker:
         checks = (
             self.wanted == 'any' or observation.get('class') == self.wanted,
             observation.get('state') == 'DEPTH_VERIFIED',
-            observation.get('background_depth_state') == 'MEASURED_BACKGROUND',
+            observation.get('background_depth_state') in (
+                ('MEASURED_BACKGROUND', 'DARK_INTERIOR') if getattr(self, 'dark_interior', False)
+                else ('MEASURED_BACKGROUND',)),
             len(sides) == 4 and min(sides.values(), default=0.0)
             >= self.settings['window_side_support_min'],
             metric_size_matches(measured, expected,

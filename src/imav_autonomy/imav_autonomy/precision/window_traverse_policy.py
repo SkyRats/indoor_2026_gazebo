@@ -20,7 +20,7 @@ import json
 import math
 import time
 
-from .handover import tubes_handover_complete
+from .handover import room_crossing_requested, tubes_handover_complete
 
 #: Ordem dos estagios. Parar antes do fim e o caso normal em bancada.
 STAGES = ('hover', 'align', 'approach', 'traverse', 'done')
@@ -88,6 +88,8 @@ class WindowTraversePolicy:
         #: ticks (run 20260914T025237) — o avanco parava e andava.
         self.vertical_blocked = False
         self.rearmed = False
+        #: A sala escura (Missao 2) pede mais uma travessia; uma vez so.
+        self.room_rearmed = False
         #: Cota em odom da ultima travessia: a janela seguinte e igual a esta
         #: (rulebook V4), e e dela que a busca rearmada parte. Sobrevive ao rearme.
         self.crossing_altitude = None
@@ -134,6 +136,19 @@ class WindowTraversePolicy:
             return
         if not self.rearmed and self.stage == 'done' and tubes_handover_complete(data):
             self.rearm()
+
+    def on_room(self, msg):
+        """O pedido da sala escura: mais uma janela azul a frente, atravessada
+        como as do percurso. Se este no ainda nao atravessou nada (voo so da
+        Missao 2) nao ha o que rearmar: a primeira travessia ja e esta."""
+        try:
+            data = json.loads(msg.data)
+        except ValueError:
+            return
+        if not self.room_rearmed and room_crossing_requested(data):
+            self.room_rearmed = True
+            if self.stage == 'done':
+                self.rearm()
 
     # ---- defaults for standalone (non-ROS) use ---------------------------
     # The real node mixes `Base` in ahead of this class, so `now`/`healthy`

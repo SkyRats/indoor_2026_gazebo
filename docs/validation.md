@@ -212,6 +212,32 @@ não conta.
 Poucos voos por modo: mostram que funciona, não medem taxa de sucesso. O poste
 de trás do quadro de tubos continua sendo a menor margem do circuito.
 
+## Missão 2: entrar na sala escura e sair (20/set/2026)
+
+Perfil `sim_m2_room` ([ADR 0027](adr/0027-missao-2-sala-escura.md)): o
+`room_inspect` leva o veículo até diante da parede da sala escura e pede a
+travessia ao `window_traverse` (mesmo mecanismo da janela azul do percurso);
+lá dentro afasta-se 1 m da parede, gira 180° no lugar, alinha-se de lado pela
+janela acesa (`perception/bright_opening`) e sai. A contagem de bonecos está
+pronta e desligada (`room_inspect.inspect: 0`).
+
+| run | resultado | entrando: lateral / vertical | saindo: lateral / vertical | tempo lá dentro | o que aconteceu |
+|---|---|---|---|---|---|
+| `20260920T112547` | FAIL | 0,094 m / 0,032 m | 0,010 m / 0,023 m | 47,3 s | sem ver o vão claro por 8 s, saiu pela linha da entrada: só 1 cm de folga na saída |
+| `20260920T113415` | FAIL | 0,117 m / 0,033 m | −0,102 m / −0,046 m | 29,8 s | pedaço do hall visto ao longe virou "janela a 4,7 m"; a saída foi empurrada contra a borda |
+| `20260920T113843` | FAIL | 0,101 m / 0,041 m | 0,128 m / 0,025 m | 30,1 s | avaliador reprovou por folga do vão/parede/LED fora do esperado |
+| `20260920T114251` | FAIL | — | — | — | `room_inspect` abortou: ESTOURO_ENTER (10 cm de viés vertical vetados pelo escudo no corredor) |
+| `20260920T114706` | PASS | 0,108 m / 0,039 m | 0,122 m / 0,033 m | 38,8 s | entrou e saiu; LEDs acesos o tempo todo |
+| `20260920T115039` | PASS | 0,104 m / 0,040 m | 0,086 m / 0,033 m | 32,7 s | entrou e saiu; LEDs acesos o tempo todo |
+| `20260920T115349` | PASS | 0,092 m / 0,033 m | 0,093 m / 0,025 m | 50,6 s | entrou e saiu; LEDs acesos o tempo todo |
+
+Três voos seguidos com a configuração final deram PASS de entrar e sair
+(`20260920T114706`, `20260920T115039`, `20260920T115349`). Poucos voos:
+mostram que funciona, não medem taxa de sucesso. Não validado: VIO dentro da
+sala escura (todos os voos acima usaram `sitl_gps`); a contagem de bonecos
+(pronta, desligada); e o encadeamento desta missão com a Missão 1 e a
+Missão 3.
+
 ## Limites desta evidência
 
 - cuVSLAM não foi validado na Jetson Orin Nano 8 GB;

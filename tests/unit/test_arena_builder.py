@@ -1,4 +1,5 @@
 """Gerador parametrico da arena IMAV 2026 (Rulebook V5)."""
+import json
 import math
 import xml.etree.ElementTree as ET
 
@@ -248,6 +249,105 @@ def test_ground_truth_matches_what_the_model_draws(cfg):
     assert (truth['hotbox']['half_width'], truth['hotbox']['half_depth']) == (0.18, 0.275)
 
 
+# ---------------------------------------------------------------------
+# bebes da sala escura (Missao 2)
+# ---------------------------------------------------------------------
+
+def test_sample_babies_is_deterministic_for_a_fixed_seed(cfg):
+    first = arena_builder.sample_babies(cfg, seed=11)
+    second = arena_builder.sample_babies(cfg, seed=11)
+    assert first == second
+
+
+def test_sample_babies_does_not_change_sample_hotboxes_for_the_same_seed(cfg):
+    positions = arena_builder.module_world_positions(cfg)
+    centre = (positions['hotspot_x'], positions['course_y'])
+    size = tuple(v / 1000.0 for v in cfg['hotspot']['box_top_mm'])
+    args = (centre, cfg['hotspot']['diameter_mm'] / 2000.0, size,
+            cfg['hotspot']['min_gap_mm'] / 1000.0, cfg['hotspot']['box_count'])
+    before = arena_builder.sample_hotboxes(*args, seed=23)
+    arena_builder.sample_babies(cfg, seed=23)
+    after = arena_builder.sample_hotboxes(*args, seed=23)
+    assert before == after
+
+
+def test_the_baby_count_stays_within_the_configured_range_and_all_values_occur(cfg):
+    spec = cfg['dark_room']['babies']
+    lo, hi = spec['count_range']
+    counts = {len(arena_builder.sample_babies(cfg, seed=s)['babies']) for s in range(200)}
+    assert counts <= set(range(lo, hi + 1))
+    assert counts == set(range(lo, hi + 1))
+
+
+def test_every_baby_is_inside_the_room_or_on_its_bed(cfg):
+    spec = cfg['dark_room']['babies']
+    xmin, xmax, ymin, ymax = arena_builder.room_bounds(cfg)
+    margin = spec['wall_margin_mm'] / 1000.0
+    for seed in range(60):
+        layout = arena_builder.sample_babies(cfg, seed=seed)
+        for baby in layout['babies']:
+            if baby['on_bed']:
+                bed = next(b for b in layout['beds']
+                          if abs(baby['x'] - b['x']) <= b['sx'] / 2 + 1e-6
+                          and abs(baby['y'] - b['y']) <= b['sy'] / 2 + 1e-6)
+                assert abs(baby['x'] - bed['x']) <= bed['sx'] / 2 + 1e-9
+                assert abs(baby['y'] - bed['y']) <= bed['sy'] / 2 + 1e-9
+            else:
+                assert xmin + margin - 1e-9 <= baby['x'] <= xmax - margin + 1e-9
+                assert ymin + margin - 1e-9 <= baby['y'] <= ymax - margin + 1e-9
+
+
+def test_no_two_babies_are_closer_than_the_configured_gap(cfg):
+    spec = cfg['dark_room']['babies']
+    length = spec['baby_length_mm'] / 1000.0
+    gap = spec['min_gap_mm'] / 1000.0
+    for seed in range(60):
+        babies = arena_builder.sample_babies(cfg, seed=seed)['babies']
+        for i, a in enumerate(babies):
+            for b in babies[i + 1:]:
+                assert math.hypot(a['x'] - b['x'], a['y'] - b['y']) >= length + gap - 1e-9
+
+
+def test_beds_do_not_overlap_and_leave_the_area_behind_the_front_wall_free(cfg):
+    xmin, _, _, _ = arena_builder.room_bounds(cfg)
+    for seed in range(60):
+        beds = arena_builder.sample_babies(cfg, seed=seed)['beds']
+        for bed in beds:
+            assert bed['x'] - bed['sx'] / 2.0 >= xmin + 0.8 - 1e-9
+        for i, a in enumerate(beds):
+            for b in beds[i + 1:]:
+                overlap_x = abs(a['x'] - b['x']) < (a['sx'] + b['sx']) / 2.0
+                overlap_y = abs(a['y'] - b['y']) < (a['sy'] + b['sy']) / 2.0
+                assert not (overlap_x and overlap_y)
+
+
+def test_build_writes_babies_json_matching_the_heads_drawn_in_the_model(tmp_path, cfg):
+    model_dir = arena_builder.build(cfg, tmp_path, seed=13, share=SHARE)
+    babies_path = model_dir / 'babies.json'
+    assert babies_path.is_file()
+    data = json.loads(babies_path.read_text())
+    heads = [v for v in ET.parse(model_dir / 'model.sdf').getroot().iter('visual')
+             if v.get('name', '').startswith('baby_') and v.get('name', '').endswith('_head')]
+    assert data['count'] == len(heads) == len(data['babies'])
+    assert data['seed'] == 13
+    assert data['room'] == dict(zip(('xmin', 'xmax', 'ymin', 'ymax'), arena_builder.room_bounds(cfg)))
+
+
+def test_ground_truth_reports_the_room_windows_and_one_entry_per_baby(cfg):
+    xmin, xmax, ymin, ymax = arena_builder.room_bounds(cfg)
+    layout = arena_builder.sample_babies(cfg, seed=17)
+    boxes = arena_builder.sample_hotboxes((0.0, 0.0), 1.5, (0.36, 0.55), 0.1, 3, seed=5)
+    truth = arena_builder.ground_truth(cfg, boxes, layout)['dark_room']
+    assert truth['xmin'] == pytest.approx(xmin)
+    assert truth['xmax'] == pytest.approx(xmax)
+    assert truth['ymin'] == pytest.approx(ymin)
+    assert truth['ymax'] == pytest.approx(ymax)
+    assert truth['windows']['blue']['y'] == pytest.approx(ymin + 1.75)
+    assert truth['windows']['blue']['z'] == pytest.approx(1.50)
+    assert len(truth['babies']) == len(layout['babies'])
+    assert {(b['x'], b['y']) for b in truth['babies']} == {(b['x'], b['y']) for b in layout['babies']}
+
+
 @pytest.mark.parametrize('mode', [0, 1, 2])
 def test_the_landing_platform_is_generated_with_the_mode_of_the_profile(tmp_path, mode):
     """O modo decide quanto vale o pouso (1 / 1.5 / 2 pt) e o SDF nao le perfil."""
@@ -257,3 +357,17 @@ def test_the_landing_platform_is_generated_with_the_mode_of_the_profile(tmp_path
     assert (model / 'model.config').is_file()
     with pytest.raises(ValueError):
         arena_builder.build_landing_platform(tmp_path, 3, share=SHARE)
+
+
+def test_every_generated_geometry_is_wrapped_the_way_gazebo_requires():
+    """Uma esfera sem <geometry> em volta derrubou o gzserver inteiro ("Invalid
+    geometry element", run 20260920T102745): a arena nem carregava."""
+    config = arena_builder.load_config(CONFIG_PATH)
+    positions = arena_builder.module_world_positions(config)
+    sdf = arena_builder.render_sdf(config, positions, [{'x': 8.7, 'y': -2.3, 'hot': True}],
+                                   arena_builder.sample_babies(config, 7))
+    root = ET.fromstring(sdf)
+    for element in list(root.iter('visual'))+list(root.iter('collision')):
+        assert [child.tag for child in element if child.tag in ('box', 'sphere', 'cylinder')] == []
+        assert element.find('geometry') is not None and len(element.find('geometry')) == 1
+    assert len(list(root.iter('sphere'))) > 0

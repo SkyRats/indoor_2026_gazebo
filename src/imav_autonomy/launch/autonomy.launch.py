@@ -75,6 +75,25 @@ def _setup(context, *args, **kwargs):
                           name='precision_land', output='screen',
                           parameters=[{'use_sim_time': use_sim_time},
                                       profile['precision_land']]))
+    if profile['launch']['room_inspect']:
+        nodes.append(Node(package='imav_autonomy', executable='baby_detector',
+                          name='baby_detector', output='screen',
+                          parameters=[{'use_sim_time': use_sim_time},
+                                      profile['baby_detector']]))
+        # A janela da sala vista de dentro, pela camera esquerda da ZED (mesmos
+        # topicos do perception.launch.py).
+        front = (('/zed_mini/left/image_raw', '/zed_mini/left/camera_info')
+                 if profile['target'] == 'sim' else
+                 ('/zed/zed_node/left/color/rect/image', '/zed/zed_node/left/color/rect/camera_info'))
+        nodes.append(Node(package='imav_autonomy', executable='bright_opening_detector',
+                          name='bright_opening_detector', output='screen',
+                          parameters=[{'use_sim_time': use_sim_time},
+                                      profile['bright_opening_detector']],
+                          remappings=[('image', front[0]), ('camera_info', front[1])]))
+        nodes.append(Node(package='imav_autonomy', executable='room_inspect',
+                          name='room_inspect', output='screen',
+                          parameters=[{'use_sim_time': use_sim_time},
+                                      profile['room_inspect']]))
     # Sempre: a profundidade e o /scan derivado dela (ADR 0020) sao entrada
     # do supervisor e do escudo. O detector dentro dele obedece a launch.perception.
     nodes.append(IncludeLaunchDescription(PythonLaunchDescriptionSource(str(

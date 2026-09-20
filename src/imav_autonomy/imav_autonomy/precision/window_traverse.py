@@ -69,6 +69,7 @@ class WindowTraverse(Base, WindowTraversePolicy):
         self.create_subscription(String, '/perception/window_track',
                                  self.on_window_track, 10)
         self.create_subscription(String, '/autonomy/tubes/status', self.on_tubes, 10)
+        self.create_subscription(String, '/autonomy/room_inspect/status', self.on_room, 10)
         self.create_subscription(Status, '/ap/status', self.on_ap,
                                  qos_profile_sensor_data, raw=True)
         self.create_subscription(Odometry, '/localization/odom', self.on_odom,

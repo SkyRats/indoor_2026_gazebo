@@ -130,3 +130,47 @@ def test_the_perception_node_tracks_the_frame_with_the_mask_of_the_target_colour
     call = phase2[:phase2.index('track_payload')]
     assert "masks['blue'], (rotation" not in call, 'a mascara do rastreio e a da cor do alvo'
     assert "masks.get(colour" in call and "window_tracker.wanted" in call
+
+
+# --- Missao 2: a sala escura pede mais uma travessia (ADR 0027) ----------------
+
+def test_the_dark_room_asks_for_one_more_window_and_gets_it_once():
+    from imav_autonomy.precision.handover import room_crossing_requested
+    asking = {'stage': 'enter', 'abort': None, 'enabled': True}
+    assert room_crossing_requested(asking)
+    assert not room_crossing_requested(dict(asking, stage='approach'))
+    assert not room_crossing_requested(dict(asking, abort='ESTOURO_ENTER'))
+    assert not room_crossing_requested(dict(asking, enabled=False))
+    assert not room_crossing_requested({})
+
+    p = WindowTraversePolicy(dict(BASE['window_traverse']), 'traverse', True)
+    p.stage, p.crossings, p.target_id, p.committed = 'done', 2, 7, True     # depois do percurso
+    p.on_room(NS(data=json.dumps(dict(asking, stage='approach'))))
+    assert p.stage == 'done', 'ainda nao pediram'
+    p.on_room(NS(data=json.dumps(asking)))
+    assert p.stage == 'hover' and p.target_id is None and not p.committed
+    assert p.crossings == 2, 'a contagem sobrevive: e por ela que a sala sabe que entrou'
+    p.stage, p.crossings = 'done', 3
+    p.on_room(NS(data=json.dumps(asking)))                                   # o pedido chega a 20 Hz
+    assert p.stage == 'done', 'uma vez so: o status de quem pediu continua chegando'
+
+
+def test_in_a_mission_2_only_flight_there_is_nothing_to_rearm():
+    """Sem percurso antes, a travessia da sala e a PRIMEIRA: o no comeca do
+    zero quando quem voa o habilita; o pedido nao pode reinicia-lo no meio."""
+    p = WindowTraversePolicy(dict(BASE['window_traverse']), 'traverse', True)
+    p.stage, p.target_id = 'approach', 3
+    p.on_room(NS(data=json.dumps({'stage': 'enter', 'abort': None, 'enabled': True})))
+    assert p.stage == 'approach' and p.target_id == 3
+
+
+def test_for_the_dark_room_the_tracker_is_released_for_the_blue_opening_whatever_the_profile():
+    """No circuito a janela 2 e a vermelha (`window_colour_after_release`); a da
+    sala e sempre a azul, a maior (decisao da equipe)."""
+    from imav_autonomy.perception.window_geometry import WindowTargetTracker
+    tracker = WindowTargetTracker(dict(BASE['perception'], window_colour='blue',
+                                       window_colour_after_release='red'))
+    tracker.release()
+    assert tracker.wanted == 'red'
+    tracker.release('blue')
+    assert tracker.wanted == 'blue'

@@ -16,6 +16,7 @@ launch:
   precision_land: false
   hotbox_release: false
   hotbox_seek: false
+  room_inspect: false
   world: precision.world
   localization_provider: cuvslam
   localization_mode: local
@@ -62,6 +63,10 @@ perception:
   min_surface_area_px: 8000
   min_opening_area_px: 400
   opening_evidence_ratio: 0.3
+  # Excecao do ADR 0008 para a sala escura (Missao 2), so depois do pedido de
+  # travessia do room_inspect: vao sem profundidade mas ESCURO na imagem de cor.
+  dark_opening_ratio: 0.8
+  dark_opening_value: 40.0
   opening_far_ratio: 0.5
   surround_ring_px: 25
   surround_near_ratio: 0.7
@@ -611,3 +616,72 @@ sim_arena:
   # 2 = translacao + pitch, o modo que o modelo sempre teve.
   landing_platform_mode: 2
   hotbox_seed: 0
+
+baby_detector:
+  image_topic: /down_cam/image_raw
+  max_rate: 10.0
+  min_luma: 60.0
+  cr_min: 138.0
+  cr_max: 180.0
+  cb_min: 85.0
+  cb_max: 128.0
+  thin_m: 0.03
+  merge_m: 0.08
+  min_skin_m2: 0.008
+  max_skin_m2: 0.12
+  max_extent_m: 0.9
+  min_height: 0.5
+  max_height: 3.0
+
+dark_room_camera_sim:
+  dark_gain: 0.03
+  led_gain: 1.0
+  reference_height: 1.5
+  beam_half_angle_deg: 50.0
+  noise_sigma: 2.0
+
+room_inspect:
+  window_ahead_m: 10.5
+  window_left_m: 0.45
+  window_height: 1.50
+  # So a altura de CHEGADA diante da parede: quem centra no vao e o
+  # window_traverse, e a saida repete a altura em que ele entrou.
+  vertical_bias_m: 0.0
+  # Primeiro entrar e sair (equipe, 20/set/2026); a contagem dos bonecos depois.
+  inspect: 0.0
+  # Saida alinhada pelo vao CLARO visto de dentro (camera frontal), nao por
+  # odometria: no escuro o VIO nao tem o que rastrear.
+  camera_left_m: 0.0315
+  opening_width_m: 0.60
+  realign_tolerance_m: 0.03
+  realign_settle_s: 0.7
+  realign_timeout_s: 8.0
+  bright_max_age: 0.6
+  standoff_m: 1.2
+  # A esta distancia da parede, por dentro, o vao de 0.60 m ocupa ~190 px dos
+  # 640 da camera frontal: cabe inteiro mesmo com 0.5 m de erro lateral.
+  inside_m: 1.0
+  room_centre_ahead_m: 11.75
+  room_centre_left_m: -0.05
+  survey_height: 1.70
+  survey_offset_m: 0.40
+  dwell_s: 3.0
+  transit_speed: 0.40
+  cross_speed: 0.25
+  arrive_tolerance: 0.08
+  height_tolerance: 0.07
+  yaw_tolerance: 0.10
+  confirm_frames: 5.0
+  merge_m: 0.45
+  # A imagem passa pela camera simulada da sala e pelo detector antes de chegar:
+  # ~0.6 s. Com 0.5 s so 19 de 109 quadros eram aproveitados (run
+  # 20260920T111709). Parado num ponto de vista, 1.5 s de idade nao desloca nada.
+  max_age: 1.5
+  stage_timeout: 90.0
+  proposal_ttl: 0.3
+
+bright_opening_detector:
+  max_rate: 10.0
+  bright_value: 90.0
+  min_area_px: 1500.0
+  min_fill_ratio: 0.75

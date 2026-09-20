@@ -52,6 +52,16 @@ def window2_handover_complete(status):
             and status.get('crossings', 0) >= 2)
 
 
+def room_crossing_requested(status):
+    """`room_inspect` (Missao 2) chegou diante da parede da sala escura e PEDE a
+    travessia do vao azul. Nao e um bastao de fim de estagio como os outros: e o
+    pedido que rearma o `window_traverse` (e libera o tracker de janela) para
+    mais uma travessia, igual as do percurso. O `room_inspect` fica calado
+    enquanto espera, e reassume quando `crossings` aumentar."""
+    return (status.get('stage') == 'enter' and status.get('abort') is None
+            and bool(status.get('enabled')))
+
+
 def hotbox_handover_complete(status):
     """`hotbox_seek` entregou: centralizou e a guarda soltou o cone.
 
