@@ -4,6 +4,7 @@ import math
 import xml.etree.ElementTree as ET
 
 import pytest
+import yaml
 
 from imav_sim import arena_builder
 
@@ -35,10 +36,10 @@ def test_module_positions_follow_the_configured_chain(cfg):
     assert yf['redbar'] == pytest.approx(2502.5)
     assert yf['bluebar1'] == pytest.approx(3502.5)
     assert yf['bluebar2'] == pytest.approx(4502.5)
-    assert yf['tube_front'] == pytest.approx(6202.5)
-    assert yf['tube_back'] == pytest.approx(7202.5)
-    assert yf['window2'] == pytest.approx(8202.5)
-    assert yf['hotspot'] == pytest.approx(9702.5)
+    assert yf['tube_front'] == pytest.approx(5502.5)
+    assert yf['tube_back'] == pytest.approx(6502.5)
+    assert yf['window2'] == pytest.approx(7502.5)
+    assert yf['hotspot'] == pytest.approx(9002.5)
 
 
 def test_world_frame_matches_the_documented_coordinates(cfg):
@@ -244,6 +245,12 @@ def test_ground_truth_matches_what_the_model_draws(cfg):
     assert truth['tubes']['back_x'] == pytest.approx(pose('tube_back')[0])
     assert truth['tubes']['y'] + truth['tubes']['half_width'] == pytest.approx(pose('tube_front_l')[1])
     assert truth['tubes']['bar_z'] == pytest.approx(pose('tube_h_low')[2])
+    # A diagonal da verdade e a do SDF: pe e alto no lado que o roll manda.
+    (foot_y, foot_z), (top_y, top_z) = truth['tubes']['diag']
+    assert (foot_z, top_z) == pytest.approx((0.922, 1.922))
+    high = -1.0 if pose('tube_diag')[3] > 0 else 1.0
+    assert (foot_y, top_y) == pytest.approx((-high * 0.5, high * 0.5))
+    assert high == (1.0 if cfg['tube']['diagonal_high_side'] == 'left' else -1.0)
     hot = next(box for box in boxes if box['hot'])
     assert (truth['hotbox']['x'], truth['hotbox']['y']) == (hot['x'], hot['y'])
     assert (truth['hotbox']['half_width'], truth['hotbox']['half_depth']) == (0.18, 0.275)
@@ -371,3 +378,18 @@ def test_every_generated_geometry_is_wrapped_the_way_gazebo_requires():
         assert [child.tag for child in element if child.tag in ('box', 'sphere', 'cylinder')] == []
         assert element.find('geometry') is not None and len(element.find('geometry')) == 1
     assert len(list(root.iter('sphere'))) > 0
+
+
+def test_the_net_behind_the_takeoff_is_there_to_be_hit(cfg):
+    """Arena montada (21/set/2026): rede ~0,8 m atras da borda do marcador de
+    decolagem, 1,2 m do centro. E para la que o course_entry recua (back_m):
+    no simulador tem de haver onde bater, e o recuo tem de caber."""
+    root = ET.parse(COMMITTED).getroot()
+    nets = [c for c in root.iter('collision') if c.get('name') == 'back_net_col']
+    assert len(nets) == 1
+    x = float(nets[0].findtext('pose').split()[0])
+    assert x == pytest.approx(-cfg['takeoff']['back_net_from_centre_mm'] / 1000.0)
+    profile = yaml.safe_load((ROOT / 'src/imav_bringup/config/profiles/base.yaml').read_text())
+    vehicle, entry = profile['vehicle'], profile['course_entry']
+    clearance = -x - entry['back_m'] - vehicle['envelope_width'] / 2.0
+    assert clearance >= 0.40, 'o recuo do course_entry tem de deixar 0,40 m de envelope ate a rede'

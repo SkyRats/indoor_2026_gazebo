@@ -61,6 +61,10 @@ BARS_WINDOW_S = 3.0
 #: a mesma barra: medido 0.90 contra 0.59 (run 20260913T194517) e 0.38 contra
 #: 0.60 (075635). Mais que isso e outra coisa no caminho.
 LIDAR_BAR_SLACK = 0.4
+#: Quanto do fim de `under` pode faltar quando o caminho fecha e ainda assim o
+#: corpo ja esta fora de baixo da barra: `under_clearance` leva 0.19 de meio
+#: envelope + raio da barra e o resto e folga; 0.10 e metade dessa folga.
+UNDER_SLACK_M = 0.10
 #: Quanto tempo o rangefinder precisa ler abaixo de `min_height` para ser piso.
 FLOOR_DWELL_S = 0.25
 
@@ -694,12 +698,21 @@ class BarUnderPolicy:
         """Avanca por baixo ate `under_end` (barra + under_clearance, medido na
         entrada do estagio) ou, sem estimativa nenhuma naquele instante, ate
         `under_distance` a partir da origem do estagio (fallback)."""
-        if ahead is not None and ahead < self.settings['standoff']-self.settings['distance_tolerance']:
-            return (0.0, 0.0, 0.0, 0.0), 'CAMINHO_FECHOU'
         target = self.under_end if self.under_end is not None else self.settings['under_distance']
         if self.travelled() >= target:
             self.advance('climb')
             return (0.0, 0.0, 0.0, 0.0), 'PASSOU'
+        if ahead is not None and ahead < self.settings['standoff']-self.settings['distance_tolerance']:
+            # Com os tubos a 1,0 m da segunda azul (arena de 21/set/2026) o fim
+            # de `under` fica a ~0,5 m da travessa, que esta a altura do
+            # veiculo: o veto fecha nos ultimos centimetros e, sem isto, o
+            # estagio ficava parado ate estourar. Se o corpo ja saiu de baixo
+            # da barra (so falta a folga de `under_clearance`), subir e o
+            # certo; antes disso, parado continua sendo.
+            if self.travelled() >= target-UNDER_SLACK_M:
+                self.advance('climb')
+                return (0.0, 0.0, 0.0, 0.0), 'PASSOU_CAMINHO_FECHADO'
+            return (0.0, 0.0, 0.0, 0.0), 'CAMINHO_FECHOU'
         seen = self.estimate()
         vy = self.lateral(seen[0], seen[1]) if seen is not None else 0.0
         note = 'PASSANDO_POR_BAIXO' if self.under_end is not None else 'PASSANDO_POR_BAIXO_SEM_BARRA'

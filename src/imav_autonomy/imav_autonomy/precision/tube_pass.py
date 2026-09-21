@@ -38,9 +38,11 @@ class TubePass(Base, TubePassPolicy):
             'baton_timeout', 'recentre_tolerance', 'recentre_offset', 'exit_height'])
         self.declare_parameter('stop_stage', rclpy.Parameter.Type.STRING)
         self.declare_parameter('handover', rclpy.Parameter.Type.BOOL)
+        self.declare_parameter('pass_side', rclpy.Parameter.Type.STRING)
         TubePassPolicy.__init__(self, self.settings,
                                 self.get_parameter('stop_stage').value,
-                                self.get_parameter('handover').value)
+                                self.get_parameter('handover').value,
+                                self.get_parameter('pass_side').value)
         self.pub = self.create_publisher(String, '/autonomy/proposals/precision', 10)
         self.status = self.create_publisher(String, '/autonomy/tubes/status', 10)
         self.create_subscription(String, '/autonomy/under/status', self.on_bar_under, 10)

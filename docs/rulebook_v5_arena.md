@@ -32,10 +32,21 @@ até o painel de janelas 1, não a largura de uma faixa do piso.
 | barra vermelha | +1000 | 2502,5 | 1,5025 |
 | barra azul 1 | +1000 | 3502,5 | 2,5025 |
 | barra azul 2 | +1000 | 4502,5 | 3,5025 |
-| tubos, plano frontal | +1700 | 6202,5 | 5,2025 |
-| tubos, poste de trás | +1000 | 7202,5 | 6,2025 |
-| painel de janelas 2 | +1000 (não cotado) | 8202,5 | 7,2025 |
-| centro do círculo do hot spot | +1500 | 9702,5 | 8,7025 |
+| tubos, plano frontal | +1000 (medido no local; a Fig. 7 cota 1700) | 5502,5 | 4,5025 |
+| tubos, poste de trás | +1000 | 6502,5 | 5,5025 |
+| painel de janelas 2 | +1000 (não cotado; medido no local) | 7502,5 | 6,5025 |
+| centro do círculo do hot spot | +1500 | 9002,5 | 8,0025 |
+
+**Arena montada, 21/set/2026.** Quatro diferenças em relação às figuras,
+medidas no local e levadas ao `imav2026_arena.yaml`
+([ADR 0029](adr/0029-arena-montada-espelhada-e-tubos-a-um-metro.md)):
+os tubos ficam a ~1,0 m da segunda barra azul (não 1,7); a diagonal do quadro
+de tubos está espelhada — nasce no poste esquerdo e sobe para o direito
+(`tube.diagonal_high_side: right`); nos dois painéis do percurso o vão azul
+fica à **esquerda** do eixo e o vermelho à direita (`window_panel.blue_side:
+left`; as janelas da sala escura não mudaram); e há uma rede ~0,8 m atrás da
+borda do marcador de decolagem, 1,2 m do centro dele
+(`takeoff.back_net_from_centre_mm`).
 
 O eixo do percurso fica em `Xf = 3500`, isto é, `y = -2,3 m`: a decolagem
 (`Xf = 1200`) está na passagem lateral esquerda, 2,3 m ao lado do percurso e

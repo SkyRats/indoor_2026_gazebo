@@ -4,8 +4,11 @@ O obstaculo D do rulebook V4 (Fig. 13b): dois postes frontais a 1,0 m, uma
 travessa horizontal a 0,461 m, uma diagonal a 45 graus que sai de um poste a
 0,922 m e sobe ate o alto do outro, e um terceiro poste, central, 1,0 m atras
 — tres postes num plano para a camera, dois planos em profundidade. Passa-se
-**por cima da travessa**, deslocado para a esquerda, e ao lado do poste de
-tras (ideia do operador).
+**por cima da travessa**, deslocado para o lado `pass_side`, e ao lado do
+poste de tras (ideia do operador). O lado e o do ALTO da diagonal: a deriva
+lateral comeca com a cauda ainda sob ela, e para o lado do pe o teto desce
+junto. A figura poe o alto a esquerda; a arena montada em 21/set/2026 veio
+espelhada (alto a direita), e a trajetoria espelha com ela.
 
 Quem mede o que:
 
@@ -48,6 +51,8 @@ from ..safety.corridor import scan_corridor, scan_points
 from .handover import under_handover_complete
 
 STAGES = ('waiting', 'approach', 'pass', 'recentre', 'done')
+#: Lado do poste de tras por onde se passa, no sinal do y do corpo (esquerda +).
+SIDES = {'left': 1, 'right': -1}
 #: Menor eco util a frente e maior distancia em que o quadro e procurado.
 NEAR_M, FAR_M = 0.30, 3.5
 #: Quebra de agrupamento entre ecos vizinhos (tubo de 0,10 m da 2 a 6 ecos).
@@ -100,7 +105,7 @@ def clusters(points):
     return result
 
 
-def post_ends(points, width):
+def post_ends(points, width, tolerance=0.0):
     """Pontas de grupos largos demais para um poste e estreitos para parede.
 
     A diagonal do quadro nasce NUM dos postes frontais e sobe para o outro:
@@ -110,13 +115,22 @@ def post_ends(points, width):
     postes frontais `find_frame` casava pares falsos (poste de tras + poste
     da janela 2) e o veiculo contornou o quadro por fora. O poste e a ponta
     do grupo; qual das duas, quem decide e o par em `find_frame`.
+
+    Com a camera a altura da travessa (0,461 m) — e onde o veiculo esta ao
+    passar por baixo das barras azuis, e com os tubos a 1,0 m delas (arena de
+    21/set/2026) e o unico lugar de onde o quadro ainda cabe no campo de visao
+    — a travessa une os dois postes num grupo so, de `width` + um diametro.
+    As duas pontas dele sao os dois postes; por isso o teto e a largura do
+    quadro mais o diametro e a tolerancia, nao `width`. Os modulos das barras
+    e os paineis das janelas tem 1,5 m e continuam de fora.
     """
     ends = []
     for group in groups(points):
         xs = [p[0] for p in group]
         ys = [p[1] for p in group]
         span = max(ys)-min(ys)
-        if max(xs)-min(xs) > CLUSTER_MAX_M or not CLUSTER_MAX_M < span < width:
+        if (max(xs)-min(xs) > CLUSTER_MAX_M
+                or not CLUSTER_MAX_M < span <= width+2*POST_RADIUS_M+tolerance):
             continue
         ordered = sorted(group, key=lambda p: p[1])
         for tip, inward in ((ordered[:5], 1.0), (ordered[-5:], -1.0)):
@@ -133,7 +147,7 @@ def find_frame(points, width, depth, tolerance):
     frontal; um terceiro a `depth` atras, perto do centro, confirma. Sem o
     par nao ha quadro — um poste sozinho pode ser qualquer coisa.
     """
-    posts = [c for c in clusters(points)+post_ends(points, width)
+    posts = [c for c in clusters(points)+post_ends(points, width, tolerance)
              if NEAR_M < c[0] < FAR_M and abs(c[1]) < width+.5]
     best = None
     for i, a in enumerate(posts):
@@ -178,12 +192,16 @@ def find_inside(points, width, depth, tolerance):
 class TubePassPolicy:
     """Everything about *when to do what*; nothing about how it gets there."""
 
-    def __init__(self, settings, stop_stage, handover=False):
+    def __init__(self, settings, stop_stage, handover=False, pass_side='left'):
         if stop_stage not in STAGES:
             raise ValueError('stop_stage desconhecido: '+str(stop_stage))
+        if pass_side not in SIDES:
+            raise ValueError('pass_side desconhecido: '+str(pass_side))
         self.settings = settings
         self.stop_stage = stop_stage
         self.handover = handover
+        #: +1 passa a esquerda do poste de tras, -1 a direita (`pass_side`).
+        self.preferred_side = SIDES[pass_side]
         self.stage = 'waiting'
         self.entered = time.monotonic()
         self.enabled = False
@@ -529,7 +547,7 @@ class TubePassPolicy:
                 # Ja entre os planos: a linha e a de agora, o progresso ja
                 # conta o que ficou para tras do plano frontal.
                 x_front, centre = inside
-                self.side = self.side or 1
+                self.side = self.side or self.preferred_side
                 px, py, yaw = self.pose()
                 self.course = ((px, py), (math.cos(yaw), math.sin(yaw)))
                 self.mark_centre_line(centre)
@@ -543,9 +561,9 @@ class TubePassPolicy:
             return (self.settings['approach_speed'], 0.0, vz, 0.0), 'PROCURANDO'
         x, centre, back = frame
         if self.side == 0:
-            # Lado fixo: esquerda (+y). A diagonal deixa teto de qualquer lado
-            # a 0.76 m; o que decide e a folga aos postes, simetrica.
-            self.side = 1
+            # Lado fixo pelo perfil (`pass_side`): o do alto da diagonal. A
+            # folga aos postes e simetrica; o teto durante a deriva nao.
+            self.side = self.preferred_side
         gap = centre+self.side*self.settings['entry_offset']
         error = x-self.settings['standoff']
         vx = clamp(self.settings['approach_gain']*error, self.settings['approach_speed'])

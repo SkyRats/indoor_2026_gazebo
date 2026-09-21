@@ -481,3 +481,67 @@ def test_a_front_post_fused_with_the_start_of_the_diagonal_still_makes_the_frame
 def test_a_wall_is_never_split_into_post_ends():
     from imav_autonomy.precision.tube_pass_policy import post_ends
     assert post_ends(_arc(1.5, -0.8, 0.8), 1.0) == []
+
+
+# --- arena montada em 21/set/2026: espelhada e a 1,0 m das azuis ------------
+
+def test_posts_joined_by_the_crossbar_are_still_the_frame():
+    """Por baixo das barras azuis a camera esta a altura da travessa (0,461 m):
+    ela une os dois postes num eco so de largura + diametro. Com os tubos a
+    1,0 m da segunda azul e dali que o quadro tem de ficar lembrado — a 0,5 m
+    do plano os postes estao a +-45 graus, fora do campo de visao."""
+    from imav_autonomy.precision.tube_pass_policy import post_ends
+    plane = _arc(1.8, -0.55, 0.55)                       # poste + travessa + poste
+    back = _arc(2.8, -0.05, 0.05)
+    assert clusters(plane) == [], 'largo demais para ser um poste'
+    ends = post_ends(plane, 1.0, 0.15)
+    assert sorted(round(y, 2) for _, y in ends) == [-0.5, 0.5]
+    x, centre, back_seen = find_frame(plane+back, 1.0, 1.0, 0.15)
+    assert x == pytest.approx(1.8, abs=.02) and centre == pytest.approx(0., abs=.02) and back_seen
+    assert find_frame(_arc(1.8, -0.78, 0.78), 1.0, 1.0, 0.15) is None, 'modulo de barra (1,5 m) nao e o quadro'
+
+
+def test_the_side_of_the_back_post_comes_from_the_profile_and_mirrors_the_whole_path():
+    """A arena veio com a diagonal espelhada (alto a direita): passa-se pela
+    direita, imagem no espelho da trajetoria que ja voou."""
+    with pytest.raises(ValueError):
+        TubePassPolicy(dict(PROFILE), 'done', pass_side='middle')
+    paths = {}
+    for side, sign in (('left', 1), ('right', -1)):
+        p = TubePassPolicy(dict(PROFILE, entry_offset=.1), 'done', handover=True, pass_side=side)
+        p.stage, p.enabled, p.odom = 'approach', True, odom_at(5.5)
+        p.mark_origin()
+        p.height, p.height_at = PROFILE['pass_height'], time.monotonic()
+        p.scan, p.scan_at, p.scan_stamp = scan_of(frame_points(1.5)), time.monotonic(), p.now()
+        velocity, _ = p.approach(math.inf)
+        assert p.side == sign and velocity[1]*sign > 0, 'a entrada fica do lado pedido'
+        p.stage, p.course = 'pass', ((5.5, 0.), (1., 0.))
+        p.mark_origin()
+        from imav_autonomy.precision.tube_pass_policy import DRIFT_END_M
+        p.odom = odom_at(5.5+PROFILE['standoff']+DRIFT_END_M+.05)
+        p.scan = scan_of([(1.0-DRIFT_END_M-.05, 0.)])          # so o poste de tras, no eixo
+        velocity, note = p.pass_(3.0)
+        paths[side] = velocity
+        assert velocity[1]*sign > 0, 'deriva para longe do poste de tras, do lado pedido'
+    assert paths['left'][1] == pytest.approx(-paths['right'][1])
+    assert paths['left'][0] == paths['right'][0]
+
+
+def test_at_half_a_metre_from_the_plane_the_approach_aligns_on_the_remembered_frame():
+    """Com 1,0 m entre a segunda azul e os tubos o bastao chega a ~0,5 m do
+    plano: os postes nao cabem no campo de visao e so a memoria alinha. O
+    standoff desse perfil e 0,55 — recuar para 1,2 seria entrar de re, a
+    0,85 m de altura, na barra azul."""
+    p = policy('waiting', x=2.3, standoff=None)
+    p.settings['standoff'] = .55
+    p.odom = odom_at(2.0)
+    assert p.measure_frame() is not None, 'visto por baixo das azuis, a 2,3 m'
+    p.stage = 'approach'
+    p.odom = odom_at(2.0+2.3-.57)                          # entregue a 0,57 m do plano
+    p.mark_origin()
+    p.scan = scan_of([(1.57, 0.)])                         # so o poste de tras a frente
+    velocity, note = p.approach(math.inf)
+    assert note.endswith('_MEMORIA') and abs(velocity[0]) < .05, 'ja esta no standoff: nao recua'
+    settled(p)
+    velocity, note = p.approach(math.inf)
+    assert note == 'ALINHADO_NA_ENTRADA' and p.stage == 'pass'

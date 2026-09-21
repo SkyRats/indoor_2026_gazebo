@@ -165,7 +165,9 @@ def test_aperture_matches_the_panel_opening_the_vehicle_flies_through():
     mid, mid_size = panels['win_panel_mid']
     bottom, bottom_size = panels['win_panel_bottom']
     top, top_size = panels['win_panel_top']
-    assert (mid[1]-mid_size[1]/2)-(left[1]+left_size[1]/2) == pytest.approx(cfg['blue_aperture_width'])
+    # Distancia entre as faces que se olham, sem supor de que lado do eixo o
+    # vao azul esta (arena_builder: window_panel.blue_side espelha o painel).
+    assert abs(mid[1]-left[1])-mid_size[1]/2-left_size[1]/2 == pytest.approx(cfg['blue_aperture_width'])
     assert (top[2]-top_size[2]/2)-(bottom[2]+bottom_size[2]/2) == pytest.approx(cfg['blue_aperture_height'])
 
 

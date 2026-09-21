@@ -129,13 +129,16 @@ def tube_margins(samples, half_width, half_height):
         out[name] = None if not rows else min(abs(s[2]-y0-y_post) for s in rows)-r-half_width
     rows = [s for s in samples if abs(s[1]-TUBES['front_x']) <= .2 and abs(s[2]-y0) <= TUBES['half_width']]
     out['horizontal'] = None if not rows else min(abs(s[3]-TUBES['bar_z']) for s in rows)-r-half_height
-    (y0, z0), (y1, z1) = TUBES['diag']
-    length = math.hypot(y1-y0, z1-z0)
+    # Pontas da diagonal em (y relativo ao eixo do percurso, z). Nomes proprios:
+    # reusar `y0` aqui trocava o eixo do percurso pelo pe da diagonal e a folga
+    # saia medida contra o y errado (sempre ~1 m, nunca reprovava).
+    (ya, za), (yb, zb) = TUBES['diag']
+    length = math.hypot(yb-ya, zb-za)
     body = math.hypot(half_width, half_height)
 
     def to_diag(y, z):
-        t = max(0.0, min(1.0, ((y-y0)*(y1-y0)+(z-z0)*(z1-z0))/length**2))
-        return math.hypot(y-(y0+t*(y1-y0)), z-(z0+t*(z1-z0)))
+        t = max(0.0, min(1.0, ((y-ya)*(yb-ya)+(z-za)*(zb-za))/length**2))
+        return math.hypot(y-(ya+t*(yb-ya)), z-(za+t*(zb-za)))
     out['diagonal'] = None if not rows else min(to_diag(s[2]-y0, s[3]) for s in rows)-r-body
     return out
 

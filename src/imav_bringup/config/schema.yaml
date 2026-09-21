@@ -707,7 +707,7 @@ course_entry:
     min: 0.0
     max: 6.0
     safety: errado deixa o veiculo fora do eixo e a janela 1 fora do quadro; a gaiola fica 4.6 m a direita da decolagem
-    evidence: 'Rulebook V5 Fig. 7: decolagem em Xf=1200, eixo do percurso em Xf=3500 -> 2.30 m, mais 0.35 m ate o vao azul -> 2.65 m; no eixo (2.30) o vao ficou na borda do quadro e a percepcao nao adquiriu (run 20260919T182344)'
+    evidence: 'Rulebook V5 Fig. 7: decolagem em Xf=1200, eixo do percurso em Xf=3500 -> 2.30 m; na arena montada (21/set/2026) o vao azul fica 0.35 m a ESQUERDA do eixo -> 1.95 m (era 2.65 com o vao a direita, como na figura); no eixo (2.30) o vao ficou na borda do quadro e a percepcao nao adquiriu (run 20260919T182344)'
   back_m:
     type: float
     unit: m
@@ -1100,7 +1100,7 @@ hotbox_seek:
     min: -2.0
     max: 2.0
     safety: sinal trocado desloca a varredura 0.7 m para o lado errado e a borda do circulo daquele lado fica sem cobertura
-    evidence: 'janela 2 azul em y=-0.35, circulo centrado em y=0 do mundo -> +0.35 (esquerda); o veiculo cruzou a y=-0.44 no run 20260914T161805'
+    evidence: 'arena montada em 21/set/2026: janela 2 azul em y=+0.35, circulo centrado em y=0 do mundo -> -0.35 (direita); com a azul em y=-0.35 (figura) era +0.35 e o veiculo cruzou a y=-0.44 no run 20260914T161805'
   circle_radius_m:
     type: float
     unit: m
@@ -2026,7 +2026,7 @@ perception:
     type: str
     unit: '-'
     meaning: 'cor da abertura procurada depois do bastao dos tubos (janela 2): blue, red ou any'
-    safety: 'mesma folga da chave anterior; o tube_pass entrega a ~0.3 m a esquerda do eixo, em frente a vermelha (y = +0.35)'
+    safety: 'mesma folga da chave anterior; o tube_pass entrega em frente ao vao pedido (tube_pass.recentre_offset; na arena montada em 21/set/2026 a vermelha esta em y = -0.35 e a azul em y = +0.35)'
     evidence: 'ADR 0019 rev. 5'
   bar_classes:
     type: str
@@ -2815,6 +2815,13 @@ tube_pass:
     meaning: 'ao terminar, calar em vez de propor zero, entregando a janela rearmada'
     safety: 'com false a janela seguinte disputa o arbitro com um fluxo de zeros'
     evidence: 'mesmo mecanismo de window_traverse.handover; ADR 0019'
+  pass_side:
+    type: str
+    unit: '-'
+    meaning: 'lado do poste de tras por onde se passa - left ou right; e para esse lado que entry_offset e exit_offset deslocam'
+    choices: [left, right]
+    safety: 'tem de ser o lado do ALTO da diagonal: a deriva lateral comeca com a cauda ainda sob ela e, para o lado do pe, o teto desce junto (a 0.38 m do eixo sobra ~0 m sobre o corpo a 0.85 m)'
+    evidence: 'left e a Fig. 14b e todos os voos ate 20/set/2026; a arena montada em 21/set/2026 veio espelhada (diagonal nasce no poste esquerdo), e o perfil do circuito passa a right (ADR 0029)'
   standoff:
     type: float
     unit: 'm'
@@ -3050,9 +3057,10 @@ tube_pass:
     max: 1.0
     safety: 'errada, a janela 2 (1,0 m depois do poste de tras, ADR 0022) fica
       fora do campo da camera e o window_traverse nunca a adquire'
-    evidence: 'janela 2 azul em y=-0.35 e vermelha em y=+0.35 do mundo, quadro
-      de tubos centrado em y=0 (imav2026_arena/model.sdf): -0.35 no perfil azul,
-      +0.35 no vermelho, 0 na base'
+    evidence: 'arena montada em 21/set/2026: janela 2 azul em y=+0.35 e vermelha
+      em y=-0.35 do mundo (a figura punha o contrario), quadro de tubos centrado
+      em y=0 (imav2026_arena/model.sdf): +0.35 no perfil azul, -0.35 no
+      vermelho, 0 na base'
   exit_height:
     type: float
     unit: m

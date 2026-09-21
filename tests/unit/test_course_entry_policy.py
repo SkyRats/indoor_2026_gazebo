@@ -27,8 +27,10 @@ def policy(**overrides):
 
 def test_the_circuit_profile_launches_the_entry_with_the_v5_offsets():
     assert PROFILE['launch']['course_entry'] is True
-    # 2.30 m ate o eixo do percurso + 0.35 m ate o vao azul; 1.0 m do painel.
-    assert SETTINGS['right_m'] == pytest.approx(2.65)
+    # 2.30 m ate o eixo do percurso - 0.35 m: na arena montada (21/set/2026) o
+    # vao azul fica a ESQUERDA do eixo (ADR 0029; era +0.35 -> 2.65, como na
+    # figura); 1.0 m do painel.
+    assert SETTINGS['right_m'] == pytest.approx(1.95)
     assert SETTINGS['back_m'] == pytest.approx(0.50)
     assert STAGES == ('waiting', 'transit', 'done')
 

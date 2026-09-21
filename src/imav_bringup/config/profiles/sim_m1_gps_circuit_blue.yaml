@@ -11,5 +11,8 @@ perception:
 window_traverse:
   lateral_tolerance: 0.05
 tube_pass:
-  # Janela 2 azul: vao em y=-0.35 do mundo, 0.35 a direita do eixo do quadro.
-  recentre_offset: -0.35
+  # Janela 2 azul: na arena montada (21/set/2026) o vao fica 0.35 m a ESQUERDA
+  # do eixo do quadro (a figura o punha a direita). O tube_pass sai pela
+  # direita do poste de tras (pass_side), entao `recentre` cruza o eixo 0.3 m
+  # depois dele.
+  recentre_offset: 0.35

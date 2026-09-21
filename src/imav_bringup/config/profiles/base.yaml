@@ -304,11 +304,15 @@ hotbox_release:
 
 course_entry:
   # Rulebook V5: decolagem 2.30 m a esquerda do eixo do percurso e so 0.50 m
-  # antes do painel 1. O alvo e a linha da janela AZUL (0.35 m a direita do
-  # eixo), 1.0 m antes do painel: no eixo e a 0.80 m (run 20260919T182344) a
-  # janela ficava colada na borda direita do quadro, sem painel visivel a
-  # direita dela, e a percepcao rejeitava tudo (window_side_support).
-  right_m: 2.65
+  # antes do painel 1. O alvo e a linha da janela AZUL, 1.0 m antes do painel:
+  # no eixo e a 0.80 m (run 20260919T182344) a janela ficava colada na borda
+  # do quadro, sem painel visivel do outro lado dela, e a percepcao rejeitava
+  # tudo (window_side_support). Na arena montada (21/set/2026) a azul esta
+  # 0.35 m a ESQUERDA do eixo (a figura a punha a direita): 2.30 - 0.35 = 1.95
+  # (era 2.65).
+  right_m: 1.95
+  # A rede da gaiola fica ~1.2 m atras do centro do marcador de decolagem
+  # (medido em 21/set/2026): com 0.50 sobram 0.53 m do envelope ate ela.
   back_m: 0.50
   speed: 0.30
   arrive_tolerance: 0.08
@@ -379,12 +383,13 @@ hotbox_seek:
   # Circulo virtual das caixas (ADR 0022): centro 1.5 m depois da janela 2
   # (x=9.7 no mundo, janela 2 em x=8.2), diametro 3 m. O bastao da janela 2
   # chega com o veiculo 0.6-0.8 m depois do plano dela (runs 20260914T161805
-  # e 210015) -> centro ~0.8 m a frente. Janela 2 azul em y=-0.35, circulo
-  # centrado em y=0 -> 0.35 a esquerda. A varredura em faixas transversais a
+  # e 210015) -> centro ~0.8 m a frente. Janela 2 azul em y=+0.35 (arena
+  # montada em 21/set/2026; a figura a punha em -0.35), circulo centrado em
+  # y=0 -> 0.35 a DIREITA. A varredura em faixas transversais a
   # 0.50 m (quadro termico de 0.64 m a 0.60 m de altura) cobre o circulo
   # inteiro: as caixas ficam ao acaso dentro dele no dia.
   circle_ahead_m: 0.80
-  circle_lateral_m: 0.35
+  circle_lateral_m: -0.35
   circle_radius_m: 1.5
   # As faixas param 0.30 m antes da borda do circulo: +-1.2 m do eixo.
   sweep_edge_margin_m: 0.30
@@ -549,6 +554,9 @@ bar_under:
 tube_pass:
   stop_stage: waiting
   handover: false
+  # Lado do poste de tras por onde se passa: o do alto da diagonal. `left` e a
+  # Fig. 14b; o perfil do circuito troca quando a arena montada vem espelhada.
+  pass_side: left
   # 0.80 (revisao 14/set, ADR 0020): a 0.60 m os postes do quadro ficam a
   # +-40 graus, fora do setor util +-35 graus medido na bancada de 14/set; a
   # 0.80 ficam a +-32 graus (pose de bancada x=6.0 casou os postes com rmse

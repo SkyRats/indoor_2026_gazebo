@@ -133,12 +133,17 @@ def ground_truth(cfg, boxes=None, babies=None):
     tube = cfg['tube']
     half = tube['width_mm'] / 2000.0
     low = tube['crossbar_height_mm'] / 1000.0
+    high = _diagonal_high_sign(tube)
+
+    blue = _blue_side_sign(cfg['window_panel'])
 
     def window(x):
-        # molduras 0.02 m antes do painel; vao azul 0.35 m a direita do eixo e
-        # vermelho 0.35 m a esquerda, ambos centrados em z = 1.60
+        # molduras 0.02 m antes do painel; vao azul 0.35 m para o lado
+        # window_panel.blue_side do eixo e vermelho 0.35 m para o outro,
+        # ambos centrados em z = 1.60
         return {'plane_x': x - 0.02,
-                'blue': {'y': y0 - 0.35, 'z': 1.60}, 'red': {'y': y0 + 0.35, 'z': 1.60}}
+                'blue': {'y': y0 + blue * 0.35, 'z': 1.60},
+                'red': {'y': y0 - blue * 0.35, 'z': 1.60}}
 
     truth = {
         'course_y': y0,
@@ -151,7 +156,8 @@ def ground_truth(cfg, boxes=None, babies=None):
                       'bottom_z': cfg['blue_bars']['height_mm'] / 1000.0 - BLUE_BAR_RADIUS_M},
         'tubes': {'front_x': p['tube_front_x'], 'back_x': p['tube_back_x'], 'y': y0,
                   'half_width': half, 'radius': tube['diameter_mm'] / 2000.0, 'bar_z': low,
-                  'diag': [[-half, 2 * low], [half, 2 * low + 2 * half]]},
+                  # (y relativo ao eixo, z) do pe e do alto da diagonal
+                  'diag': [[-high * half, 2 * low], [high * half, 2 * low + 2 * half]]},
         'hotspot': {'x': p['hotspot_x'], 'y': y0, 'radius': hotspot['diameter_mm'] / 2000.0},
     }
     platform = cfg['landing_platform']
@@ -418,6 +424,15 @@ def _cage_posts(cfg, positions):
     return elements
 
 
+def _back_net(cfg, positions):
+    """Rede atras da decolagem: parede fina de lado a lado, da cor dos postes."""
+    height = cfg['frame']['cage_height_mm'] / 1000.0
+    x = positions['takeoff_x'] - cfg['takeoff']['back_net_from_centre_mm'] / 1000.0
+    ymin, ymax = positions['arena_ymin'], positions['arena_ymax']
+    return _box_element('back_net', x, (ymin + ymax) / 2.0, height / 2.0,
+                        0.02, ymax - ymin, height, 'IMAV/NetPost')
+
+
 def _takeoff_marker(cfg, positions):
     size = cfg['takeoff']['marker_size_mm'] / 1000.0
     return _box_element('takeoff_marker', positions['takeoff_x'], positions['takeoff_y'],
@@ -439,11 +454,22 @@ def _side_markers(cfg, positions):
     return elements
 
 
-def _window_module(prefix, frame_prefix, x, y0):
+def _blue_side_sign(window_panel):
+    """+1 com o vao azul a esquerda do eixo (+y), -1 a direita (a figura)."""
+    side = window_panel['blue_side']
+    if side not in ('left', 'right'):
+        raise ValueError('window_panel.blue_side deve ser left ou right: ' + str(side))
+    return 1.0 if side == 'left' else -1.0
+
+
+def _window_module(prefix, frame_prefix, x, y0, blue_side=-1.0):
     """Painel de janelas: construcao mantida identica a de hoje, so
     reposicionada. Os deslocamentos relativos (y, z) sao os mesmos que o
     ``test_window_perception.py`` mede desde a V3/V4; so ``x`` e ``y0``
-    (centro do modulo) mudam com a arena."""
+    (centro do modulo) mudam com a arena. A tabela abaixo e a da figura (azul
+    a direita, y negativo); ``blue_side`` = +1 espelha o painel inteiro em
+    torno do eixo. Os nomes nao mudam: ``_l``/``_r`` sao os da tabela."""
+    mirror = -blue_side
     elements = []
     elements += _post(f'{prefix}post_l', x, y0 - 0.75, 1.1, WINDOW_POST_RADIUS_M, WINDOW_POST_LENGTH_M, 'IMAV/ObstacleRed')
     elements += _post(f'{prefix}post_r', x, y0 + 0.75, 1.1, WINDOW_POST_RADIUS_M, WINDOW_POST_LENGTH_M, 'IMAV/ObstacleRed')
@@ -458,7 +484,7 @@ def _window_module(prefix, frame_prefix, x, y0):
         ('panel_below_red', 0.35, 1.375, 0.03, 0.40, 0.05),
     ]
     for suffix, dy, z, sx, sy, sz in panel:
-        elements += _box_element(f'{prefix}{suffix}', x, y0 + dy, z, sx, sy, sz, 'IMAV/OSB')
+        elements += _box_element(f'{prefix}{suffix}', x, y0 + mirror * dy, z, sx, sy, sz, 'IMAV/OSB')
 
     frame = [
         ('blue_b', -0.35, 1.35, 0.02, 0.66, 0.03, 'IMAV/WindowFrameBlue'),
@@ -471,7 +497,7 @@ def _window_module(prefix, frame_prefix, x, y0):
         ('red_r', 0.55, 1.60, 0.02, 0.03, 0.43, 'IMAV/WindowFrameRed'),
     ]
     for suffix, dy, z, sx, sy, sz, material in frame:
-        elements += _box_element(f'{frame_prefix}{suffix}', x - 0.02, y0 + dy, z,
+        elements += _box_element(f'{frame_prefix}{suffix}', x - 0.02, y0 + mirror * dy, z,
                                  sx, sy, sz, material, collide=False)
     return elements
 
@@ -490,6 +516,14 @@ def _bar_module(name_prefix, x, y0, width_m, height_m, bar_radius, post_margin, 
     return elements
 
 
+def _diagonal_high_sign(tube):
+    """+1 se a diagonal termina no alto do poste esquerdo (+y), -1 no direito."""
+    side = tube['diagonal_high_side']
+    if side not in ('left', 'right'):
+        raise ValueError('tube.diagonal_high_side deve ser left ou right: ' + str(side))
+    return 1.0 if side == 'left' else -1.0
+
+
 def _tube_obstacle(cfg, x, y0):
     tube = cfg['tube']
     diam = tube['diameter_mm'] / 1000.0
@@ -502,7 +536,9 @@ def _tube_obstacle(cfg, x, y0):
     diag_top = diag_bottom + width
     diag_centre = (diag_bottom + diag_top) / 2.0
     diag_length = width * math.sqrt(2.0)
-    diag_roll = -math.radians(tube['diagonal_deg'])
+    # roll negativo leva o alto do cilindro para +y (esquerda); o sinal segue
+    # o poste em que a diagonal termina.
+    diag_roll = -_diagonal_high_sign(tube) * math.radians(tube['diagonal_deg'])
 
     elements = []
     elements += _post('tube_front_l', x, y0 + width / 2.0, height / 2.0, radius, height, 'IMAV/ObstacleRed')
@@ -716,9 +752,11 @@ def render_sdf(cfg, positions, boxes, babies=None):
     body = []
     body += _floor(cfg, p)
     body += _cage_posts(cfg, p)
+    body += _back_net(cfg, p)
     body += _takeoff_marker(cfg, p)
     body += _side_markers(cfg, p)
-    body += _window_module('win_', 'frame_', p['window1_x'], p['course_y'])
+    blue_side = _blue_side_sign(cfg['window_panel'])
+    body += _window_module('win_', 'frame_', p['window1_x'], p['course_y'], blue_side)
 
     red_width = cfg['red_bar']['width_mm'] / 1000.0
     red_height = cfg['red_bar']['height_mm'] / 1000.0
@@ -733,7 +771,7 @@ def render_sdf(cfg, positions, boxes, babies=None):
                         BLUE_BAR_RADIUS_M, BLUE_POST_MARGIN_M, 'IMAV/ObstacleBlue')
 
     body += _tube_obstacle(cfg, p['tube_front_x'], p['course_y'])
-    body += _window_module('win2_', 'frame2_', p['window2_x'], p['course_y'])
+    body += _window_module('win2_', 'frame2_', p['window2_x'], p['course_y'], blue_side)
     body += _hotboxes(cfg, boxes)
     body += _dark_room(p)
     if babies is not None:

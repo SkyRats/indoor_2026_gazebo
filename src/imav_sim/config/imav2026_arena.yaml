@@ -27,6 +27,10 @@ takeoff:
   xf_mm: 1200
   yf_mm: 1000                 # nao cotado -- parametro (desenhada no nivel da plataforma de pouso)
   marker_size_mm: 800         # ArUco 5x5 id 0 (Fig. 7 p.14)
+  # Rede da gaiola atras da decolagem, medida na arena montada (21/set/2026):
+  # ~800 da borda de tras do marcador = 400 + 800 do centro. O que interessa e
+  # o recuo do course_entry (back_m): se bater la, tem de bater no simulador.
+  back_net_from_centre_mm: 1200
 
 side_markers:
   # Dois ArUcos no fim das passagens laterais, visiveis na Fig. 7 p.14 mas sem
@@ -61,9 +65,13 @@ course:
     window1_to_redbar: 1000        # Fig. 7 p.14
     redbar_to_bluebar1: 1000       # Fig. 7 p.14
     bluebar1_to_bluebar2: 1000     # Fig. 7 p.14: separacao entre os dois modulos azuis (V5)
-    bluebar2_to_tube_front: 1700   # Fig. 7 p.14: plano frontal do obstaculo de tubos
+    # Fig. 7 p.14 cota 1700; a arena montada (medida no local, 21/set/2026) tem
+    # ~1000 da segunda azul ao par de postes frontais dos tubos.
+    bluebar2_to_tube_front: 1000
     tube_depth: 1000               # Fig. 7 p.14: frente -> poste de tras do quadro de tubos
-    tube_back_to_window2: 1000     # nao cotado -- parametro
+    # nao cotado na figura; medido na arena montada (21/set/2026): ~1000 do
+    # ultimo poste de PVC ao painel 2.
+    tube_back_to_window2: 1000
     window2_to_hotspot: 1500       # Fig. 7 p.14: painel 2 -> centro do circulo do hot spot
 
 window_panel:
@@ -73,6 +81,11 @@ window_panel:
   red_opening_mm: [400, 400]      # Fig. 12a/Fig. 13 (vao vermelho)
   bottom_ref_mm: 1200             # cota inferior do painel
   span_mm: 1500                    # largura do painel (= course.module_width_mm)
+  # Lado do vao AZUL nos dois paineis do percurso, visto de quem chega por ele
+  # (o vermelho fica do outro). A Fig. 12a desenha right; a arena montada
+  # (21/set/2026) veio com os dois trocados. As janelas da sala escura NAO
+  # seguem esta chave: la nada mudou.
+  blue_side: left
 
 red_bar:
   width_mm: 1500                  # Fig. 13 (largura do modulo)
@@ -91,7 +104,12 @@ tube:
   depth_mm: 1000                  # frente -> poste de tras (= course.chain_mm.tube_depth)
   height_mm: 2000                 # altura dos postes
   crossbar_height_mm: 461         # travessa baixa (como hoje)
-  diagonal_deg: 45                # diagonal do poste direito ao alto do esquerdo (como hoje)
+  diagonal_deg: 45                # inclinacao da diagonal do plano frontal
+  # Poste em cujo ALTO a diagonal termina, visto de quem chega pelo percurso:
+  # ela nasce a 2 x crossbar_height no outro poste. A Fig. 14b desenha `left`;
+  # a arena montada (21/set/2026) veio espelhada: nasce no esquerdo, sobe para
+  # o direito.
+  diagonal_high_side: right
 
 hotspot:
   diameter_mm: 3000               # circulo virtual do hot spot (Fig. 7 p.14)

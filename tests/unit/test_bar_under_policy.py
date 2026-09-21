@@ -358,6 +358,23 @@ def test_under_stops_if_the_lidar_sees_something_closer_than_the_standoff():
     assert note == 'CAMINHO_FECHOU' and velocity == (0., 0., 0., 0.)
 
 
+def test_when_the_path_closes_with_the_body_already_past_the_bar_it_climbs():
+    """Tubos a 1,0 m da segunda azul (arena de 21/set/2026): o fim de `under`
+    fica a ~0,5 m da travessa, a altura do veiculo, e o veto fecha nos ultimos
+    centimetros. Parado ali o estagio estourava; com o corpo ja fora de baixo
+    da barra, sobe. Antes disso continua parado."""
+    from imav_autonomy.precision.bar_under_policy import UNDER_SLACK_M
+    p = policy('under', under_end=1.9)
+    z = p.odom.pose.pose.position.z
+    p.odom = odom_at(z, x=1.9-UNDER_SLACK_M-.05)
+    velocity, note = p.under(PROFILE['standoff']-.3)
+    assert note == 'CAMINHO_FECHOU' and p.stage == 'under', 'ainda embaixo da barra: nao sobe'
+    p.odom = odom_at(z, x=1.9-UNDER_SLACK_M+.02)
+    velocity, note = p.under(PROFILE['standoff']-.3)
+    assert note == 'PASSOU_CAMINHO_FECHADO' and p.stage == 'climb'
+    assert velocity == (0., 0., 0., 0.)
+
+
 def test_after_an_abort_it_keeps_proposing_zero_never_hands_over():
     p = policy('descend')
     p.give_up('PISO_SEM_LIBERAR')

@@ -26,21 +26,44 @@ bar_under:
   # vezes (7ca1516, folgas +18 a +181 mm na verdade). Com 0.15 o alvo fica a
   # 5 cm do erro de altitude em odom (10-20 cm ao longo do run, ADR 0019).
   vertical_clearance: 0.20
+  # Arena montada (21/set/2026): os tubos ficam a 1,0 m da segunda azul, nao a
+  # 1,7. `under` tem de acabar no meio desse vao: 1,00 entre as barras + 0,40
+  # = cauda 0,2 m alem da barra, nariz a ~0,35 m da travessa (que esta a altura
+  # do veiculo). Com 1,60 o run 20260920T123622 parou 0,63 m alem da segunda
+  # azul — hoje seriam 0,37 m do plano dos tubos. O vies da estimativa nesse
+  # run foi -0,03 m (0,363 estimado, 0,39 real), nao os -0,18 de 14/set.
+  under_clearance: 1.40
+  # Teto do mesmo numero quando a distancia vem da barra errada: do standoff
+  # (0,60 antes da primeira) ate 0,40 alem da segunda.
+  under_distance: 2.00
 tube_pass:
   stop_stage: done
   # A arena gerada do Rulebook V5 tem os postes frontais a 1.0 m (Fig. 14b:
   # largura 1000); o padrao 0.75 e o do desenho cotado de 14/set (ADR 0022).
   frame_width: 1.0
-  # Com postes a 1.0 m, a 0.80 m do plano eles ficam a +-31 graus, na borda
-  # dos ~70 graus do /scan da estereo, e o quadro se perde (run
-  # 20260919T193945: QUADRO_NAO_ENCONTRADO). A 1.20 m ficam a +-23 graus. A
-  # travessia cresce os mesmos 0.40 m.
-  standoff: 1.2
-  pass_distance: 2.5
+  # Arena montada (21/set/2026): diagonal espelhada, nasce no poste esquerdo e
+  # sobe para o direito. Passa-se pelo lado do alto (ADR 0029).
+  pass_side: right
+  # Tubos a 1,0 m da segunda azul: o bastao chega a ~0,55 m do plano frontal e
+  # nao ha para onde recuar (o standoff 1.2 de 19/set, escolhido para os postes
+  # caberem nos ~70 graus do /scan, ficava 0,2 m ANTES da barra azul, e a
+  # aproximacao entraria de re nela a 0,85 m de altura). A 0,55 m os postes
+  # estao a +-42 graus, fora do campo de visao: alinha-se pelo quadro LEMBRADO
+  # em odom, visto por baixo das azuis (ADR 0029). Travessia = 0,55 + 1,0 de
+  # profundidade + 0,3 de corpo e folga.
+  standoff: 0.55
+  pass_distance: 1.85
+  # 0.80 (era 0.85 da base): com o avaliador medindo a diagonal de verdade
+  # (tube_margins usava o y errado e dava sempre ~1 m), o run
+  # 20260921T063048 cruzou o plano frontal com base_link a z=0.896: 0.26 m
+  # sobre a travessa e so ~0.09 m do canto alto do corpo a diagonal (postes a
+  # 1.0 m, entrada centrada). 5 cm abaixo: ~0.21 e ~0.13.
+  pass_height: 0.80
   handover: true
   corridor_radius: 0.17
-  # Janela 2 vermelha: vao em y=+0.35 do mundo, 0.35 a esquerda do eixo do quadro.
-  recentre_offset: 0.35
+  # Janela 2 vermelha: na arena montada (21/set/2026) o vao fica 0.35 m a
+  # DIREITA do eixo do quadro (a figura o punha a esquerda).
+  recentre_offset: -0.35
 # Corredor do escudo a 0.17 m = meio envelope (0.167). Com 0.23 a fita azul da
 # borda do vao da janela entrava no corredor com 5.5 cm de erro lateral (run
 # 20260913T052339, 80 s parado alternando ATRAVESSANDO/RECENTRANDO); 0.20
