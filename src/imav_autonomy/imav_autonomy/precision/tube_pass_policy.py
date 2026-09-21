@@ -303,15 +303,30 @@ class TubePassPolicy:
     def agrees_with_memory(self, frame):
         """Na travessia um quadro novo so vale se for o lembrado.
 
-        Antes dela a ultima vista vence: a primeira pode ser um par falso
-        (run 20260914T025237: memoria 3.8 m atras do veiculo na entrega, e o
-        quadro real, visto de 2.2 m, recusado por discordar dela).
+        Antes dela vale o que concorda com a memoria ou esta MAIS PERTO que
+        ela; um quadro mais longe que discorda nao a substitui enquanto ela
+        estiver a frente. O quadro de verdade e sempre a primeira estrutura
+        adiante, e uma memoria falsa some sozinha: `recall` a descarta quando
+        fica para tras (run 20260914T025237: memoria 3.8 m atras do veiculo na
+        entrega, e o quadro real, visto de 2.2 m, recusado por discordar dela).
+
+        Era "a ultima vista vence", e com os tubos a 1,0 m das azuis isso
+        deixou de servir: o bastao chega a ~0,5 m do plano, os postes de
+        verdade ja sairam do campo de visao e so sobra para ver o que esta
+        atras deles. Run 20260921T075051: memoria certa na entrega (0,50 m,
+        centro 0,01) trocada no tick seguinte por um par falso a 2,34 m, centro
+        0,36 — o painel da janela 2 recortado pelo vao de 1,0 m do proprio
+        quadro. O veiculo atravessou os tubos 0,25 m fora do eixo, a 3 cm do
+        poste de tras, e passou por baixo do painel.
         """
         recalled = self.recall()
-        if recalled is None or self.stage != 'pass':
+        if recalled is None:
             return True
         tolerance = 2*self.settings['frame_tolerance']
-        return abs(frame[0]-recalled[0]) <= tolerance and abs(frame[1]-recalled[1]) <= tolerance
+        agrees = abs(frame[0]-recalled[0]) <= tolerance and abs(frame[1]-recalled[1]) <= tolerance
+        if self.stage == 'pass':
+            return agrees
+        return agrees or frame[0] < recalled[0]-tolerance
 
     def remember(self, frame):
         """Guarda o centro do plano frontal em odom, para quando os postes sumirem.
@@ -398,15 +413,22 @@ class TubePassPolicy:
                      if NEAR_M < c[0] < reach and abs(c[1]) < self.settings['frame_width']*.25]
         return min(posts, key=lambda c: c[0]) if posts else None
 
-    def lateral_reference(self):
+    def lateral_reference(self, past_front=False):
         """Centro do quadro no frame do corpo (y a esquerda) e a fonte.
 
         Run 20260913T211706: com a lateral por odom a partir da linha do
         alinhamento, o veiculo entrou a y ~ 0 e chegou ao poste de tras a
         0.22 onde a diagonal pedia 0.38. Os postes sao ecos limpos: quem
         os ve os usa.
+
+        Depois do plano frontal (`past_front`) o par de postes ficou para tras:
+        o que aparecer "a frente" como quadro e outra coisa. Run
+        20260921T075932: ja entre os planos, com a memoria descartada por ter
+        ficado para tras, um par a 1,64 m (centro -0,14) — o painel da janela
+        2 visto pelo vao — virou referencia lateral. Dali em diante so o poste
+        de tras e a odometria servem.
         """
-        frame = self.measure_frame()
+        frame = None if past_front else self.measure_frame()
         if frame is not None:
             return frame[1], 'postes'
         post = self.find_back_post()
@@ -609,7 +631,7 @@ class TubePassPolicy:
         past = advanced-self.settings['standoff']
         t = max(0.0, min(1.0, (past-DRIFT_START_M)/(DRIFT_END_M-DRIFT_START_M)))
         wanted = self.settings['entry_offset']+t*(self.settings['exit_offset']-self.settings['entry_offset'])
-        centre, source = self.lateral_reference()
+        centre, source = self.lateral_reference(past_front=past > 0.0)
         if centre is not None:
             error = centre+self.side*wanted
         else:

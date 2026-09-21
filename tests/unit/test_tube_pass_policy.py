@@ -545,3 +545,48 @@ def test_at_half_a_metre_from_the_plane_the_approach_aligns_on_the_remembered_fr
     settled(p)
     velocity, note = p.approach(math.inf)
     assert note == 'ALINHADO_NA_ENTRADA' and p.stage == 'pass'
+
+
+def test_a_farther_pair_never_replaces_the_remembered_frame_still_ahead():
+    """Run 20260921T075051: a 0,5 m do plano os postes de verdade estao fora do
+    campo de visao e o painel da janela 2, recortado pelo vao do quadro, passou
+    por quadro a 2,34 m. Trocou a memoria certa e o veiculo seguiu para ele."""
+    p = policy('waiting', x=0.8)
+    p.settings['standoff'] = .55
+    p.odom = odom_at(3.0)
+    assert p.measure_frame() is not None                       # o quadro, de 0,8 m
+    right = p.memory
+    p.odom = odom_at(3.3)                                      # entregue a 0,5 m do plano
+    for stage in ('waiting', 'approach'):
+        p.stage = stage
+        p.scan = scan_of(frame_points(2.34, .36, back=False))  # par falso, mais longe
+        assert p.measure_frame() is None
+        assert p.memory == right
+    p.mark_origin()
+    velocity, note = p.approach(math.inf)
+    assert note.endswith('_MEMORIA') and abs(velocity[0]) < .06, 'fica no standoff do quadro lembrado'
+
+
+def test_a_nearer_pair_still_replaces_a_remembered_one():
+    """O quadro de verdade e a primeira estrutura adiante: o que aparece mais
+    perto que a memoria vence — e assim que uma memoria falsa e corrigida."""
+    p = policy('waiting', x=2.6, centre=.3)                    # par falso visto de longe
+    p.odom = odom_at(1.0)
+    assert p.measure_frame() is not None
+    p.scan = scan_of(frame_points(1.2, 0.))                    # o quadro, mais perto
+    frame = p.measure_frame()
+    assert frame is not None
+    assert p.memory[0] == pytest.approx(2.2, abs=.02) and abs(p.memory[1]) < .02
+
+
+def test_past_the_front_plane_nothing_ahead_is_the_frame():
+    """Run 20260921T075932: entre os planos, com a memoria ja descartada, o
+    painel da janela 2 visto pelo vao passou por quadro a 1,64 m e virou
+    referencia lateral. Depois do plano frontal so o poste de tras e odom."""
+    p = policy('pass', x=PROFILE['standoff'])
+    p.side, p.course = 1, ((5.5, 0.), (1., 0.))
+    p.odom = odom_at(5.5+PROFILE['standoff']+.3)               # 0,3 m alem do plano frontal
+    p.scan = scan_of(frame_points(1.64, -.14, back=False))     # par falso adiante
+    velocity, note = p.pass_(3.0)
+    assert note == 'ATRAVESSANDO_ODOM', 'o par falso nao e referencia'
+    assert p.memory is None

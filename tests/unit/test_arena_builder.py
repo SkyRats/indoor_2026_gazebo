@@ -393,3 +393,17 @@ def test_the_net_behind_the_takeoff_is_there_to_be_hit(cfg):
     vehicle, entry = profile['vehicle'], profile['course_entry']
     clearance = -x - entry['back_m'] - vehicle['envelope_width'] / 2.0
     assert clearance >= 0.40, 'o recuo do course_entry tem de deixar 0,40 m de envelope ate a rede'
+
+
+def test_material_values_carry_no_trailing_comment():
+    """O parser de material do Ogre (Gazebo classico) nao aceita `//` depois de
+    um valor: a linha inteira e descartada e o material cai no branco padrao,
+    sem erro nenhum. Em 21/set/2026 o painel OSB e as duas molduras sumiram
+    assim (run 20260921T074521: 1336 `aquisicao_sem_geometria`). Comentario so
+    em linha propria ou na linha do `material`."""
+    import re
+    script = SHARE / 'models' / 'imav2026_arena' / 'materials' / 'scripts' / 'imav2026.material'
+    bad = [line for line in script.read_text().splitlines()
+           if re.match(r'\s*(ambient|diffuse|specular|emissive|texture|scale|\{|\})', line)
+           and '//' in line and not line.lstrip().startswith('material')]
+    assert bad == []

@@ -89,7 +89,12 @@ perception:
   approach_distance: 0.6
   blue_h_min: 90
   blue_h_max: 135
-  saturation_min: 160
+  # 110 (era 160): nas fotos da arena montada (21/set/2026) a tinta real e bem
+  # menos saturada que a do simulador antigo — moldura azul S p25/p50 =
+  # 144/154, barra azul 126/135, barra vermelha 138/151. Com 160 a mascara
+  # pegava 29 % da moldura azul e 5 % da barra azul; com 110, 96 % e 94 %. O
+  # OSB real tem S~65 e matiz 24, fora das duas faixas.
+  saturation_min: 110
   value_min: 40
   min_contour_area_px: 100
   min_quad_side_px: 8

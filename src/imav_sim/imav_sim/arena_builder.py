@@ -471,8 +471,8 @@ def _window_module(prefix, frame_prefix, x, y0, blue_side=-1.0):
     torno do eixo. Os nomes nao mudam: ``_l``/``_r`` sao os da tabela."""
     mirror = -blue_side
     elements = []
-    elements += _post(f'{prefix}post_l', x, y0 - 0.75, 1.1, WINDOW_POST_RADIUS_M, WINDOW_POST_LENGTH_M, 'IMAV/ObstacleRed')
-    elements += _post(f'{prefix}post_r', x, y0 + 0.75, 1.1, WINDOW_POST_RADIUS_M, WINDOW_POST_LENGTH_M, 'IMAV/ObstacleRed')
+    elements += _post(f'{prefix}post_l', x, y0 - 0.75, 1.1, WINDOW_POST_RADIUS_M, WINDOW_POST_LENGTH_M, 'IMAV/PostYellow')
+    elements += _post(f'{prefix}post_r', x, y0 + 0.75, 1.1, WINDOW_POST_RADIUS_M, WINDOW_POST_LENGTH_M, 'IMAV/PostYellow')
 
     panel = [
         ('panel_bottom', 0.0, 1.275, 0.03, 1.5, 0.15),
@@ -505,10 +505,11 @@ def _window_module(prefix, frame_prefix, x, y0, blue_side=-1.0):
 def _bar_module(name_prefix, x, y0, width_m, height_m, bar_radius, post_margin, material):
     elements = []
     post_length = height_m + post_margin
+    # Postes amarelos na arena montada (fotos de 21/set/2026); vermelha e so a barra.
     elements += _post(f'{name_prefix}_post_l', x, y0 - width_m / 2.0, post_length / 2.0,
-                      POST_RADIUS_M, post_length, 'IMAV/ObstacleRed')
+                      POST_RADIUS_M, post_length, 'IMAV/PostYellow')
     elements += _post(f'{name_prefix}_post_r', x, y0 + width_m / 2.0, post_length / 2.0,
-                      POST_RADIUS_M, post_length, 'IMAV/ObstacleRed')
+                      POST_RADIUS_M, post_length, 'IMAV/PostYellow')
     bar_pose = _pose(x, y0, height_m, math.pi / 2.0, 0.0, 0.0)
     bar_geom = _cylinder(bar_radius, width_m)
     elements.append(_visual(name_prefix, bar_pose, bar_geom, material))

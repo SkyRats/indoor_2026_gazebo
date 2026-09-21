@@ -1991,7 +1991,7 @@ perception:
     min: 0
     max: 255
     safety: valor baixo confunde madeira com tinta; alto perde moldura sombreada
-    evidence: tinta do imav2026.material em S=218..238, OSB em S=131 e papelao em S=124; 160 separa com folga dos dois lados
+    evidence: 'fotos da arena montada (docs/REAL ARENA PHOTOS2.png, 21/set/2026): moldura azul S p25/p50 = 144/154, barra azul 126/135, barra vermelha 138/151, moldura vermelha 168/178; OSB real S~65 (matiz 24, fora das faixas). Com 160 a mascara cobria 29 % da moldura azul e 5 % da barra azul; com 110, 96 % e 94 %. O imav2026.material foi igualado a essas cores (ADR 0030); o papelao do simulador continua em S=124, matiz 17, fora das faixas'
   value_min:
     type: int
     unit: 'HSV'
