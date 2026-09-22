@@ -178,8 +178,11 @@ def main():
             parser.error(f'{section}.handover precisa ser true: sem entregar, o proximo nao comanda')
     if profile['window_traverse']['stop_stage'] != 'traverse':
         parser.error('a janela precisa ir ate traverse para haver o que entregar')
-    if launch['localization_provider'] != 'sitl_gps':
-        parser.error('o circuito exige a referencia GPS isolada no SITL')
+    if launch['localization_provider'] not in ('sitl_gps', 'cuvslam'):
+        # sitl_gps: voo isolado da VIO (ADR 0013). cuvslam: a mesma malha do
+        # drone real, posicao so pela ponte ExternalNav (sim_m1_vio_circuit,
+        # sim_m3_vio_circuit); exige set_ekf_origin antes de armar.
+        parser.error('o circuito exige sitl_gps (referencia isolada) ou cuvslam (ExternalNav)')
     if args.hotbox:
         for flag in ('thermal_detection', 'hotbox_release', 'hotbox_seek'):
             if not launch.get(flag):
@@ -285,7 +288,9 @@ def main():
         node.wait_ready(30.)
         if node.ap_status.armed or node.ap_status.flying:
             raise RuntimeError('teste exige veiculo inicialmente desarmado no solo')
-        node.settle_discovery(True)
+        # So o perfil GPS exige zero produtores de /ap/tf; com cuvslam a ponte
+        # ExternalNav e o unico e esperado.
+        node.settle_discovery(launch['localization_provider'] == 'sitl_gps')
         ground_height = statistics.mean(s[3] for s in node.truth[-10:])
         report['ground_height_m'] = ground_height
         mode = node.call('mode', ModeSwitch.Request(mode=GUIDED))

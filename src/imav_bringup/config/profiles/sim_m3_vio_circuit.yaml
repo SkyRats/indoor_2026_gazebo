@@ -1,0 +1,7 @@
+# Missao 1 + Missao 3 (caixa quente e cone) SEM GPS: sim_m3_circuit com a
+# posicao da FC vinda so do cuVSLAM via ExternalNav. Ver sim_m1_vio_circuit.
+# Antes de armar: ros2 run imav_bringup set_ekf_origin --instance 20.
+extends: sim_m3_circuit
+target: sim
+launch:
+  localization_provider: cuvslam

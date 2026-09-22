@@ -1,0 +1,13 @@
+# Circuito completo da Missao 1 (janela azul -> barra vermelha por cima ->
+# azuis por baixo -> tubos -> janela 2 azul) SEM GPS: a posicao da FC vem so
+# do cuVSLAM pela ponte ExternalNav (ek3_external_nav.parm: GPS1_TYPE 0,
+# EK3_SRC1_* = 6), como no drone real. E o mesmo sim_m1_gps_circuit_blue
+# trocando a referencia; o que a diferenca de resultado mostrar e efeito da VIO
+# na malha (ADR 0013 isolava o voo com GPS justamente para separar os dois).
+# vehicle_command_bridge.invert_body_y continua true: e o mesmo SITL/AP_DDS
+# (cbe0c39) do perfil GPS, e a compensacao e do firmware, nao da referencia.
+# Antes de armar: ros2 run imav_bringup set_ekf_origin --instance 20.
+extends: sim_m1_gps_circuit_blue
+target: sim
+launch:
+  localization_provider: cuvslam

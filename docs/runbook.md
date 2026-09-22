@@ -461,6 +461,26 @@ Ele envia `SET_GPS_GLOBAL_ORIGIN` e **lê de volta** o `GPS_GLOBAL_ORIGIN` para
 distinguir "aceitou" de "ignorou em silêncio" — o ArduPilot ignora se o EKF
 ainda não inicializou. Depois disso, `./tools/imav console` para armar e voar.
 
+### Missões 1 e 3 sem GPS (cuVSLAM na malha)
+
+`sim_m1_vio_circuit` e `sim_m3_vio_circuit` são os circuitos de
+`sim_m1_gps_circuit_blue` e `sim_m3_circuit` com `localization_provider:
+cuvslam`: a FC recebe posição só pela ponte ExternalNav (`GPS1_TYPE 0`,
+`EK3_SRC1_* 6`), como no drone. `fly_mission1.py` aceita esse provider e só
+exige zero produtores de `/ap/tf` no perfil GPS. A origem do EKF é manual:
+
+    ./tools/imav sim --profile sim_m1_vio_circuit --gui true
+    source <(./tools/imav env)
+    ros2 run imav_bringup set_ekf_origin --instance 20
+    python3 tools/fly_mission1.py --run-dir "$IMAV_RUN_DIR" --altitude 1.37 --settle 12
+    # Missão 3: perfil sim_m3_vio_circuit e --hotbox
+
+Sem o `set_ekf_origin` o veículo arma mas o takeoff é recusado
+(`/ap/pose/filtered` fica zero). Em 22/set/2026 os dois deram PASS
+(`20260922T083600` M1: vermelha 0,370 m, azuis 0,082 m, tubos 0,094 m,
+janela 2 0,121/0,124 m; `20260922T083945` M1+M3: idem e cone a 2,3 cm do
+centro da caixa quente), margens equivalentes às dos runs GPS de 19/set.
+
 ## Perfis
 
 | perfil | para quê |
